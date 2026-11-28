@@ -1,5 +1,7 @@
 package com.naaammme.bbspace.core.common
 
+import android.os.Build
+
 /**
  * B站请求使用的 User-Agent 构建器
  */
@@ -22,6 +24,22 @@ object UserAgentBuilder {
     fun buildWebUserAgent(): String {
         return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    }
+
+    fun buildEmbeddedWebUserAgent(baseUserAgent: String): String {
+        val build = BiliConstants.BUILD_STR
+        return buildString {
+            append(baseUserAgent.replace("QQ", ""))
+            if ("Mobile" !in baseUserAgent) append(" Mobile")
+            append(" os/android wbType/common model/${Build.MODEL}")
+            append(" build/$build osVer/${Build.VERSION.RELEASE} sdkInt/${Build.VERSION.SDK_INT}")
+            append(" network/2 BiliApp/$build mobi_app/${BiliConstants.MOBI_APP}")
+            append(" channel/${BiliConstants.CHANNEL} innerVer/$build")
+            append(" c_locale/zh-Hans_CN s_locale/zh-Hans_CN")
+            append(" disable_rcmd/0 themeId/1 sh/24")
+            append(" timezone/Asia/Shanghai utcOffset/+08:00 isDaylightTime/0")
+            append(" alwaysTranslate/0 ipRegion/CN legalRegion/CN")
+        }
     }
 
     private fun buildBiliAppTail(model: String, osVer: String): String {

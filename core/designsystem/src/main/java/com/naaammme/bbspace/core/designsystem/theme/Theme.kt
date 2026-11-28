@@ -11,6 +11,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -22,6 +23,8 @@ import com.naaammme.bbspace.core.model.DEFAULT_PULL_REFRESH_DISTANCE_DP
 import com.naaammme.bbspace.core.model.PaletteStyle
 import com.naaammme.bbspace.core.model.ThemeMode
 import com.naaammme.bbspace.core.model.ThemeVisualConfig
+
+val LocalBiliDarkTheme = compositionLocalOf { false }
 
 val PresetColors = listOf(
     Color(0xFFFB7299) to "哔哩粉",
@@ -172,7 +175,7 @@ fun BiliTheme(
     val typography = remember(config.fontScale) { createTypography(config.fontScale) }
     val shapes = remember(config.cornerStyle) { buildShapes(config.cornerStyle) }
 
-    CompositionLocalProvider(LocalDensity provides density) {
+    CompositionLocalProvider(LocalDensity provides density, LocalBiliDarkTheme provides darkTheme) {
         ProvideAnimations(animationSpeed) {
             ProvidePullRefresh(pullRefreshDistanceDp) {
                 MaterialTheme(
