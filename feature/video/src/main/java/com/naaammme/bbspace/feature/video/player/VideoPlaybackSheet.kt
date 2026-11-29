@@ -51,6 +51,7 @@ import com.naaammme.bbspace.core.model.ResolvedVideoIds
 import com.naaammme.bbspace.core.model.VideoCdnMode
 import com.naaammme.bbspace.core.model.VideoPlaybackState
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
+import com.naaammme.bbspace.core.settings.VideoPlaybackMode
 import com.naaammme.bbspace.feature.video.VideoViewModel
 import com.naaammme.bbspace.feature.video.formatDuration
 import com.naaammme.bbspace.feature.video.formatSpeed
@@ -222,6 +223,19 @@ private fun PlaybackSettingsSection(
     onVideoResizeModeChange: (PlayerVideoResizeMode) -> Unit
 ) {
     SettingSectionHeader("播放设置")
+
+    val playbackModeSetting = prefs.videoPlaybackMode
+    val (playbackMode, setPlaybackMode) = playbackModeSetting.flow.bindSetting(
+        playbackModeSetting.current,
+        playbackModeSetting::commit
+    )
+    SettingChoiceCard(
+        title = "播放结束后",
+        currentValue = playbackMode,
+        options = VideoPlaybackMode.entries,
+        label = VideoPlaybackMode::label,
+        onSelect = setPlaybackMode
+    )
 
     val cdnSetting = prefs.videoCdnMode
     val (cdnMode, setCdnMode) = cdnSetting.flow.bindSetting(cdnSetting.current, cdnSetting::commit)

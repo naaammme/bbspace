@@ -21,8 +21,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -132,22 +130,22 @@ class AppInitializer @Inject constructor(
     }
 
     private fun observePlaybackService() {
-        initScope.launch {
+        initScope.launch(Dispatchers.Main.immediate) {
+            val intent = Intent(context, PlaybackService::class.java)
+            var serviceStarted = false
             combine(
-                playerEngine.currentSource.map { it != null },
+                playbackSession.sessionState,
+                playerEngine.currentSource,
                 playbackPrefs.backgroundPlayback.flow
-            ) { hasSource, backgroundPlayback ->
-                hasSource && backgroundPlayback
-            }
-                .distinctUntilChanged()
-                .collect { shouldStart ->
-                    val intent = Intent(context, PlaybackService::class.java)
-                    if (shouldStart) {
-                        context.startService(intent)
-                    } else {
-                        context.stopService(intent)
-                    }
+            ) { session, source, backgroundPlayback ->
+                backgroundPlayback && session.target != null &&
+                    (source != null || (serviceStarted && session.isPreparing))
+            }.collect { shouldRun ->
+                if (shouldRun != serviceStarted) {
+                    if (shouldRun) context.startService(intent) else context.stopService(intent)
+                    serviceStarted = shouldRun
                 }
+            }
         }
     }
 }

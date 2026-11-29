@@ -22,6 +22,7 @@ import com.naaammme.bbspace.core.model.PlaybackError
 import com.naaammme.bbspace.core.model.PlaybackHistory
 import com.naaammme.bbspace.core.model.PlaybackHistoryKey
 import com.naaammme.bbspace.core.model.PlaybackProgress
+import com.naaammme.bbspace.core.model.PlaybackState
 import com.naaammme.bbspace.core.model.PlaybackRequest
 import com.naaammme.bbspace.core.model.PlaybackSource
 import com.naaammme.bbspace.core.model.PlaybackStream
@@ -53,9 +54,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -94,6 +98,8 @@ class StreamPlaybackSessionImpl @Inject constructor(
     private val _videoState = MutableStateFlow(VideoPlaybackState(biz = PlayBiz.UGC))
     override val videoState: StateFlow<VideoPlaybackState> = _videoState.asStateFlow()
     override val playbackProgress: StateFlow<PlaybackProgress> = playerEngine.playbackProgress
+    private val _playbackEnded = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val playbackEnded: SharedFlow<Unit> = _playbackEnded.asSharedFlow()
     private val openId = AtomicLong(0L)
     private var lastDiscontinuitySeq = 0L
     private var nextPlayWhenReady = true
@@ -111,19 +117,27 @@ class StreamPlaybackSessionImpl @Inject constructor(
 
     init {
         runtimeScope.launch {
+            var wasEnded = false
             playerEngine.playbackState.collect { state ->
                 when (_currentTarget.value) {
                     is StreamPlaybackTarget.Video -> {
                         onVideoPlayerState(state)
+                        val ended = state.playbackState == PlaybackState.Ended
+                        val justEnded = ended && !wasEnded
+                        wasEnded = ended
                         sponsorBlock.onPlaybackUpdate(currentPlaybackProgress(), state.isPlaying)
                         reporter.onPlaybackState(
                             state = vodSession.value,
                             playbackState = state,
                             progress = currentPlaybackProgress()
                         )
+                        if (justEnded) _playbackEnded.tryEmit(Unit)
                     }
-                    is StreamPlaybackTarget.Live -> onLivePlayerState(state)
-                    null -> {}
+                    is StreamPlaybackTarget.Live -> {
+                        wasEnded = false
+                        onLivePlayerState(state)
+                    }
+                    null -> wasEnded = false
                 }
             }
         }

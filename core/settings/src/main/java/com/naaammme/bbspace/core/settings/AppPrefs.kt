@@ -267,6 +267,12 @@ enum class SponsorBlockMode {
     Automatic
 }
 
+enum class VideoPlaybackMode(val label: String) {
+    AutoNext("自动联播"),
+    Loop("单曲循环"),
+    PauseAtEnd("播完暂停")
+}
+
 enum class SponsorBlockCategory(val code: String, val label: String, val color: Long, val bit: Int) {
     Sponsor("sponsor", "赞助广告", 0xFF00D400, 1 shl 0),
     Intro("intro", "片头 / 动画", 0xFF00FFFF, 1 shl 1),
@@ -299,6 +305,7 @@ class PlaybackPrefs @Inject constructor(
     val gestureSpeed = store.float("gesture_speed", 2f, range = 0.25f..3f)
     val doubleTapSeekSec = store.int("double_tap_seek_sec", 20, range = 1..20)
     val videoCdnMode = store.enum("video_cdn_mode", VideoCdnMode.Backup2)
+    val videoPlaybackMode = store.enum("video_playback_mode", VideoPlaybackMode.PauseAtEnd)
     val sponsorBlockMode = store.enum("sponsor_block_mode", SponsorBlockMode.Off)
     val sponsorBlockCategories = store.int(
         "sponsor_block_categories",

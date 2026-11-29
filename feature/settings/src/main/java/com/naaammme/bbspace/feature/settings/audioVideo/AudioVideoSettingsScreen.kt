@@ -80,8 +80,8 @@ fun AudioVideoSettingsScreen(
         }
         item(key = "sponsor_block") {
             SettingDialogChoice(
-                title = "跳过视频片段",
-                subtitle = "BilibiliSponsorBlock",
+                title = "空降助手",
+                subtitle = "使用BilibiliSponsorBlock跳过视频内广告",
                 dialogTitle = "跳过视频片段",
                 setting = prefs.sponsorBlockMode,
                 options = SponsorBlockMode.entries,

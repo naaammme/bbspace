@@ -7,12 +7,14 @@ import com.naaammme.bbspace.core.model.VideoPlaybackState
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.playback.sponsorblock.SponsorBlockAction
 import com.naaammme.bbspace.core.playback.sponsorblock.SponsorBlockState
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 interface VideoPlaybackController {
     val player: StateFlow<Player?>
     val videoState: StateFlow<VideoPlaybackState>
     val playbackProgress: StateFlow<PlaybackProgress>
+    val playbackEnded: SharedFlow<Unit>
     val danmakuState: StateFlow<DanmakuSessionState>
     val sponsorBlockState: StateFlow<SponsorBlockState>
 

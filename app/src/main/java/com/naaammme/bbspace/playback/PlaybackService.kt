@@ -215,14 +215,10 @@ class PlaybackService : Service() {
             notificationId: Int,
             dismissedByUser: Boolean
         ) {
-            if (isForeground) {
-                ServiceCompat.stopForeground(this@PlaybackService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                isForeground = false
-            }
+            // 系统会保留仍绑定到前台服务的通知，服务销毁时再移除
             if (dismissedByUser) {
                 playbackSession.close()
             }
-            stopSelf()
         }
     }
 
