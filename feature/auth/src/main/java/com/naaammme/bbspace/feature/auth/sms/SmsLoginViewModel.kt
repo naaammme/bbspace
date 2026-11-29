@@ -1,10 +1,12 @@
 package com.naaammme.bbspace.feature.auth.sms
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.naaammme.bbspace.core.auth.AuthRepository
 import com.naaammme.bbspace.core.model.CountryCode
 import com.naaammme.bbspace.core.model.GeetestResult
+import com.naaammme.bbspace.core.model.SmsCodeResult
 import com.naaammme.bbspace.core.model.SmsLoginState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -27,8 +29,9 @@ class SmsLoginViewModel @Inject constructor(
     val countdown: StateFlow<Int> = _countdown.asStateFlow()
 
     private var countdownJob: Job? = null
-    private val _lastCaptchaKey = MutableStateFlow("")
-    val lastCaptchaKey: StateFlow<String> = _lastCaptchaKey.asStateFlow()
+    private val loginSessionId = authRepo.newSmsLoginSessionId()
+    private val _sentCode = MutableStateFlow<SmsCodeResult?>(null)
+    val sentCode: StateFlow<SmsCodeResult?> = _sentCode.asStateFlow()
 
     // 暂存极验重试时需要的参数
     private var pendingTel = ""
@@ -62,31 +65,31 @@ class SmsLoginViewModel @Inject constructor(
     }
 
     fun sendSms(tel: String) {
+        if (_state.value is SmsLoginState.SendingSms || _state.value is SmsLoginState.Logging) return
         val cid = _selectedCountry.value.countryCode
         pendingTel = tel
         pendingCid = cid
-        doSendSms(tel, cid)
+        _sentCode.value = null
+        doSendSms(emptyMap())
     }
 
-    private fun doSendSms(
-        tel: String, cid: Int,
-        geeValidate: String = "", geeSeccode: String = "",
-        geeChallenge: String = "", recaptchaToken: String = ""
-    ) {
+    private fun doSendSms(captcha: Map<String, String>) {
+        _state.value = SmsLoginState.SendingSms
         viewModelScope.launch {
-            _state.value = SmsLoginState.SendingSms
-
-            authRepo.sendSmsCode(tel, cid, geeValidate, geeSeccode, geeChallenge, recaptchaToken)
+            authRepo.sendSmsCode(pendingTel, pendingCid, loginSessionId, captcha)
                 .onSuccess { result ->
-                    if (result.needGeetest) {
-                        _state.value = SmsLoginState.NeedGeetest(
-                            gt = result.geeGt,
-                            challenge = result.geeChallenge,
-                            token = result.recaptchaToken
-                        )
+                    if (result.recaptchaUrl.isNotBlank()) {
+                        // TODO 用 WebView 加载完整验证 URL，通过 JSBridge 接收重发参数
+                        val uri = Uri.parse(result.recaptchaUrl)
+                        val gt = uri.getQueryParameter("gee_gt").orEmpty()
+                        val challenge = uri.getQueryParameter("gee_challenge").orEmpty()
+                        val token = uri.getQueryParameter("recaptcha_token").orEmpty()
+                        _state.value = SmsLoginState.NeedGeetest(gt, challenge, token)
+                    } else if (result.captchaKey.isBlank()) {
+                        _state.value = SmsLoginState.Error("短信接口未返回验证码凭据")
                     } else {
-                        _lastCaptchaKey.value = result.captchaKey
-                        _state.value = SmsLoginState.SmsSent(result.captchaKey)
+                        _sentCode.value = result
+                        _state.value = SmsLoginState.SmsSent
                         startCountdown()
                     }
                 }
@@ -96,25 +99,30 @@ class SmsLoginViewModel @Inject constructor(
         }
     }
 
-    fun onGeetestResult(result: GeetestResult, recaptchaToken: String) {
-        doSendSms(
-            tel = pendingTel,
-            cid = pendingCid,
-            geeValidate = result.validate,
-            geeSeccode = result.seccode,
-            geeChallenge = result.challenge,
-            recaptchaToken = recaptchaToken
-        )
+    fun onGeetestResult(challenge: SmsLoginState.NeedGeetest, result: GeetestResult) {
+        if (_state.value === challenge) {
+            doSendSms(
+                mapOf(
+                    "gee_validate" to result.validate,
+                    "gee_seccode" to result.seccode,
+                    "gee_challenge" to result.challenge,
+                    "recaptcha_token" to challenge.token
+                ).filterValues(String::isNotEmpty)
+            )
+        }
     }
 
     fun login(tel: String, code: String) {
+        if (_state.value is SmsLoginState.Logging) return
         val cid = _selectedCountry.value.countryCode
-        val captchaKey = (_state.value as? SmsLoginState.SmsSent)?.captchaKey ?: _lastCaptchaKey.value
-        if (captchaKey.isEmpty()) return
+        val sms = _sentCode.value
+        if (sms == null || tel != pendingTel || cid != pendingCid) {
+            _state.value = SmsLoginState.Error("请为当前手机号获取验证码")
+            return
+        }
+        _state.value = SmsLoginState.Logging
         viewModelScope.launch {
-            _state.value = SmsLoginState.Logging
-
-            authRepo.loginBySms(tel, cid, code, captchaKey)
+            authRepo.loginBySms(tel, cid, code, loginSessionId, sms)
                 .onSuccess { credential ->
                     authRepo.guestMode = false
                     authRepo.saveCredential(credential)
@@ -127,10 +135,10 @@ class SmsLoginViewModel @Inject constructor(
         }
     }
 
-    fun resetState() {
-        _state.value = SmsLoginState.Idle
-        countdownJob?.cancel()
-        _countdown.value = 0
+    fun dismissGeetest(challenge: SmsLoginState.NeedGeetest) {
+        if (_state.value === challenge) {
+            _state.value = SmsLoginState.Idle
+        }
     }
 
     private fun startCountdown() {

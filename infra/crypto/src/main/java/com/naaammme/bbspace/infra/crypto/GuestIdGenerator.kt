@@ -56,6 +56,10 @@ class GuestIdGenerator(
         }
     }
 
+    suspend fun encryptLoginDeviceMeta(publicKey: String, guestId: String): Pair<String, String>? = withContext(Dispatchers.IO) {
+        encryptDevicePayload(deviceInfoCollector.buildLoginDeviceMetaJson(guestId = guestId), publicKey)
+    }
+
     suspend fun getGuestId(ticket: String = ""): String? {
         return try {
             Logger.d(TAG) { "开始获取 guestid" }
@@ -226,17 +230,20 @@ class GuestIdGenerator(
                 return null
             }
 
-            val (aesKey, encryptedPayload) = aesEncrypt(payloadJson.toByteArray(Charsets.UTF_8))
-            val dtValue = rsaEncrypt(aesKey, rsaPublicKey!!) ?: run {
-                Logger.e(TAG) { "RSA 加密失败" }
-                return null
-            }
-
-            dtValue to encryptedPayload
+            encryptDevicePayload(payloadJson, rsaPublicKey!!)
         } catch (e: Exception) {
             Logger.e(TAG, e) { "生成 dt 和设备载荷失败" }
             null
         }
+    }
+
+    private fun encryptDevicePayload(payloadJson: String, publicKey: String): Pair<String, String>? {
+        val (aesKey, encryptedPayload) = aesEncrypt(payloadJson.toByteArray(Charsets.UTF_8))
+        val dt = rsaEncrypt(aesKey, publicKey) ?: run {
+            Logger.e(TAG) { "RSA 加密失败" }
+            return null
+        }
+        return dt to encryptedPayload
     }
 
     private suspend fun getRsaKey(): Boolean {
@@ -253,11 +260,7 @@ class GuestIdGenerator(
                         val json = JSONObject(response.body?.string() ?: "")
                         if (json.getInt("code") == 0) {
                             val data = json.getJSONObject("data")
-                            val key = data.getString("key")
-                            rsaPublicKey = key
-                                .replace("-----BEGIN PUBLIC KEY-----\n", "")
-                                .replace("\n-----END PUBLIC KEY-----\n", "")
-                                .replace("\n", "")
+                            rsaPublicKey = data.getString("key")
                             Logger.d(TAG) { "成功获取 RSA 公钥" }
                             true
                         } else {
@@ -290,7 +293,11 @@ class GuestIdGenerator(
 
     private fun rsaEncrypt(plainText: String, publicKeyStr: String): String? {
         return try {
-            val publicKeyBytes = Base64.decode(publicKeyStr, Base64.NO_WRAP)
+            val keyBase64 = publicKeyStr
+                .replace("-----BEGIN PUBLIC KEY-----\n", "")
+                .replace("\n-----END PUBLIC KEY-----\n", "")
+                .replace("\n", "")
+            val publicKeyBytes = Base64.decode(keyBase64, Base64.NO_WRAP)
             val keySpec = X509EncodedKeySpec(publicKeyBytes)
             val keyFactory = KeyFactory.getInstance("RSA")
             val publicKey = keyFactory.generatePublic(keySpec)

@@ -5,15 +5,18 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.SystemClock
 import android.provider.Settings
+import android.telephony.TelephonyManager
 import androidx.core.content.edit
 import androidx.core.content.getSystemService
 import com.naaammme.bbspace.core.common.BiliConstants
+import com.naaammme.bbspace.core.common.UserAgentBuilder
 import datacenter.hakase.protobuf.AndroidDeviceInfoOuterClass
 import org.json.JSONArray
 import org.json.JSONObject
@@ -209,7 +212,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
         }.toString()
     }
 
-    fun buildLoginDeviceMetaJson(mid: Long = 0): String {
+    fun buildLoginDeviceMetaJson(mid: Long = 0, guestId: String? = null): String {
         val info = collect(mid)
         return JSONObject().apply {
             put("sdkver", info.sdkver)
@@ -334,6 +337,25 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
                 put("cpu_model_name", info.cpuModel)
                 put("cpu_abi_list", Build.SUPPORTED_ABIS.joinToString(","))
             })
+            if (guestId != null) {
+                val buvid = deviceIdentity.buvid
+                put("buvid_local", buvid)
+                put("buvid", buvid)
+                put("guest_id", guestId)
+                val userAgent = UserAgentBuilder.buildRestfulUserAgent(deviceIdentity.model, deviceIdentity.osVer)
+                put("user_agent", userAgent)
+                put("ts", System.currentTimeMillis())
+                val appInfo = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+                put("app_install_time", appInfo.firstInstallTime.toString())
+                put("languages", appContext.resources.configuration.locales[0]?.language.orEmpty())
+                put("free_memory", info.freeMemory.toString())
+                val storage = runCatching { StatFs(Environment.getExternalStorageDirectory().path) }.getOrNull()
+                put("totalSpace", storage?.totalBytes ?: 0L)
+                put("fstorage", storage?.availableBytes ?: 0L)
+                put("countryIso", appContext.getSystemService<TelephonyManager>()?.simCountryIso.orEmpty())
+                val audioManager = appContext.getSystemService<AudioManager>()
+                put("systemvolume", audioManager?.getStreamVolume(AudioManager.STREAM_SYSTEM) ?: 0)
+            }
         }.toString()
     }
 

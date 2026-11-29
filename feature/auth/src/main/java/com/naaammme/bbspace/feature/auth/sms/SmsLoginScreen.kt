@@ -30,7 +30,7 @@ fun SmsLoginScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val countdown by viewModel.countdown.collectAsStateWithLifecycle()
-    val lastCaptchaKey by viewModel.lastCaptchaKey.collectAsStateWithLifecycle()
+    val sentCode by viewModel.sentCode.collectAsStateWithLifecycle()
     val countryList by viewModel.countryList.collectAsStateWithLifecycle()
     val selectedCountry by viewModel.selectedCountry.collectAsStateWithLifecycle()
     val loadingCountries by viewModel.loadingCountries.collectAsStateWithLifecycle()
@@ -39,9 +39,6 @@ fun SmsLoginScreen(
     var smsCode by rememberSaveable { mutableStateOf("") }
     var countryDropdownExpanded by remember { mutableStateOf(false) }
 
-    // 极验弹窗需要的 token
-    var geetestToken by remember { mutableStateOf("") }
-
     LaunchedEffect(state) {
         if (state is SmsLoginState.Success) {
             onLoginSuccess()
@@ -49,19 +46,16 @@ fun SmsLoginScreen(
     }
 
     // 极验弹窗
-    val geetestState = state
-    if (geetestState is SmsLoginState.NeedGeetest) {
-        geetestToken = geetestState.token
-        GeetestDialog(
-            gt = geetestState.gt,
-            challenge = geetestState.challenge,
-            onResult = { result ->
-                viewModel.onGeetestResult(result, geetestToken)
-            },
-            onDismiss = {
-                viewModel.resetState()
-            }
-        )
+    val captcha = state as? SmsLoginState.NeedGeetest
+    if (captcha != null) {
+        key(captcha.challenge) {
+            GeetestDialog(
+                gt = captcha.gt,
+                challenge = captcha.challenge,
+                onResult = { viewModel.onGeetestResult(captcha, it) },
+                onDismiss = { viewModel.dismissGeetest(captcha) }
+            )
+        }
     }
 
     CollapsingTopBarScaffold(
@@ -163,8 +157,8 @@ fun SmsLoginScreen(
 
                 val smsSent = state is SmsLoginState.SmsSent
                 val sending = state is SmsLoginState.SendingSms
-                val canSend = selectedCountry.countryCode != 86 || phone.length >= 11
-                val sendEnabled = canSend && countdown == 0 && !sending
+                val canSend = phone.isNotBlank() && (selectedCountry.countryCode != 86 || phone.length >= 11)
+                val sendEnabled = canSend && countdown == 0 && !sending && state !is SmsLoginState.Logging
 
                 Button(
                     onClick = { viewModel.sendSms(phone) },
@@ -184,7 +178,8 @@ fun SmsLoginScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            val canLogin = smsCode.length == 6 && (state is SmsLoginState.SmsSent || (state is SmsLoginState.Error && lastCaptchaKey.isNotEmpty()))
+            val canLogin = smsCode.length == 6 && sentCode != null &&
+                (state is SmsLoginState.SmsSent || state is SmsLoginState.Error)
             val logging = state is SmsLoginState.Logging
 
             Button(
@@ -201,7 +196,7 @@ fun SmsLoginScreen(
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                 } else {
-                    Text("登录")
+                    Text(if (sentCode?.isNew == true) "注册并登录" else "登录")
                 }
             }
 

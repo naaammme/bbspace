@@ -5,6 +5,5 @@ import com.naaammme.bbspace.core.model.User
 
 @Immutable
 data class UserUiState(
-    val user: User? = null,
-    val showAccountExpiredDialog: Boolean = false
+    val user: User? = null
 )

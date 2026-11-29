@@ -1,6 +1,7 @@
 package com.naaammme.bbspace.core.auth
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.model.Cookie
@@ -75,18 +76,37 @@ class AuthStore @Inject constructor(
 
     private fun hdExpKey(mid: Long): String = "$KEY_HD_EXP_PREFIX$mid"
 
+    @Synchronized
     fun saveCredential(credential: LoginCredential) {
         prefs.edit {
-            putLong("mid", credential.mid)
-            putString("access_token", credential.accessToken)
-            putString("refresh_token", credential.refreshToken)
-            putLong("expires_in", credential.expiresIn)
-            putLong("login_time", System.currentTimeMillis())
-            putString("cookies_json", cookiesToJson(credential.cookies))
+            putCurrentCredential(credential, System.currentTimeMillis())
+            putString("account_${credential.mid}", credentialToJson(credential))
         }
-        saveToAccountList(credential)
     }
 
+    private fun SharedPreferences.Editor.putCurrentCredential(credential: LoginCredential, issuedAt: Long) {
+        putLong("mid", credential.mid)
+        putString("access_token", credential.accessToken)
+        putString("refresh_token", credential.refreshToken)
+        putLong("expires_in", credential.expiresIn)
+        putLong("login_time", issuedAt)
+        putString("cookies_json", cookiesToJson(credential.cookies))
+    }
+
+    @Synchronized
+    internal fun replaceCredential(previous: LoginCredential, updated: LoginCredential, issuedAt: Long): Boolean {
+        val isCurrent = matchesCurrentCredential(previous)
+        val saved = getAccount(previous.mid)
+        if (saved != previous && (saved != null || !isCurrent)) return false
+
+        val editor = prefs.edit().putString("account_${updated.mid}", credentialToJson(updated))
+        if (isCurrent) editor.putCurrentCredential(updated, issuedAt)
+        return editor.commit().also { savedToDisk ->
+            if (!savedToDisk) Logger.e(TAG) { "刷新凭据写入磁盘失败，mid=${updated.mid}" }
+        }
+    }
+
+    @Synchronized
     fun getSavedCredential(): LoginCredential? {
         if (guestMode) return null
         val mid = prefs.getLong("mid", 0)
@@ -100,6 +120,7 @@ class AuthStore @Inject constructor(
         )
     }
 
+    @Synchronized
     fun clearCredential() {
         val currentMid = prefs.getLong("mid", 0)
         val keys = listOf("mid", "access_token", "refresh_token", "expires_in", "login_time", "cookies_json")
@@ -113,6 +134,7 @@ class AuthStore @Inject constructor(
 
     // 多账号
 
+    @Synchronized
     private fun saveToAccountList(credential: LoginCredential) {
         prefs.edit {
             putString("account_${credential.mid}", credentialToJson(credential))
@@ -125,23 +147,46 @@ class AuthStore @Inject constructor(
             .mapNotNull { credentialFromJson(it.value as? String) }
     }
 
+    internal fun getAccount(mid: Long): LoginCredential? =
+        credentialFromJson(prefs.getString("account_$mid", null))
+
+    @Synchronized
     fun switchAccount(mid: Long): LoginCredential? {
-        val json = prefs.getString("account_$mid", null) ?: return null
-        val credential = credentialFromJson(json) ?: return null
+        val credential = getAccount(mid) ?: return null
         saveCredential(credential)
         return credential
     }
 
+    @Synchronized
     fun removeAccount(mid: Long) {
-        prefs.edit {
-            remove("account_$mid")
-            remove(userInfoKey(mid))
-        }
-        clearHdAccessKeyFor(mid)
-        if (this.mid == mid) {
+        prefs.edit { remove("account_$mid") }
+        clearUserInfo(mid)
+        if (prefs.getLong("mid", 0) == mid) {
             clearCredential()
+        } else {
+            clearHdAccessKeyFor(mid)
         }
     }
+
+    @Synchronized
+    internal fun clearInvalidCredential(credential: LoginCredential): Boolean {
+        val isCurrent = matchesCurrentCredential(credential)
+        if (!isCurrent && prefs.getLong("mid", 0) == credential.mid) return false
+        if (getAccount(credential.mid) == credential) {
+            removeAccount(credential.mid)
+        } else if (isCurrent) {
+            clearCredential()
+            clearUserInfo(credential.mid)
+        } else {
+            return false
+        }
+        return true
+    }
+
+    private fun matchesCurrentCredential(credential: LoginCredential): Boolean =
+        prefs.getLong("mid", 0) == credential.mid &&
+            prefs.getString("access_token", null) == credential.accessToken &&
+            prefs.getString("refresh_token", null) == credential.refreshToken
 
     fun exportAllAccounts(): String {
         val arr = JSONArray()

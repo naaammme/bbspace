@@ -2,9 +2,11 @@ package com.naaammme.bbspace
 
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
 import com.naaammme.bbspace.core.settings.SystemPrefs
+import com.naaammme.bbspace.core.auth.AuthRepository
 import com.naaammme.bbspace.core.auth.CacheManager
 import com.naaammme.bbspace.core.playback.StreamPlaybackSession
 import com.naaammme.bbspace.infra.coldstart.ColdStartClient
@@ -22,6 +24,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import javax.inject.Inject
@@ -39,6 +42,7 @@ class AppInitializer @Inject constructor(
     private val gaiaReporter: GaiaReporter,
     private val systemPrefs: SystemPrefs,
     private val playbackPrefs: PlaybackPrefs,
+    private val authRepository: AuthRepository,
     private val cacheManager: CacheManager,
     private val playbackSession: StreamPlaybackSession,
     private val playerEngine: PlayerEngine
@@ -86,6 +90,15 @@ class AppInitializer @Inject constructor(
                     val remoteBuvid = buvidFetcher.fetchAndUpdate()
                     Logger.d(TAG) { "远程 buvid: ${remoteBuvid ?: "获取失败，使用本地 buvid"}" }
 
+                    initScope.launch {
+                        val removedAccounts = authRepository.refreshSavedAccounts()
+                        if (removedAccounts > 0) {
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(context, "已移除 $removedAccounts 个登录失效的账号", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+
                     val coldStartData = coldStartClient.getColdStartData()
                     Logger.d(TAG) { "冷启动数据获取完成: IP=${coldStartData.ipInfo?.addr}" }
 
@@ -132,14 +145,18 @@ class AppInitializer @Inject constructor(
     private fun observePlaybackService() {
         initScope.launch(Dispatchers.Main.immediate) {
             val intent = Intent(context, PlaybackService::class.java)
+            val sessionState = playbackSession.sessionState
+            val currentSource = playerEngine.currentSource
             var serviceStarted = false
             combine(
-                playbackSession.sessionState,
-                playerEngine.currentSource,
+                sessionState,
+                currentSource,
                 playbackPrefs.backgroundPlayback.flow
-            ) { session, source, backgroundPlayback ->
+            ) { _, _, backgroundPlayback ->
+                // 会话和播放源分别发出更新，启停判断直接读取主线程上的最新值
+                val session = sessionState.value
                 backgroundPlayback && session.target != null &&
-                    (source != null || (serviceStarted && session.isPreparing))
+                    (if (session.isPreparing) serviceStarted else currentSource.value != null)
             }.collect { shouldRun ->
                 if (shouldRun != serviceStarted) {
                     if (shouldRun) context.startService(intent) else context.stopService(intent)

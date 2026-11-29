@@ -26,7 +26,6 @@ import com.naaammme.bbspace.feature.user.collage.UserCollageSection
 import com.naaammme.bbspace.feature.user.collage.rememberUserCollageBackgroundBrush
 import com.naaammme.bbspace.feature.user.collage.rememberUserCollagePalette
 import com.naaammme.bbspace.feature.user.collage.rememberUserCollageState
-import com.naaammme.bbspace.feature.user.component.AccountExpiredDialog
 
 enum class UserDest {
     History,
@@ -97,9 +96,5 @@ fun UserScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         )
-    }
-
-    if (state.showAccountExpiredDialog) {
-        AccountExpiredDialog(onDismiss = vm::dismissAccountExpiredDialog)
     }
 }
