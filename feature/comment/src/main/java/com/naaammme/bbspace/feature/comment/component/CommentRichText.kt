@@ -7,6 +7,7 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -31,7 +32,11 @@ private const val EMOTE_PATTERN = """\[[^\[\]]+]"""
 // 官方客户端仅识别白名单内的 urlsMap 链接，这里保留正文普通 HTTP 链接识别
 private const val WEB_URL_PATTERN = """(?i:https?://)(?:\[[a-fA-F0-9:.]+])?[^\s\p{Z}\[\]<>"“”‘’，。！？；、：【】（）《》]*"""
 private const val MENTION_END = """(?=\s|$)"""
+private const val TIMESTAMP_PATTERN = """(?<!\d)(?<!\d[:：])[0-9]+(?:[:：][0-5][0-9])?[:：][0-5][0-9](?![\d:：])"""
 private val COMMENT_TOKEN_REGEX = Regex("$WEB_URL_PATTERN|$EMOTE_PATTERN")
+private val TIMESTAMP_COMMENT_REGEX = Regex("$WEB_URL_PATTERN|$TIMESTAMP_PATTERN")
+
+val LocalCommentVideoSeek = compositionLocalOf<((Long) -> Unit)?> { null }
 
 private data class ParsedCommentText(
     val text: AnnotatedString,
@@ -50,10 +55,14 @@ internal fun CommentRichText(
     val modifier = Modifier.copyTextOnLongPress(text, "评论")
     val linkColor = MaterialTheme.colorScheme.primary
     val currentOnAction by rememberUpdatedState(onAction)
-    val parsed = remember(text, emotes, mentions, webLinks, linkColor) {
-        parseCommentText(text, emotes, mentions, webLinks, linkColor) {
-            currentOnAction(it)
-        }
+    val onSeek = LocalCommentVideoSeek.current
+    val currentOnSeek by rememberUpdatedState(onSeek)
+    val parsed = remember(text, emotes, mentions, webLinks, linkColor, onSeek != null) {
+        parseCommentText(
+            text, emotes, mentions, webLinks, linkColor,
+            onSeek = onSeek?.let { { positionMs -> currentOnSeek?.invoke(positionMs) } },
+            onAction = { currentOnAction(it) }
+        )
     }
     if (parsed == null) {
         Text(text = text, style = style, modifier = modifier)
@@ -91,27 +100,41 @@ private fun parseCommentText(
     mentions: Map<String, Long>,
     webLinks: Map<String, CommentWebLink>,
     linkColor: Color,
+    onSeek: ((Long) -> Unit)?,
     onAction: (CommentReplyAction) -> Unit
 ): ParsedCommentText? {
     val hasMentions = mentions.isNotEmpty() && '@' in text
-    if (emotes.isEmpty() && !hasMentions && webLinks.isEmpty() && "://" !in text) return null
+    val hasTimestamps = onSeek != null && (':' in text || '：' in text)
+    if (emotes.isEmpty() && !hasMentions && webLinks.isEmpty() && "://" !in text && !hasTimestamps) return null
 
-    val regex = if (!hasMentions && webLinks.isEmpty()) {
-        COMMENT_TOKEN_REGEX
-    } else {
-        val patterns = buildList {
-            webLinks.keys.filter(String::isNotBlank).sortedByDescending(String::length).forEach {
-                add(Regex.escape(it))
-            }
-            add(WEB_URL_PATTERN)
-            if (hasMentions) {
-                mentions.keys.filter(String::isNotBlank).sortedByDescending(String::length).forEach {
-                    add(Regex.escape("@$it") + MENTION_END)
+    val regex = when {
+        !hasMentions && webLinks.isEmpty() && !hasTimestamps -> COMMENT_TOKEN_REGEX
+        !hasMentions && webLinks.isEmpty() && emotes.isEmpty() -> TIMESTAMP_COMMENT_REGEX
+        else -> {
+            val patterns = buildList {
+                webLinks.keys.filter(String::isNotBlank).sortedByDescending(String::length).forEach {
+                    add(Regex.escape(it))
+                }
+                add(WEB_URL_PATTERN)
+                if (hasMentions) {
+                    mentions.keys.filter(String::isNotBlank).sortedByDescending(String::length).forEach {
+                        add(Regex.escape("@$it") + MENTION_END)
+                    }
+                }
+                if (hasTimestamps) {
+                    emotes.asSequence()
+                        .map(CommentEmote::text)
+                        .filter(String::isNotBlank)
+                        .distinct()
+                        .sortedByDescending(String::length)
+                        .forEach { add(Regex.escape(it)) }
+                    add(TIMESTAMP_PATTERN)
+                } else if (emotes.isNotEmpty()) {
+                    add(EMOTE_PATTERN)
                 }
             }
-            if (emotes.isNotEmpty()) add(EMOTE_PATTERN)
+            Regex(patterns.joinToString("|"))
         }
-        Regex(patterns.joinToString("|"))
     }
     val matches = regex.findAll(text).iterator()
     if (!matches.hasNext()) return null
@@ -137,8 +160,13 @@ private fun parseCommentText(
         val name = token.takeIf { it.startsWith('@') }?.substring(1)
         val mid = name?.let(mentions::get)?.takeIf { it > 0L }
         val emote = emoteMap[token]
+        val positionMs = if (hasTimestamps && url == null && mid == null && emote == null) {
+            parseTimestampMs(token)
+        } else {
+            null
+        }
 
-        if (url == null && mid == null && emote == null) return@forEach
+        if (url == null && mid == null && emote == null && positionMs == null) return@forEach
         builder.append(text, lastIndex, match.range.first)
         when {
             url != null -> {
@@ -164,10 +192,25 @@ private fun parseCommentText(
                 builder.appendInlineContent(emote.text, emote.text)
                 parsedEmotes.add(emote)
             }
+            positionMs != null && onSeek != null -> {
+                builder.withLink(LinkAnnotation.Clickable(token, linkStyles) { onSeek(positionMs) }) {
+                    append(token)
+                }
+            }
         }
         lastIndex = match.range.last + 1
     }
     if (lastIndex == 0) return null
     builder.append(text, lastIndex, text.length)
     return ParsedCommentText(builder.toAnnotatedString(), parsedEmotes)
+}
+
+private fun parseTimestampMs(timestamp: String): Long? {
+    val seconds = timestamp.split(':', '：').fold(0L) { total, part ->
+        val offset = total * 60
+        val value = part.toLongOrNull() ?: return null
+        if (value > Long.MAX_VALUE / 1_000 - offset) return null
+        offset + value
+    }
+    return seconds * 1_000
 }

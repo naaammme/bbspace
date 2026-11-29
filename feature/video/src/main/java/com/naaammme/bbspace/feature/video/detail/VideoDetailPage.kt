@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,6 +72,7 @@ import com.naaammme.bbspace.core.model.VideoStat
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.feature.comment.CommentPanel
+import com.naaammme.bbspace.feature.comment.component.LocalCommentVideoSeek
 import com.naaammme.bbspace.feature.video.formatDuration
 import kotlinx.coroutines.launch
 
@@ -86,7 +88,8 @@ internal fun VideoDetailPage(
     contentHorizontalPad: Dp,
     onDownloadClick: () -> Unit,
     onOpenEpisode: (VideoTarget) -> Unit,
-    onSwitchPage: (Long) -> Unit
+    onSwitchPage: (Long) -> Unit,
+    onSeekTo: (Long) -> Unit
 ) {
     val navigator = LocalContentNavigator.current
     val aidKey = ids.aid.takeIf { it > 0L }
@@ -150,19 +153,21 @@ internal fun VideoDetailPage(
             )
 
             else -> {
-                CommentPanel(
-                    subject = commentSubject,
-                    isActive = pagerState.currentPage == page,
-                    modifier = Modifier.fillMaxSize(),
-                    listState = commentListState,
-                    threadListState = commentThreadListState,
-                    contentPadding = PaddingValues(
-                        start = contentHorizontalPad,
-                        top = 12.dp,
-                        end = contentHorizontalPad,
-                        bottom = 20.dp
+                CompositionLocalProvider(LocalCommentVideoSeek provides onSeekTo) {
+                    CommentPanel(
+                        subject = commentSubject,
+                        isActive = pagerState.currentPage == page,
+                        modifier = Modifier.fillMaxSize(),
+                        listState = commentListState,
+                        threadListState = commentThreadListState,
+                        contentPadding = PaddingValues(
+                            start = contentHorizontalPad,
+                            top = 12.dp,
+                            end = contentHorizontalPad,
+                            bottom = 20.dp
+                        )
                     )
-                )
+                }
             }
         }
     }

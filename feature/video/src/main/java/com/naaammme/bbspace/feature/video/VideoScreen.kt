@@ -215,7 +215,8 @@ fun VideoScreen(
                         contentHorizontalPad = 0.dp,
                         onDownloadClick = downloadClick,
                         onOpenEpisode = switchEpisode,
-                        onSwitchPage = switchPage
+                        onSwitchPage = switchPage,
+                        onSeekTo = viewModel::seekTo
                     )
                 }
             }
@@ -253,7 +254,8 @@ fun VideoScreen(
                         contentHorizontalPad = 16.dp,
                         onDownloadClick = downloadClick,
                         onOpenEpisode = switchEpisode,
-                        onSwitchPage = switchPage
+                        onSwitchPage = switchPage,
+                        onSeekTo = viewModel::seekTo
                     )
                 }
             }
