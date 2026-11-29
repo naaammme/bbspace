@@ -1,10 +1,39 @@
 package com.naaammme.bbspace.feature.settings.audioVideo
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.naaammme.bbspace.core.designsystem.component.SettingActionCard
 import com.naaammme.bbspace.core.designsystem.component.SettingSectionHeader
 import com.naaammme.bbspace.core.designsystem.component.SettingsPageScaffold
 import com.naaammme.bbspace.core.model.VideoCodec
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
+import com.naaammme.bbspace.core.settings.Setting
+import com.naaammme.bbspace.core.settings.SponsorBlockCategory
+import com.naaammme.bbspace.core.settings.SponsorBlockMode
 import com.naaammme.bbspace.feature.settings.SettingDialogChoice
 import com.naaammme.bbspace.feature.settings.SettingSwitch
 
@@ -13,6 +42,7 @@ fun AudioVideoSettingsScreen(
     onBack: () -> Unit,
     prefs: PlaybackPrefs
 ) {
+    val mode by prefs.sponsorBlockMode.flow.collectAsStateWithLifecycle(prefs.sponsorBlockMode.current)
     SettingsPageScaffold(title = "音视频设置", onBack = onBack) {
         item(key = "header_quality") {
             SettingSectionHeader("画质")
@@ -48,6 +78,28 @@ fun AudioVideoSettingsScreen(
         item(key = "header_other") {
             SettingSectionHeader("其他")
         }
+        item(key = "sponsor_block") {
+            SettingDialogChoice(
+                title = "跳过视频片段",
+                subtitle = "BilibiliSponsorBlock",
+                dialogTitle = "跳过视频片段",
+                setting = prefs.sponsorBlockMode,
+                options = SponsorBlockMode.entries,
+                label = {
+                    when (it) {
+                        SponsorBlockMode.Off -> "关闭"
+                        SponsorBlockMode.Manual -> "手动跳过"
+                        SponsorBlockMode.Automatic -> "自动跳过"
+                    }
+                },
+                keyOf = SponsorBlockMode::name
+            )
+        }
+        if (mode != SponsorBlockMode.Off) {
+            item(key = "sponsor_block_categories") {
+                SponsorBlockCategorySetting(prefs.sponsorBlockCategories)
+            }
+        }
         item(key = "preferred_codec") {
             SettingDialogChoice(
                 title = "优先编码格式",
@@ -79,6 +131,54 @@ fun AudioVideoSettingsScreen(
             )
         }
     }
+}
+
+@Composable
+private fun SponsorBlockCategorySetting(setting: Setting<Int>) {
+    val selected by setting.flow.collectAsStateWithLifecycle(setting.current)
+    var draft by rememberSaveable { mutableStateOf<Int?>(null) }
+    val categories = SponsorBlockCategory.entries
+    SettingActionCard(
+        title = "跳过类型",
+        valueText = "已选 ${categories.count { selected and it.bit != 0 }} 项",
+        onClick = { draft = selected }
+    )
+    val selection = draft ?: return
+    AlertDialog(
+        onDismissRequest = { draft = null },
+        title = { Text("跳过类型") },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                items(categories, key = SponsorBlockCategory::code) { category ->
+                    val checked = selection and category.bit != 0
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .toggleable(checked, role = Role.Checkbox) { draft = selection xor category.bit },
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(12.dp)
+                                .background(Color(category.color), MaterialTheme.shapes.extraSmall)
+                        )
+                        Text(category.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Checkbox(checked = checked, onCheckedChange = null)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                setting.commit(selection)
+                draft = null
+            }) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = { draft = null }) { Text("取消") }
+        }
+    )
 }
 
 private val VIDEO_QUALITIES = listOf(16, 32, 64, 80, 112, 116, 120, 125, 126, 127)

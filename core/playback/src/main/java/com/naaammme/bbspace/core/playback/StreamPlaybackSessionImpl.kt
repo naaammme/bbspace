@@ -35,6 +35,10 @@ import com.naaammme.bbspace.core.model.VideoCdnMode
 import com.naaammme.bbspace.core.model.selectPlaybackCdn
 import com.naaammme.bbspace.core.model.toReportParams
 import com.naaammme.bbspace.core.model.toPlaybackRequest
+import com.naaammme.bbspace.core.playback.sponsorblock.SponsorBlockAction
+import com.naaammme.bbspace.core.playback.sponsorblock.SponsorBlockClient
+import com.naaammme.bbspace.core.playback.sponsorblock.SponsorBlockSession
+import com.naaammme.bbspace.core.playback.sponsorblock.SponsorBlockState
 import com.naaammme.bbspace.infra.player.DecoderMode
 import com.naaammme.bbspace.infra.player.EngineSource
 import com.naaammme.bbspace.infra.player.PlayerPlaybackState
@@ -54,6 +58,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 
 @Singleton
 class StreamPlaybackSessionImpl @Inject constructor(
@@ -66,7 +71,8 @@ class StreamPlaybackSessionImpl @Inject constructor(
     private val authProvider: AuthProvider,
     private val playbackHistoryRepo: PlaybackHistoryRepository,
     private val liveRepository: LiveRepository,
-    private val playerEngine: PlayerEngine
+    private val playerEngine: PlayerEngine,
+    okHttpClient: OkHttpClient
 ) : StreamPlaybackSession, VideoPlaybackController, LivePlaybackController {
 
     //  engine
@@ -76,6 +82,12 @@ class StreamPlaybackSessionImpl @Inject constructor(
     // danmaku
     private val danmakuSession = VodDanmakuSession(scope = runtimeScope, repository = danmakuRepository)
     override val danmakuState: StateFlow<DanmakuSessionState> = danmakuSession.state
+    private val sponsorBlock = SponsorBlockSession(
+        scope = runtimeScope,
+        client = SponsorBlockClient(okHttpClient),
+        seekTo = ::seekInternal
+    )
+    override val sponsorBlockState: StateFlow<SponsorBlockState> = sponsorBlock.state
 
     // vod state
     private val vodSession = MutableStateFlow(PlayerSessionState(biz = PlayBiz.UGC))
@@ -103,6 +115,7 @@ class StreamPlaybackSessionImpl @Inject constructor(
                 when (_currentTarget.value) {
                     is StreamPlaybackTarget.Video -> {
                         onVideoPlayerState(state)
+                        sponsorBlock.onPlaybackUpdate(currentPlaybackProgress(), state.isPlaying)
                         reporter.onPlaybackState(
                             state = vodSession.value,
                             playbackState = state,
@@ -118,6 +131,7 @@ class StreamPlaybackSessionImpl @Inject constructor(
             playerEngine.playbackProgress.collect { progress ->
                 if (_currentTarget.value is StreamPlaybackTarget.Video) {
                     danmakuSession.onProgress(progress.positionMs)
+                    sponsorBlock.onPlaybackUpdate(progress, playerEngine.playbackState.value.isPlaying)
                 }
             }
         }
@@ -260,6 +274,16 @@ class StreamPlaybackSessionImpl @Inject constructor(
 
     override fun seekTo(positionMs: Long) {
         if (_currentTarget.value !is StreamPlaybackTarget.Video) return
+        sponsorBlock.onUserSeek(positionMs)
+        seekInternal(positionMs)
+    }
+
+    override fun performSponsorBlockAction(action: SponsorBlockAction) {
+        if (_currentTarget.value !is StreamPlaybackTarget.Video) return
+        sponsorBlock.performAction(action, currentPlaybackProgress())
+    }
+
+    private fun seekInternal(positionMs: Long) {
         playerEngine.seekTo(positionMs)
         danmakuSession.seekTo(positionMs)
     }
@@ -329,7 +353,7 @@ class StreamPlaybackSessionImpl @Inject constructor(
                 cid = request.ids.cid,
                 epId = request.ids.epId,
                 seasonId = request.ids.seasonId,
-                bvid = request.ids.bvid
+                bvid = request.ids.bvid?.takeIf(String::isNotBlank) ?: reuseDetail?.ids?.bvid
             ),
             detail = reuseDetail?.detail,
             detailLoading = reuseDetail == null,
@@ -392,6 +416,12 @@ class StreamPlaybackSessionImpl @Inject constructor(
 
                 vodSession.value = playbackState.copy(isPreparing = false)
                 refreshVideoState()
+                sponsorBlock.setMedia(
+                    media = vodSession.value,
+                    initialSeekMs = startMs,
+                    mode = openSettings.sponsorBlockMode,
+                    categories = openSettings.sponsorBlockCategories
+                )
                 if (reuseDetail != null) {
                     runtimeScope.launch {
                         startReportIfReady(vodSession.value)
@@ -424,6 +454,12 @@ class StreamPlaybackSessionImpl @Inject constructor(
                 val currentTarget = (_currentTarget.value as? StreamPlaybackTarget.Video)?.target
                 if (currentTarget != target) return@coroutineScope
                 applyDetailResult(detailResult)
+                sponsorBlock.setMedia(
+                    media = vodSession.value,
+                    initialSeekMs = startMs,
+                    mode = openSettings.sponsorBlockMode,
+                    categories = openSettings.sponsorBlockCategories
+                )
             }
         } catch (t: Throwable) {
             if (t is CancellationException) {
@@ -433,6 +469,7 @@ class StreamPlaybackSessionImpl @Inject constructor(
                     vodSession.value = PlayerSessionState(biz = PlayBiz.UGC)
                     _videoState.value = VideoPlaybackState(biz = PlayBiz.UGC)
                     danmakuSession.clear()
+                    sponsorBlock.clear()
                     syncSessionState()
                 }
                 throw t
@@ -440,6 +477,7 @@ class StreamPlaybackSessionImpl @Inject constructor(
             if (openId.get() != token) return
 
             nextPlayWhenReady = true
+            sponsorBlock.clear()
             Logger.e(TAG, t) {
                 "load playback source failed biz=${request.biz.biz} " +
                     "aid=${request.ids.aid} cid=${request.ids.cid} " +
@@ -475,6 +513,7 @@ class StreamPlaybackSessionImpl @Inject constructor(
         val hasEngineMedia = playerEngine.currentSource.value != null ||
             player.value?.currentMediaItem != null
         if (invalidateOpen) openId.incrementAndGet()
+        sponsorBlock.clear()
         _currentTarget.value = nextTarget?.let { StreamPlaybackTarget.Video(it) }
         nextPlayWhenReady = true
         vodSession.value = nextState ?: PlayerSessionState(biz = PlayBiz.UGC)
@@ -528,10 +567,6 @@ class StreamPlaybackSessionImpl @Inject constructor(
         return player.value?.playWhenReady ?: playerEngine.playbackState.value.playWhenReady
     }
 
-    private fun currentPlaybackPositionMs(): Long {
-        return currentPlaybackProgress().positionMs
-    }
-
     private fun applyDetailResult(detailResult: com.naaammme.bbspace.core.model.VideoDetailResult) {
         vodSession.value = vodSession.value.copy(
             biz = detailResult.biz,
@@ -569,7 +604,7 @@ class StreamPlaybackSessionImpl @Inject constructor(
         runtimeScope.launch {
             try {
                 if (openId.get() != token) return@launch
-                val resumePositionMs = currentPlaybackPositionMs()
+                val resumePositionMs = currentPlaybackProgress().positionMs
                 val playWhenReady = currentPlayWhenReady()
                 applyPlayerConfig(
                     lowFps = isLowFrameRateStream(state.currentStream),
@@ -732,7 +767,7 @@ class StreamPlaybackSessionImpl @Inject constructor(
                 biz = biz,
                 subType = request.biz.subType
             ),
-            startPositionMs = currentPlaybackPositionMs()
+            startPositionMs = currentPlaybackProgress().positionMs
         )
         reporter.onPlaybackState(
             state = vodSession.value,

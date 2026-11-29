@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -554,6 +555,12 @@ private fun VideoPlayerOverlay(
 
         VideoGestureFeedback(gestureState)
 
+        SponsorBlockButton(
+            stateFlow = viewModel.sponsorBlockState,
+            onAction = viewModel::performSponsorBlockAction,
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)
+        )
+
         if (showCtrl) {
             PlayerCtrlBarHost(
                 viewModel = viewModel,
@@ -631,10 +638,12 @@ private fun PlayerCtrlBarHost(
             viewModel.seekTo(next)
             onDragMsChange(null)
         },
+        trackMarkers = { sponsorBlockTrackMarkers(viewModel.sponsorBlockState, durationMs) },
         modifier = modifier
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PlayerCtrlBar(
     playText: String,
@@ -654,6 +663,7 @@ private fun PlayerCtrlBar(
     onFullClick: () -> Unit,
     onSeekChange: (Float) -> Unit,
     onSeekDone: () -> Unit,
+    trackMarkers: @Composable () -> Modifier,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -674,20 +684,28 @@ private fun PlayerCtrlBar(
                 .padding(bottom = 2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            val sliderColors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = Color.White,
+                inactiveTrackColor = Color.White.copy(alpha = 0.24f),
+                disabledThumbColor = Color.White.copy(alpha = 0.24f),
+                disabledActiveTrackColor = Color.White.copy(alpha = 0.16f),
+                disabledInactiveTrackColor = Color.White.copy(alpha = 0.1f)
+            )
             Slider(
                 value = sliderVal,
                 onValueChange = onSeekChange,
                 onValueChangeFinished = onSeekDone,
                 enabled = sliderOn,
-                valueRange = 0f..1f,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color.White,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.24f),
-                    disabledThumbColor = Color.White.copy(alpha = 0.24f),
-                    disabledActiveTrackColor = Color.White.copy(alpha = 0.16f),
-                    disabledInactiveTrackColor = Color.White.copy(alpha = 0.1f)
-                ),
+                colors = sliderColors,
+                track = { sliderState ->
+                    SliderDefaults.Track(
+                        sliderState = sliderState,
+                        modifier = trackMarkers(),
+                        colors = sliderColors,
+                        enabled = sliderOn
+                    )
+                },
                 modifier = Modifier
                     .fillMaxWidth()
             )

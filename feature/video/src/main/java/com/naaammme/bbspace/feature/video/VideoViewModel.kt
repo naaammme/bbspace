@@ -7,6 +7,7 @@ import com.naaammme.bbspace.core.settings.DanmakuPrefs
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
 import com.naaammme.bbspace.core.settings.stateInWhileSubscribed
 import com.naaammme.bbspace.core.playback.VideoPlaybackController
+import com.naaammme.bbspace.core.playback.sponsorblock.SponsorBlockAction
 import com.naaammme.bbspace.core.model.CommentSubject
 import com.naaammme.bbspace.core.model.CommentSubjectTool
 import com.naaammme.bbspace.core.model.DanmakuConfig
@@ -56,6 +57,11 @@ class VideoViewModel @Inject constructor(
         }
 
     internal val danmakuState = playbackController.danmakuState
+    internal val sponsorBlockState = playbackController.sponsorBlockState
+
+    fun performSponsorBlockAction(action: SponsorBlockAction) {
+        playbackController.performSponsorBlockAction(action)
+    }
 
     fun openRoot(target: VideoTarget) {
         _targetStack.value = listOf(target)

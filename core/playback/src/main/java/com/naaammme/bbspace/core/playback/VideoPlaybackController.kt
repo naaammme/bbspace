@@ -5,6 +5,8 @@ import com.naaammme.bbspace.core.model.DanmakuSessionState
 import com.naaammme.bbspace.core.model.PlaybackProgress
 import com.naaammme.bbspace.core.model.VideoPlaybackState
 import com.naaammme.bbspace.core.model.VideoTarget
+import com.naaammme.bbspace.core.playback.sponsorblock.SponsorBlockAction
+import com.naaammme.bbspace.core.playback.sponsorblock.SponsorBlockState
 import kotlinx.coroutines.flow.StateFlow
 
 interface VideoPlaybackController {
@@ -12,11 +14,13 @@ interface VideoPlaybackController {
     val videoState: StateFlow<VideoPlaybackState>
     val playbackProgress: StateFlow<PlaybackProgress>
     val danmakuState: StateFlow<DanmakuSessionState>
+    val sponsorBlockState: StateFlow<SponsorBlockState>
 
     fun openVideo(target: VideoTarget)
     fun play()
     fun pause()
     fun seekTo(positionMs: Long)
+    fun performSponsorBlockAction(action: SponsorBlockAction)
     fun setSpeed(speed: Float)
     fun switchVideoQuality(quality: Int)
     fun switchVideoAudio(audioId: Int)

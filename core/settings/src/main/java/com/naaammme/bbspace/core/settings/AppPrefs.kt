@@ -261,6 +261,23 @@ class AppearancePrefs @Inject constructor(
     }
 }
 
+enum class SponsorBlockMode {
+    Off,
+    Manual,
+    Automatic
+}
+
+enum class SponsorBlockCategory(val code: String, val label: String, val color: Long, val bit: Int) {
+    Sponsor("sponsor", "赞助广告", 0xFF00D400, 1 shl 0),
+    Intro("intro", "片头 / 动画", 0xFF00FFFF, 1 shl 1),
+    Outro("outro", "片尾 / 鸣谢", 0xFF6565FF, 1 shl 2),
+    Interaction("interaction", "互动提醒", 0xFFCC00FF, 1 shl 3),
+    SelfPromo("selfpromo", "自我推广", 0xFFFFFF00, 1 shl 4),
+    MusicOffTopic("music_offtopic", "音乐 / 非主题", 0xFFFF9900, 1 shl 5),
+    Preview("preview", "下集预告", 0xFF008FD6, 1 shl 6),
+    Filler("filler", "无意义填充", 0xFFAA66FF, 1 shl 7)
+}
+
 @Singleton
 class PlaybackPrefs @Inject constructor(
     private val store: SettingStore
@@ -282,6 +299,11 @@ class PlaybackPrefs @Inject constructor(
     val gestureSpeed = store.float("gesture_speed", 2f, range = 0.25f..3f)
     val doubleTapSeekSec = store.int("double_tap_seek_sec", 20, range = 1..20)
     val videoCdnMode = store.enum("video_cdn_mode", VideoCdnMode.Backup2)
+    val sponsorBlockMode = store.enum("sponsor_block_mode", SponsorBlockMode.Off)
+    val sponsorBlockCategories = store.int(
+        "sponsor_block_categories",
+        SponsorBlockCategory.Sponsor.bit or SponsorBlockCategory.Intro.bit or SponsorBlockCategory.Outro.bit
+    )
 
     suspend fun readEngineSettings(): EngineSettings = store.read {
         EngineSettings(it[bufferProfile], it[preferSoftwareDecode], it[decoderFallback])
@@ -300,7 +322,10 @@ class PlaybackPrefs @Inject constructor(
         OpenVideoSettings(
             defaultVideoQuality = it[defaultVideoQuality],
             defaultAudioQuality = it[defaultAudioQuality],
-            videoCdnMode = it[videoCdnMode]
+            videoCdnMode = it[videoCdnMode],
+            // 跳过广告设置在下次打开视频时生效
+            sponsorBlockMode = it[sponsorBlockMode],
+            sponsorBlockCategories = it[sponsorBlockCategories]
         )
     }
 
@@ -320,7 +345,9 @@ class PlaybackPrefs @Inject constructor(
     data class OpenVideoSettings(
         val defaultVideoQuality: Int,
         val defaultAudioQuality: Int,
-        val videoCdnMode: VideoCdnMode
+        val videoCdnMode: VideoCdnMode,
+        val sponsorBlockMode: SponsorBlockMode,
+        val sponsorBlockCategories: Int
     )
 }
 
