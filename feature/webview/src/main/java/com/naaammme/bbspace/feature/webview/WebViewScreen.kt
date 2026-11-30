@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.Toast
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
@@ -115,9 +114,10 @@ fun WebViewScreen(
     val webView = remember { MutableStateFlow<WebView?>(null) }
     var forceLandscape by rememberSaveable { mutableStateOf(false) }
     var immersive by rememberSaveable { mutableStateOf(false) }
-    var toyUnlockEnabled by rememberSaveable { mutableStateOf(false) }
-    var showToyUnlockDialog by remember { mutableStateOf(false) }
+    var toyUnlockEnabled by rememberSaveable(url) { mutableStateOf(isToyPage(url)) }
+    var toyUnlockToastShown by rememberSaveable(url) { mutableStateOf(false) }
     val currentToyUnlockEnabled by rememberUpdatedState(toyUnlockEnabled)
+    val currentToyUnlockToastShown by rememberUpdatedState(toyUnlockToastShown)
     val currentOnBack by rememberUpdatedState(onBack)
     val currentNavigator by rememberUpdatedState(navigator)
     val currentOnOpenExternal by rememberUpdatedState(onOpenExternal)
@@ -204,8 +204,12 @@ fun WebViewScreen(
         fun injectToyUnlockIfNeeded(view: WebView?, pageUrl: String?) {
             if (!currentToyUnlockEnabled || view == null || !isToyPage(pageUrl ?: view.url)) return
             view.evaluateJavascript(TOY_UNLOCK_SCRIPT) { result ->
-                if (result == "\"loaded\"" && webView.value === view) {
-                    showToyUnlockDialog = true
+                if (result == "\"loaded\"" &&
+                    webView.value === view &&
+                    !currentToyUnlockToastShown
+                ) {
+                    toyUnlockToastShown = true
+                    Toast.makeText(applicationContext, "脚本加载成功", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -226,7 +230,6 @@ fun WebViewScreen(
 
             override fun doUpdateVisitedHistory(view: WebView?, pageUrl: String?, isReload: Boolean) {
                 canGoBack = view?.canGoBack() == true
-                injectToyUnlockIfNeeded(view, pageUrl)
             }
 
             override fun onReceivedError(
@@ -313,7 +316,6 @@ fun WebViewScreen(
                             onClick = {
                                 val next = !toyUnlockEnabled
                                 toyUnlockEnabled = next
-                                if (!next) showToyUnlockDialog = false
                                 webView.value?.reload()
                             },
                             colors = ButtonDefaults.textButtonColors(
@@ -405,20 +407,6 @@ fun WebViewScreen(
         }
     }
 
-    if (showToyUnlockDialog) {
-        AlertDialog(
-            onDismissRequest = { showToyUnlockDialog = false },
-            title = { Text("脚本加载成功") },
-            text = { Text("用于解除toy功能限制暂不支持sdk") },
-            confirmButton = {
-                TextButton(onClick = { showToyUnlockDialog = false }) {
-                    Text("我知道了")
-                }
-            },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 0.dp
-        )
-    }
 }
 
 @Composable

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -205,7 +206,8 @@ fun BbSpaceScreen(
                             .padding(padding),
                         onOpenPlaybackHistory = { pushPage(BbSpacePage.PLAYBACK_HISTORY) },
                         onOpenPublishedRecord = { pushPage(BbSpacePage.PUBLISHED_RECORD) },
-                        onOpenCommentSearch = { pushPage(BbSpacePage.COMMENT_SEARCH) }
+                        onOpenCommentSearch = { pushPage(BbSpacePage.COMMENT_SEARCH) },
+                        onOpenToy = { navigator.openWeb(TOY_URL) }
                     )
                 }
                 BbSpacePage.PLAYBACK_HISTORY -> {
@@ -254,7 +256,8 @@ private fun BbSpaceHomePane(
     modifier: Modifier = Modifier,
     onOpenPlaybackHistory: () -> Unit,
     onOpenPublishedRecord: () -> Unit,
-    onOpenCommentSearch: () -> Unit
+    onOpenCommentSearch: () -> Unit,
+    onOpenToy: () -> Unit
 ) {
     Column(
         modifier = modifier.padding(horizontal = 16.dp),
@@ -280,6 +283,13 @@ private fun BbSpaceHomePane(
             icon = Icons.Default.DateRange,
             modifier = Modifier.fillMaxWidth(),
             onClick = onOpenCommentSearch
+        )
+        BbSpaceEntryCard(
+            title = "Toy",
+            subtitle = "打开哔哩哔哩 Toy",
+            icon = Icons.Default.Star,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onOpenToy
         )
     }
 }
@@ -329,6 +339,8 @@ private fun BbSpaceEntryCard(
         }
     }
 }
+
+private const val TOY_URL = "https://www.bilibili.com/toy/MToy/index.html"
 
 private enum class BbSpacePage {
     HOME,

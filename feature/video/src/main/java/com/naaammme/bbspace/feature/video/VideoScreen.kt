@@ -396,7 +396,7 @@ private fun DownloadOptionGroup(
 }
 
 internal fun formatDuration(ms: Long): String {
-    val sec = ms / 1000
+    val sec = (ms + 500L) / 1000L
     val min = sec / 60
     val hour = min / 60
     return if (hour > 0) {
