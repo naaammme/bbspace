@@ -118,7 +118,6 @@ dependencies {
     implementation(project(":core:history"))
     implementation(project(":core:im"))
     implementation(project(":core:live"))
-    implementation(project(":core:playback"))
     implementation(project(":core:settings"))
     implementation(project(":core:video"))
 

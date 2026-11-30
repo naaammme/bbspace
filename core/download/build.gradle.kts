@@ -22,6 +22,7 @@ android {
 
 dependencies {
     api(project(":core:model"))
+    api(libs.media3.common)
     implementation(project(":core:common"))
     implementation(project(":core:settings"))
     implementation(project(":infra:network-grpc"))

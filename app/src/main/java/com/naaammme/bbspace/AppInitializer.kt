@@ -8,13 +8,13 @@ import com.naaammme.bbspace.core.settings.PlaybackPrefs
 import com.naaammme.bbspace.core.settings.SystemPrefs
 import com.naaammme.bbspace.core.auth.AuthRepository
 import com.naaammme.bbspace.core.auth.CacheManager
-import com.naaammme.bbspace.core.playback.StreamPlaybackSession
 import com.naaammme.bbspace.infra.coldstart.ColdStartClient
 import com.naaammme.bbspace.infra.grpc.GaiaReporter
 import com.naaammme.bbspace.infra.crypto.BuvidFetcher
 import com.naaammme.bbspace.infra.crypto.GuestIdGenerator
 import com.naaammme.bbspace.infra.crypto.TicketGenerator
 import com.naaammme.bbspace.infra.network.dns.BiliDns
+import com.naaammme.bbspace.infra.player.PlaybackOwnership
 import com.naaammme.bbspace.infra.player.PlayerEngine
 import com.naaammme.bbspace.playback.PlaybackService
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -44,7 +44,7 @@ class AppInitializer @Inject constructor(
     private val playbackPrefs: PlaybackPrefs,
     private val authRepository: AuthRepository,
     private val cacheManager: CacheManager,
-    private val playbackSession: StreamPlaybackSession,
+    private val playbackOwnership: PlaybackOwnership,
     private val playerEngine: PlayerEngine
 ) {
     companion object {
@@ -71,7 +71,10 @@ class AppInitializer @Inject constructor(
             warmupImageConnections()
             launch {
                 runCatching {
-                    playbackSession.prepare()
+                    val config = playbackPrefs.readPlayerConfig()
+                    withContext(Dispatchers.Main.immediate) {
+                        playbackOwnership.prepare(config)
+                    }
                 }.onSuccess {
                     Logger.d(TAG) { "Player warmup done" }
                 }.onFailure { error ->
@@ -145,18 +148,14 @@ class AppInitializer @Inject constructor(
     private fun observePlaybackService() {
         initScope.launch(Dispatchers.Main.immediate) {
             val intent = Intent(context, PlaybackService::class.java)
-            val sessionState = playbackSession.sessionState
             val currentSource = playerEngine.currentSource
             var serviceStarted = false
             combine(
-                sessionState,
+                playbackOwnership.hasOwner,
                 currentSource,
                 playbackPrefs.backgroundPlayback.flow
-            ) { _, _, backgroundPlayback ->
-                // 会话和播放源分别发出更新，启停判断直接读取主线程上的最新值
-                val session = sessionState.value
-                backgroundPlayback && session.target != null &&
-                    (if (session.isPreparing) serviceStarted else currentSource.value != null)
+            ) { hasOwner, source, backgroundPlayback ->
+                backgroundPlayback && (source != null || (hasOwner && serviceStarted))
             }.collect { shouldRun ->
                 if (shouldRun != serviceStarted) {
                     if (shouldRun) context.startService(intent) else context.stopService(intent)

@@ -36,13 +36,11 @@ import androidx.media3.ui.PlayerView
 import com.naaammme.bbspace.core.designsystem.component.BiliAsyncImage
 import com.naaammme.bbspace.core.designsystem.component.BiliImageVariant
 import com.naaammme.bbspace.core.designsystem.icon.AppIcons
-import com.naaammme.bbspace.core.model.StreamPlaybackSessionState
-import com.naaammme.bbspace.core.model.StreamPlaybackTarget
 import com.naaammme.bbspace.infra.player.PlayerViewTargetBinder
 
 @OptIn(UnstableApi::class)
 @Composable
-fun InAppMiniPlayer(
+internal fun InAppMiniPlayer(
     player: Player?,
     target: StreamPlaybackTarget,
     sessionState: StreamPlaybackSessionState,

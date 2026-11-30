@@ -1,4 +1,4 @@
-package com.naaammme.bbspace.core.playback
+package com.naaammme.bbspace.core.video.playback
 
 import com.naaammme.bbspace.core.common.AuthProvider
 import com.naaammme.bbspace.core.common.BiliConstants
@@ -15,7 +15,7 @@ import javax.inject.Singleton
 import org.json.JSONObject
 
 @Singleton
-class RemotePlaybackReporter @Inject constructor(
+internal class RemotePlaybackReporter @Inject constructor(
     private val restClient: BiliRestClient,
     private val authProvider: AuthProvider,
     private val restParamBuilder: BiliRestParamBuilder,

@@ -3,9 +3,9 @@ package com.naaammme.bbspace.feature.download.player
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.naaammme.bbspace.core.download.DownloadPlaybackController
 import com.naaammme.bbspace.core.download.VideoDownloadRepository
 import com.naaammme.bbspace.core.model.DanmakuConfig
-import com.naaammme.bbspace.core.playback.DownloadPlaybackController
 import com.naaammme.bbspace.core.settings.DanmakuPrefs
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
 import com.naaammme.bbspace.core.settings.stateInWhileSubscribed
@@ -41,14 +41,12 @@ class DownloadPlayerViewModel @Inject constructor(
     private var closed = false
 
     init {
+        playbackController.open(taskId)
         danmakuSession.bind(taskId)
         viewModelScope.launch {
             state.collect { playback ->
                 danmakuSession.onTick(playback.positionMs)
             }
-        }
-        viewModelScope.launch {
-            playbackController.open(taskId)
         }
     }
 
@@ -94,7 +92,7 @@ class DownloadPlayerViewModel @Inject constructor(
         if (closed) return
         closed = true
         danmakuSession.clear()
-        playbackController.release()
+        playbackController.close()
     }
 
     override fun onCleared() {

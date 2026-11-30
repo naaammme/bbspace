@@ -6,12 +6,12 @@ import com.naaammme.bbspace.core.settings.DanmakuPrefs
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
 import com.naaammme.bbspace.core.settings.stateInWhileSubscribed
 import com.naaammme.bbspace.core.live.LiveRoomMessageRepository
-import com.naaammme.bbspace.core.playback.LivePlaybackController
+import com.naaammme.bbspace.core.live.LivePlaybackController
 import com.naaammme.bbspace.core.model.DanmakuConfig
 import com.naaammme.bbspace.core.model.LivePlaybackError
 import com.naaammme.bbspace.core.model.LivePlaybackViewState
-import com.naaammme.bbspace.core.model.LiveRoomPanelState
 import com.naaammme.bbspace.core.model.LiveRoute
+import com.naaammme.bbspace.core.model.LiveRoomPanelState
 import com.naaammme.bbspace.core.model.LiveRouteTool
 import com.naaammme.bbspace.core.model.LiveRoomSessionState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -35,13 +35,7 @@ class LiveViewModel @Inject constructor(
     private val danmakuPrefs: DanmakuPrefs
 ) : ViewModel() {
     val player = playbackController.player
-    private val _route = MutableStateFlow<LiveRoute?>(null)
-    val route: StateFlow<LiveRoute?> = _route
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = null
-        )
+    val route = playbackController.route
     val playbackState: StateFlow<LivePlaybackViewState> = playbackController.liveState
     val autoRotateFullscreen: StateFlow<Boolean> =
         playbackPrefs.autoRotateFullscreen.stateIn(viewModelScope)
@@ -88,28 +82,8 @@ class LiveViewModel @Inject constructor(
             initialValue = LiveRoomPanelState()
         )
 
-    private var startJob: Job? = null
-
     fun openRoute(route: LiveRoute) {
-        _route.value = route
-    }
-
-    fun ensureStarted() {
-        val target = route.value ?: return
-        val state = playbackState.value
-        if (
-            state.playbackSource?.roomId == target.roomId ||
-            (state.isPreparing && route.value?.roomId == target.roomId)
-        ) {
-            return
-        }
-        if (startJob?.isActive == true) return
-        startJob = viewModelScope.launch {
-            playbackController.openLive(
-                route = target,
-                preferredQuality = state.playbackSource?.currentQn ?: 0
-            )
-        }
+        playbackController.openLive(route)
     }
 
     fun togglePlayPause() {
@@ -134,15 +108,11 @@ class LiveViewModel @Inject constructor(
     }
 
     fun retry() {
-        val target = route.value ?: return
-        startJob?.cancel()
-        startJob = viewModelScope.launch {
-            playbackController.openLive(
-                route = target,
-                preferredQuality = playbackState.value.playbackSource?.currentQn ?: 0,
-                reportEntry = false
-            )
-        }
+        playbackController.retry()
+    }
+
+    fun ensureStarted() {
+        playbackController.ensureStarted()
     }
 
     suspend fun sendDanmaku(content: String) {
@@ -154,12 +124,6 @@ class LiveViewModel @Inject constructor(
             content = content,
             jumpFrom = jumpFrom
         )
-    }
-
-    override fun onCleared() {
-        startJob?.cancel()
-        startJob = null
-        super.onCleared()
     }
 }
 

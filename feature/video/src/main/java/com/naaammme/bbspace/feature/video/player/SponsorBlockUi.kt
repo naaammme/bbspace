@@ -14,8 +14,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.naaammme.bbspace.core.playback.sponsorblock.SponsorBlockAction
-import com.naaammme.bbspace.core.playback.sponsorblock.SponsorBlockState
+import com.naaammme.bbspace.core.video.playback.sponsorblock.SponsorBlockAction
+import com.naaammme.bbspace.core.video.playback.sponsorblock.SponsorBlockState
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map

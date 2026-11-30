@@ -27,7 +27,6 @@ android {
 
 dependencies {
     implementation(project(":core:live"))
-    implementation(project(":core:playback"))
     implementation(project(":core:model"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:settings"))

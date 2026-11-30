@@ -22,15 +22,19 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import com.naaammme.bbspace.core.common.log.Logger
+import com.naaammme.bbspace.core.model.DecoderMode
 import com.naaammme.bbspace.core.model.PlaybackProgress
 import com.naaammme.bbspace.core.model.PlaybackState
+import com.naaammme.bbspace.core.model.PlayerConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -153,12 +157,14 @@ class Media3PlayerEngine @Inject constructor(
         }
     }
     private var exoPlayer: ExoPlayer? = null
+    private var sourceRevision = 0L
 
     override fun updateConfig(config: PlayerConfig) {
         val next = normalizeConfig(config)
         if (next == playerConfig && exoPlayer != null) return
 
         val prev = exoPlayer
+        sourceRevision++
         stopProgressPolling()
         playerConfig = next
         resetRuntimeState()
@@ -176,12 +182,15 @@ class Media3PlayerEngine @Inject constructor(
         playWhenReady: Boolean,
         metadata: MediaMetadata?
     ) {
-        _currentSource.value = source
+        val revision = ++sourceRevision
         try {
             val player = ensurePlayer()
+            _currentSource.value = source
             val itemMetadata = metadata ?: player.currentMediaItem?.mediaMetadata ?: MediaMetadata.EMPTY
             firstFrameSeq = 0L
             val mediaSource = buildMediaSource(source, itemMetadata)
+            currentCoroutineContext().ensureActive()
+            if (revision != sourceRevision) return
             player.setMediaSource(mediaSource)
             if (startPositionMs != null && startPositionMs > 0) {
                 player.seekTo(startPositionMs.coerceAtLeast(0L))
@@ -192,6 +201,7 @@ class Media3PlayerEngine @Inject constructor(
             updatePlaybackProgress()
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
+            if (revision != sourceRevision) return
             Logger.e(TAG, t) { "set source failed type=${source::class.simpleName} msg=${t.message}" }
             updatePlaybackState { it.copy(errorMessage = t.message ?: "加载媒体源失败") }
             updatePlaybackProgress()
@@ -230,7 +240,8 @@ class Media3PlayerEngine @Inject constructor(
         player.replaceMediaItem(player.currentMediaItemIndex, next)
     }
 
-    override fun stopForReuse(resetPosition: Boolean) {
+    override fun stopForReuse() {
+        sourceRevision++
         stopProgressPolling()
         val player = exoPlayer ?: run {
             resetRuntimeState()
@@ -243,13 +254,12 @@ class Media3PlayerEngine @Inject constructor(
         player.playWhenReady = false
         player.stop()
         player.clearMediaItems()
-        if (resetPosition) {
-            player.seekTo(0)
-        }
+        player.seekTo(0)
         resetPlaybackFlows()
     }
 
     override fun release() {
+        sourceRevision++
         stopProgressPolling()
         val player = exoPlayer ?: return
         resetRuntimeState()

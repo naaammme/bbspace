@@ -244,18 +244,3 @@ sealed interface PlaybackError {
     data class RequestFailed(val message: String, val cause: Throwable? = null) : PlaybackError
     data class NoPlayableStream(val message: String) : PlaybackError
 }
-
-@Immutable
-data class PlayerSessionState(
-    val request: PlaybackRequest? = null,
-    val biz: PlayBiz,
-    val ids: ResolvedVideoIds = ResolvedVideoIds(),
-    val detail: VideoDetail? = null,
-    val detailLoading: Boolean = false,
-    val detailError: String? = null,
-    val playbackSource: PlaybackSource? = null,
-    val currentStream: PlaybackStream? = null,
-    val currentAudio: PlaybackAudio? = null,
-    val isPreparing: Boolean = false,
-    val error: PlaybackError? = null
-)

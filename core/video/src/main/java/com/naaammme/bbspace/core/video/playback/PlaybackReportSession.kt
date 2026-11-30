@@ -1,11 +1,10 @@
-package com.naaammme.bbspace.core.playback
+package com.naaammme.bbspace.core.video.playback
 
 import android.os.SystemClock
 import com.naaammme.bbspace.core.model.PlayReportParams
 import com.naaammme.bbspace.core.model.PlaybackRequest
 import com.naaammme.bbspace.core.model.PlaybackSource
 import com.naaammme.bbspace.core.model.PlaybackState
-import com.naaammme.bbspace.core.model.PlayerSessionState
 import kotlin.math.max
 
 internal data class PlaybackReportSession(

@@ -5,26 +5,27 @@ import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.model.PlaybackState
 import com.naaammme.bbspace.core.model.listen.ListenPlaybackState
 import com.naaammme.bbspace.infra.player.EngineSource
+import com.naaammme.bbspace.infra.player.PlaybackOwnership
 import com.naaammme.bbspace.infra.player.PlayerEngine
-import dagger.hilt.android.scopes.ViewModelScoped
-import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import javax.inject.Inject
+import javax.inject.Singleton
 
-@ViewModelScoped
+@Singleton
 class ListenPlaybackController @Inject constructor(
     private val listenRepository: ListenRepository,
-    private val playerEngine: PlayerEngine
+    private val playerEngine: PlayerEngine,
+    private val ownership: PlaybackOwnership,
 ) {
     private companion object {
         const val TAG = "ListenPlayback"
@@ -34,9 +35,12 @@ class ListenPlaybackController @Inject constructor(
     private val _state = MutableStateFlow(ListenPlaybackState())
     val state = _state.asStateFlow()
     private var currentKey: Triple<Long, Int, Long>? = null
+    private var openJob: Job? = null
+    private var stateJob: Job? = null
 
-    init {
-        scope.launch {
+    private fun startStateCollection() {
+        stateJob?.cancel()
+        stateJob = scope.launch {
             combine(
                 playerEngine.currentSource,
                 playerEngine.playbackState,
@@ -47,6 +51,7 @@ class ListenPlaybackController @Inject constructor(
                 old.first === new.first && old.second == new.second && old.third == new.third
             }.collect { (source, playback, progress) ->
                 if (!isCurrentSource(source)) return@collect
+                if (!ownership.owns(this@ListenPlaybackController)) return@collect
                 _state.update {
                     it.copy(
                         isPreparing = playback.playbackState == PlaybackState.Buffering,
@@ -61,19 +66,35 @@ class ListenPlaybackController @Inject constructor(
         }
     }
 
-    suspend fun open(oid: Long, itemType: Int, subId: Long, title: String, author: String) {
+    fun open(oid: Long, itemType: Int, subId: Long, title: String, author: String) {
+        openJob?.cancel()
+        openJob = null
         val key = Triple(oid, itemType, subId)
         if (oid <= 0L || itemType <= 0 || subId <= 0L) {
             currentKey = null
             _state.value = ListenPlaybackState(errorMessage = "听视频参数无效")
             return
         }
-        if (currentKey == key && _state.value.audioUrl != null) return
+        if (currentKey == key && (_state.value.isLoading || _state.value.audioUrl != null)) return
 
+        ownership.claim(this, ::onClose)
         currentKey = key
         _state.value = ListenPlaybackState(isLoading = true)
+        startStateCollection()
+        openJob = scope.launch { openInternal(key, oid, itemType, subId, title, author) }
+    }
+
+    private suspend fun openInternal(
+        key: Triple<Long, Int, Long>,
+        oid: Long,
+        itemType: Int,
+        subId: Long,
+        title: String,
+        author: String,
+    ) {
         try {
             val info = listenRepository.fetchPlayUrl(oid, itemType, subId)
+            if (!ownership.owns(this) || currentKey != key) return
             val audioUrl = info.audioUrl
             if (audioUrl.isNullOrBlank()) {
                 _state.value = ListenPlaybackState(errorMessage = "当前内容不可播放")
@@ -98,6 +119,7 @@ class ListenPlaybackController @Inject constructor(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
+            if (!ownership.owns(this) || currentKey != key) return
             Logger.e(TAG, error) { "获取播放地址失败" }
             _state.update {
                 it.copy(
@@ -110,16 +132,23 @@ class ListenPlaybackController @Inject constructor(
     }
 
     fun togglePlayPause() {
+        if (!ownership.owns(this) || _state.value.audioUrl == null) return
         if (playerEngine.playbackState.value.isPlaying) playerEngine.pause() else playerEngine.play()
     }
 
-    fun seekTo(positionMs: Long) = playerEngine.seekTo(positionMs)
+    fun seekTo(positionMs: Long) {
+        if (ownership.owns(this)) playerEngine.seekTo(positionMs)
+    }
 
-    fun release() {
-        scope.cancel()
-        if (isCurrentSource(playerEngine.currentSource.value)) {
-            playerEngine.stopForReuse(resetPosition = true)
-        }
+    fun close() {
+        ownership.release(this)
+    }
+
+    private fun onClose() {
+        openJob?.cancel()
+        openJob = null
+        stateJob?.cancel()
+        stateJob = null
         currentKey = null
         _state.value = ListenPlaybackState()
     }

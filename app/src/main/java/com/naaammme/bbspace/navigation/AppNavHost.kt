@@ -57,7 +57,6 @@ import com.naaammme.bbspace.core.designsystem.theme.buildNavTransitions
 import com.naaammme.bbspace.core.model.ImSessionItem
 import com.naaammme.bbspace.core.model.LiveRoute
 import com.naaammme.bbspace.core.model.SpaceRoute
-import com.naaammme.bbspace.core.model.StreamPlaybackTarget
 import com.naaammme.bbspace.core.model.WebLinkTarget
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.feature.auth.navigation.ACCOUNT_ROUTE
@@ -140,24 +139,18 @@ fun AppNavHost(
         forcedDismissMode != null -> forcedDismissMode!!
         else -> hostMode
     }
-    val closeVideoHost: () -> Unit = {
-        playbackHostViewModel.close()
-    }
     val dismissPlaybackHost: () -> Unit = {
         if (playbackHostViewModel.miniPlayerAvailable.value) {
             playbackHostViewModel.minimize()
         } else {
-            when (playbackHostViewModel.currentTarget.value) {
-                is StreamPlaybackTarget.Video -> closeVideoHost()
-                is StreamPlaybackTarget.Live, null -> playbackHostViewModel.close()
-            }
+            playbackHostViewModel.close()
         }
     }
     val collapseExpandedPlayback = {
         if (hostMode == PlaybackHostMode.Expanded) {
             forcedDismissMode = if (
                 playbackHostViewModel.miniPlayerAvailable.value &&
-                playbackHostViewModel.currentTarget.value != null
+                playbackHostViewModel.currentTarget != null
             ) {
                 PlaybackHostMode.Mini
             } else {
@@ -336,8 +329,7 @@ fun AppNavHost(
                 downloadScreen(
                     navController = rootNavController,
                     onBack = { rootNavController.popBackStack() },
-                    viewModel = downloadViewModel,
-                    closePlaybackHost = closeVideoHost
+                    viewModel = downloadViewModel
                 )
 
                 dynamicDetailScreen(
@@ -372,13 +364,7 @@ fun AppNavHost(
                     playbackHostViewModel.expand()
                 },
                 onTogglePlay = playbackHostViewModel::togglePlayPause,
-                onClose = {
-                    when (playbackHostViewModel.currentTarget.value) {
-                        is StreamPlaybackTarget.Video -> closeVideoHost()
-                        is StreamPlaybackTarget.Live -> playbackHostViewModel.close()
-                        null -> Unit
-                    }
-                },
+                onClose = playbackHostViewModel::close,
                 onDismissExpanded = dismissPlaybackHost,
                 onGoHome = goHomeFromVideo,
                 onOpenDownloadCache = openDownloadFromVideo,

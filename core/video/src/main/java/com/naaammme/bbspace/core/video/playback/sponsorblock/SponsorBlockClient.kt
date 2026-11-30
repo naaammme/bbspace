@@ -1,4 +1,4 @@
-package com.naaammme.bbspace.core.playback.sponsorblock
+package com.naaammme.bbspace.core.video.playback.sponsorblock
 
 import android.util.LruCache
 import com.naaammme.bbspace.core.settings.SponsorBlockCategory

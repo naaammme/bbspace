@@ -1,4 +1,4 @@
-package com.naaammme.bbspace.core.playback.repository
+package com.naaammme.bbspace.core.video.playback.repository
 
 import com.bapis.bilibili.app.playerunite.v1.PlayViewUniteReply
 import com.bapis.bilibili.app.playerunite.v1.PlayViewUniteReq
@@ -14,7 +14,6 @@ import com.bapis.bilibili.playershared.VideoVod
 import com.naaammme.bbspace.core.common.AuthProvider
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
-import com.naaammme.bbspace.core.playback.VideoPlayerRepository
 import com.naaammme.bbspace.core.model.PlaybackAudio
 import com.naaammme.bbspace.core.model.PlaybackControlMode
 import com.naaammme.bbspace.core.model.PlaybackRequest
@@ -32,14 +31,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class VideoPlayerRepositoryImpl @Inject constructor(
+internal class VideoPlayerRepository @Inject constructor(
     private val grpcClient: BiliGrpcClient,
     private val playbackPrefs: PlaybackPrefs,
     private val authProvider: AuthProvider,
     private val webPlaybackResolver: VideoWebPlaybackResolver
-) : VideoPlayerRepository {
+) {
 
-    override suspend fun fetchPlaybackSource(request: PlaybackRequest): PlaybackSource {
+    suspend fun fetchPlaybackSource(request: PlaybackRequest): PlaybackSource {
         if (shouldUseWebPlayback(request)) {
             return webPlaybackResolver.fetchPlaybackSource(request)
         }

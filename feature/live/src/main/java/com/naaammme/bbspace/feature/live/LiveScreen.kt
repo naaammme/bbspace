@@ -79,17 +79,10 @@ fun LiveScreen(
     DisposableEffect(owner, viewModel) {
         val lifecycle = owner.lifecycle
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) {
-                viewModel.ensureStarted()
-            }
+            if (event == Lifecycle.Event.ON_START) viewModel.ensureStarted()
         }
         lifecycle.addObserver(observer)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            viewModel.ensureStarted()
-        }
-        onDispose {
-            lifecycle.removeObserver(observer)
-        }
+        onDispose { lifecycle.removeObserver(observer) }
     }
 
     DisposableEffect(act, fullOn) {

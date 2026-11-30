@@ -22,7 +22,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
-import com.naaammme.bbspace.core.model.StreamPlaybackTarget
 import com.naaammme.bbspace.core.model.VideoDownloadRequest
 import com.naaammme.bbspace.feature.live.LiveScreen
 import com.naaammme.bbspace.feature.live.LiveViewModel
@@ -47,8 +46,8 @@ fun PlaybackHost(
 ) {
     val procOwner = remember { ProcessLifecycleOwner.get() }
     val player by playbackHostViewModel.player.collectAsStateWithLifecycle()
-    val target by playbackHostViewModel.currentTarget.collectAsStateWithLifecycle()
     val sessionState by playbackHostViewModel.sessionState.collectAsStateWithLifecycle()
+    val target = sessionState.target
     val backgroundPlaybackEnabled by playbackHostViewModel.backgroundPlaybackEnabled.collectAsStateWithLifecycle()
     val miniPlayerAvailable by playbackHostViewModel.miniPlayerAvailable.collectAsStateWithLifecycle()
     DisposableEffect(procOwner, target, backgroundPlaybackEnabled) {

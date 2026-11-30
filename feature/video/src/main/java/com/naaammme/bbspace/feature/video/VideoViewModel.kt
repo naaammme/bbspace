@@ -7,8 +7,8 @@ import com.naaammme.bbspace.core.settings.DanmakuPrefs
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
 import com.naaammme.bbspace.core.settings.VideoPlaybackMode
 import com.naaammme.bbspace.core.settings.stateInWhileSubscribed
-import com.naaammme.bbspace.core.playback.VideoPlaybackController
-import com.naaammme.bbspace.core.playback.sponsorblock.SponsorBlockAction
+import com.naaammme.bbspace.core.video.playback.VideoPlaybackController
+import com.naaammme.bbspace.core.video.playback.sponsorblock.SponsorBlockAction
 import com.naaammme.bbspace.core.model.CommentSubject
 import com.naaammme.bbspace.core.model.CommentSubjectTool
 import com.naaammme.bbspace.core.model.DanmakuConfig

@@ -1,4 +1,4 @@
-package com.naaammme.bbspace.core.playback
+package com.naaammme.bbspace.core.video.playback
 
 import android.os.SystemClock
 import com.naaammme.bbspace.core.common.AuthProvider
@@ -7,35 +7,35 @@ import com.naaammme.bbspace.core.model.PlayReportParams
 import com.naaammme.bbspace.core.model.PlaybackProgress
 import com.naaammme.bbspace.core.model.PlaybackRequest
 import com.naaammme.bbspace.core.model.PlaybackState
-import com.naaammme.bbspace.core.model.PlayerSessionState
 import com.naaammme.bbspace.infra.crypto.BiliSessionId
 import com.naaammme.bbspace.infra.crypto.DeviceIdentity
 import com.naaammme.bbspace.infra.player.PlayerPlaybackState
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 @Singleton
-class PlaybackReporter @Inject constructor(
+internal class PlaybackReporter @Inject constructor(
     private val authProvider: AuthProvider,
     private val deviceIdentity: DeviceIdentity,
     private val playbackPrefs: PlaybackPrefs,
     private val localHistoryRecorder: LocalPlaybackHistoryRecorder,
     private val remoteReporter: RemotePlaybackReporter
 ) {
-    private val mu = Mutex()
-    private var pageOwnerId = 0L
+    private val lock = Any()
+    private var activeOwnerId = 0L
     private var pagePolarisId = ""
     private var ctx: PlaybackReportSession? = null
 
-    fun bindOwner(who: Long) {
-        if (pageOwnerId == who) return
-        pageOwnerId = who
-        pagePolarisId = BiliSessionId.polarisAction()
+    fun bindOwner(ownerId: Long) {
+        synchronized(lock) {
+            if (activeOwnerId == ownerId) return
+            activeOwnerId = ownerId
+            pagePolarisId = BiliSessionId.polarisAction()
+        }
     }
 
     suspend fun startSession(
+        ownerId: Long,
         request: PlaybackRequest,
         state: PlayerSessionState,
         report: PlayReportParams,
@@ -46,7 +46,8 @@ class PlaybackReporter @Inject constructor(
         val startSec = msToSec(startPositionMs)
         val nowElapsed = SystemClock.elapsedRealtime()
         val reportEnabled = playbackPrefs.reportPlayback.get()
-        mu.withLock {
+        synchronized(lock) {
+            if (activeOwnerId != ownerId) return@synchronized
             val active = ctx
             if (
                 active != null &&
@@ -54,7 +55,7 @@ class PlaybackReporter @Inject constructor(
                 active.source == source &&
                 active.report == report
             ) {
-                return@withLock
+                return@synchronized
             }
             ctx = PlaybackReportSession(
                 uid = authProvider.mid,
@@ -79,9 +80,9 @@ class PlaybackReporter @Inject constructor(
         playbackState: PlayerPlaybackState,
         progress: PlaybackProgress
     ) {
-        val current = mu.withLock {
-            val active = ctx ?: return@withLock null
-            if (active.source != state.playbackSource) return@withLock null
+        val current = synchronized(lock) {
+            val active = ctx ?: return@synchronized null
+            if (active.source != state.playbackSource) return@synchronized null
             val prevPlayWhenReady = active.lastPlayWhenReady
             val prevPlaybackState = active.lastPlaybackState
             active.sync(progress.positionMs, state)
@@ -123,29 +124,19 @@ class PlaybackReporter @Inject constructor(
         if (current.ended && current.ctx.playbackHistoryStarted) {
             reportPlaybackHistory(current.ctx, progress.positionMs, completePlayback = true)
             endHeartbeat(current.ctx)
-            mu.withLock {
+            synchronized(lock) {
                 ctx = ctx?.takeIf { it.sessionId != current.ctx.sessionId } ?: ctx?.copy(finalized = true)
             }
         }
     }
 
-    suspend fun finishSession(
-        playbackState: PlayerPlaybackState,
-        progress: PlaybackProgress
-    ) {
-        val active = detachSession(
-            playbackState = playbackState.playbackState,
-            positionMs = progress.positionMs
-        ) ?: return
-        finalizeSession(active)
-    }
-
-    internal suspend fun detachSession(
+    internal fun detachSession(
         playbackState: PlaybackState,
         positionMs: Long
     ): DetachedPlaybackReport? {
-        return mu.withLock {
-            val current = ctx ?: return@withLock null
+        return synchronized(lock) {
+            activeOwnerId = 0L
+            val current = ctx ?: return@synchronized null
             current.sync(positionMs, null)
             current.lastPlaybackState = playbackState
             val detached = DetachedPlaybackReport(
@@ -182,9 +173,9 @@ class PlaybackReporter @Inject constructor(
 
     private suspend fun startHeartbeat(active: PlaybackReportSession) {
         val ts = remoteReporter.startHeartbeat(active)
-        mu.withLock {
-            val current = ctx ?: return@withLock
-            if (current.sessionId != active.sessionId) return@withLock
+        synchronized(lock) {
+            val current = ctx ?: return@synchronized
+            if (current.sessionId != active.sessionId) return@synchronized
             ctx = current.copy(heartbeatStartTs = ts)
         }
     }
@@ -192,9 +183,9 @@ class PlaybackReporter @Inject constructor(
     private suspend fun endHeartbeat(active: PlaybackReportSession) {
         if (active.heartbeatEnded) return
         remoteReporter.endHeartbeat(active)
-        mu.withLock {
-            val current = ctx ?: return@withLock
-            if (current.sessionId != active.sessionId) return@withLock
+        synchronized(lock) {
+            val current = ctx ?: return@synchronized
+            if (current.sessionId != active.sessionId) return@synchronized
             ctx = current.copy(heartbeatEnded = true, finalized = true)
         }
     }

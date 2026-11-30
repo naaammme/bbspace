@@ -1,22 +1,22 @@
-package com.naaammme.bbspace.core.playback
+package com.naaammme.bbspace.core.download
 
 import android.net.Uri
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
-import com.naaammme.bbspace.core.download.VideoDownloadRepository
-import com.naaammme.bbspace.core.playback.DownloadPlaybackController
 import com.naaammme.bbspace.core.model.DownloadPlaybackState
 import com.naaammme.bbspace.core.model.DownloadPlaybackStatus
 import com.naaammme.bbspace.core.model.PlaybackState
 import com.naaammme.bbspace.core.model.VideoDownloadTask
 import com.naaammme.bbspace.core.model.summaryLabel
 import com.naaammme.bbspace.infra.player.EngineSource
+import com.naaammme.bbspace.infra.player.PlaybackOwnership
 import com.naaammme.bbspace.infra.player.PlayerEngine
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,25 +26,29 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @Singleton
-class DownloadPlaybackControllerImpl @Inject constructor(
+class DownloadPlaybackController @Inject constructor(
     private val downloadRepository: VideoDownloadRepository,
-    private val playerEngine: PlayerEngine
-) : DownloadPlaybackController {
-
-    override val player: StateFlow<Player?> = playerEngine.player
+    private val playerEngine: PlayerEngine,
+    private val ownership: PlaybackOwnership
+) {
 
     private val runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val player: StateFlow<Player?> = ownership.player(this, runtimeScope)
     private val session = MutableStateFlow(DownloadPlaybackSession())
     private val _state = MutableStateFlow(DownloadPlaybackState())
-    override val state: StateFlow<DownloadPlaybackState> = _state.asStateFlow()
+    val state: StateFlow<DownloadPlaybackState> = _state.asStateFlow()
+    private var openJob: Job? = null
+    private var stateJob: Job? = null
 
-    init {
-        runtimeScope.launch {
+    private fun startStateCollection() {
+        stateJob?.cancel()
+        stateJob = runtimeScope.launch {
             combine(session, playerEngine.playbackState, playerEngine.playbackProgress) { session, state, progress ->
                 Triple(session, state, progress)
             }.distinctUntilChanged { old, new ->
                 old.first === new.first && old.second == new.second && old.third == new.third
             }.collect { (session, state, progress) ->
+                if (!ownership.owns(this@DownloadPlaybackController)) return@collect
                 val task = session.task
                 _state.value = DownloadPlaybackState(
                     taskId = task?.id,
@@ -62,18 +66,28 @@ class DownloadPlaybackControllerImpl @Inject constructor(
                     },
                     speed = state.speed,
                     seekEventId = state.seekEventSeq,
-                    error = session.error
+                    error = session.error ?: state.errorMessage
                 )
             }
         }
     }
 
-    override suspend fun open(taskId: Long) {
+    fun open(taskId: Long) {
+        openJob?.cancel()
+        openJob = null
+        session.value = DownloadPlaybackSession()
         if (taskId <= 0L) {
-            session.value = DownloadPlaybackSession(error = "缓存任务无效")
+            _state.value = DownloadPlaybackState(error = "缓存任务无效")
             return
         }
+        ownership.claim(this, ::onClose)
+        startStateCollection()
+        openJob = runtimeScope.launch { openInternal(taskId) }
+    }
+
+    private suspend fun openInternal(taskId: Long) {
         val task = downloadRepository.getTask(taskId)
+        if (!ownership.owns(this)) return
         if (task == null) {
             session.value = DownloadPlaybackSession(error = "缓存不存在")
             return
@@ -93,10 +107,12 @@ class DownloadPlaybackControllerImpl @Inject constructor(
                     .setArtist(task.summaryLabel().takeIf(String::isNotBlank))
                     .build()
             )
+            if (!ownership.owns(this)) return
             session.value = DownloadPlaybackSession(task = task)
         } catch (c: CancellationException) {
             throw c
-        } catch (t: Throwable) {
+        } catch (t: Exception) {
+            if (!ownership.owns(this)) return
             session.value = DownloadPlaybackSession(
                 task = task,
                 error = t.message ?: "打开缓存失败"
@@ -104,25 +120,34 @@ class DownloadPlaybackControllerImpl @Inject constructor(
         }
     }
 
-    override fun play() {
-        playerEngine.play()
+    fun play() {
+        if (ownership.owns(this) && session.value.task?.isPlayable == true) playerEngine.play()
     }
 
-    override fun pause() {
-        playerEngine.pause()
+    fun pause() {
+        if (ownership.owns(this)) playerEngine.pause()
     }
 
-    override fun seekTo(positionMs: Long) {
-        playerEngine.seekTo(positionMs)
+    fun seekTo(positionMs: Long) {
+        if (ownership.owns(this)) playerEngine.seekTo(positionMs)
     }
 
-    override fun setSpeed(speed: Float) {
-        playerEngine.setSpeed(speed)
+    fun setSpeed(speed: Float) {
+        if (ownership.owns(this)) playerEngine.setSpeed(speed)
     }
 
-    override fun release() {
+    fun close() {
+        ownership.release(this)
+    }
+
+    private fun onClose() {
+        openJob?.cancel()
+        openJob = null
+        stateJob?.cancel()
+        stateJob = null
+        // TODO 处理外链抢占后返回离线页的播放恢复
         session.value = DownloadPlaybackSession()
-        playerEngine.release()
+        _state.value = DownloadPlaybackState()
     }
 
     private fun VideoDownloadTask.toEngineSource(): EngineSource {

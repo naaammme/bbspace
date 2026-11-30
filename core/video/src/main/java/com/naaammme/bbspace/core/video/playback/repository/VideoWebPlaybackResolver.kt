@@ -1,4 +1,4 @@
-package com.naaammme.bbspace.core.playback.repository
+package com.naaammme.bbspace.core.video.playback.repository
 
 import com.naaammme.bbspace.core.model.PlaybackAudio
 import com.naaammme.bbspace.core.model.PlaybackRequest
@@ -14,7 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 @Singleton
-class VideoWebPlaybackResolver @Inject constructor(
+internal class VideoWebPlaybackResolver @Inject constructor(
     private val playbackPrefs: PlaybackPrefs,
     private val webPlayUrlClient: WebPlayUrlClient
 ) {

@@ -1,4 +1,4 @@
-package com.naaammme.bbspace.core.playback
+package com.naaammme.bbspace.core.video.playback
 
 import com.naaammme.bbspace.core.danmaku.VodDanmakuRepository
 import com.naaammme.bbspace.core.model.DanmakuSessionState

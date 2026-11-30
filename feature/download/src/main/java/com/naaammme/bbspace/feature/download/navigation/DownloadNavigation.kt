@@ -24,8 +24,7 @@ fun NavController.navigateToDownloadPlayer(taskId: Long) {
 fun NavGraphBuilder.downloadScreen(
     navController: NavController,
     onBack: () -> Unit,
-    viewModel: DownloadViewModel,
-    closePlaybackHost: () -> Unit = {}
+    viewModel: DownloadViewModel
 ) {
     composable(DOWNLOAD_ROUTE) {
         DownloadScreen(
@@ -40,10 +39,7 @@ fun NavGraphBuilder.downloadScreen(
         arguments = listOf(
             navArgument(TASK_ID_ARG) { type = NavType.LongType }
         )
-    ) { entry ->
-        androidx.compose.runtime.LaunchedEffect(entry) {
-            closePlaybackHost()
-        }
+    ) {
         DownloadPlayerScreen(onBack = onBack)
     }
 }

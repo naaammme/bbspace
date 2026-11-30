@@ -28,7 +28,6 @@ android {
 dependencies {
     implementation(project(":feature:comment"))
     implementation(project(":core:video"))
-    implementation(project(":core:playback"))
     implementation(project(":core:model"))
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))

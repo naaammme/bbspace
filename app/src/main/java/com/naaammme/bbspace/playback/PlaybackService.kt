@@ -20,9 +20,8 @@ import coil3.toBitmap
 import com.naaammme.bbspace.MainActivity
 import com.naaammme.bbspace.R
 import com.naaammme.bbspace.core.common.media.coverThumbnailUrl
-import com.naaammme.bbspace.core.playback.StreamPlaybackSession
-import com.naaammme.bbspace.core.model.StreamPlaybackTarget
 import com.naaammme.bbspace.infra.player.EngineSource
+import com.naaammme.bbspace.infra.player.PlaybackOwnership
 import com.naaammme.bbspace.infra.player.PlayerEngine
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -30,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -37,10 +37,10 @@ import kotlinx.coroutines.launch
 @OptIn(UnstableApi::class)
 class PlaybackService : Service() {
     @Inject
-    lateinit var playbackSession: StreamPlaybackSession
+    lateinit var playerEngine: PlayerEngine
 
     @Inject
-    lateinit var playerEngine: PlayerEngine
+    lateinit var playbackOwnership: PlaybackOwnership
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaSession: MediaSession? = null
@@ -54,19 +54,13 @@ class PlaybackService : Service() {
             playerEngine.player.collect(::bindPlayer)
         }
         scope.launch {
-            playbackSession.sessionState
-                .distinctUntilChanged { old, new ->
-                    old.target == new.target &&
-                        old.title == new.title &&
-                        old.subtitle == new.subtitle &&
-                        old.cover == new.cover &&
-                        old.isPlaying == new.isPlaying
-                }
-                .collect {
-                    mediaSession?.setSessionActivity(createContentIntent())
-                    updateActionMode()
-                    notificationManager?.invalidate()
-                }
+            combine(playerEngine.currentSource, playerEngine.playbackState) { source, state ->
+                source to state.isPlaying
+            }.distinctUntilChanged().collect {
+                mediaSession?.setSessionActivity(createContentIntent())
+                updateActionMode()
+                notificationManager?.invalidate()
+            }
         }
     }
 
@@ -82,7 +76,7 @@ class PlaybackService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        playbackSession.close()
+        playbackOwnership.releaseCurrent()
         stopSelf()
     }
 
@@ -155,17 +149,6 @@ class PlaybackService : Service() {
         override fun createCurrentContentIntent(player: Player) = createContentIntent()
 
         override fun getCurrentContentText(player: Player): CharSequence? {
-            if (isLivePlayback()) {
-                val subtitle = playbackSession.sessionState.value.subtitle
-                subtitle?.takeIf(String::isNotBlank)?.let { return it }
-                return player.currentMediaItem
-                    ?.mediaMetadata
-                    ?.artist
-                    ?.toString()
-                    ?.takeIf(String::isNotBlank)
-            }
-            val subtitle = playbackSession.sessionState.value.subtitle
-            subtitle?.takeIf(String::isNotBlank)?.let { return it }
             return player.currentMediaItem
                 ?.mediaMetadata
                 ?.artist
@@ -217,7 +200,7 @@ class PlaybackService : Service() {
         ) {
             // 系统会保留仍绑定到前台服务的通知，服务销毁时再移除
             if (dismissedByUser) {
-                playbackSession.close()
+                playbackOwnership.releaseCurrent()
             }
         }
     }
@@ -234,13 +217,6 @@ class PlaybackService : Service() {
     }
 
     private fun currentTitle(): String {
-        val liveTarget = playbackSession.sessionState.value.target as? StreamPlaybackTarget.Live
-        if (liveTarget != null) {
-            return liveTarget.route.title?.takeIf(String::isNotBlank)
-                ?: "直播间 ${liveTarget.route.roomId}"
-        }
-        val title = playbackSession.sessionState.value.title
-        title.takeIf(String::isNotBlank)?.let { return it }
         playerEngine.player.value
             ?.currentMediaItem
             ?.mediaMetadata
@@ -252,7 +228,7 @@ class PlaybackService : Service() {
     }
 
     private fun currentSubText(): String {
-        val isPlaying = playerEngine.playbackState.value.isPlaying
+        val isPlaying = playerEngine.player.value?.isPlaying == true
         return if (isLivePlayback()) {
             if (isPlaying) "后台直播中" else "后台待播"
         } else {
@@ -268,16 +244,17 @@ class PlaybackService : Service() {
     }
 
     private fun currentLargeIconUrl(): String? {
-        return when (val target = playbackSession.sessionState.value.target) {
-            is StreamPlaybackTarget.Live -> coverThumbnailUrl(target.route.cover)
-            is StreamPlaybackTarget.Video -> coverThumbnailUrl(playbackSession.sessionState.value.cover)
-            null -> null
-        }
+        return coverThumbnailUrl(
+            playerEngine.player.value
+                ?.currentMediaItem
+                ?.mediaMetadata
+                ?.artworkUri
+                ?.toString()
+        )
     }
 
     private fun isLivePlayback(): Boolean {
-        return playbackSession.sessionState.value.target is StreamPlaybackTarget.Live ||
-            playerEngine.currentSource.value is EngineSource.LiveFlv
+        return playerEngine.currentSource.value is EngineSource.LiveFlv
     }
 
     private companion object {

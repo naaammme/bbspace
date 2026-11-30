@@ -1,11 +1,9 @@
 package com.naaammme.bbspace.feature.listen.detail
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.naaammme.bbspace.core.listen.ListenPlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.launch
 
 @HiltViewModel
 class ListenDetailViewModel @Inject constructor(
@@ -14,9 +12,7 @@ class ListenDetailViewModel @Inject constructor(
     val uiState = playbackController.state
 
     fun load(oid: Long, itemType: Int, subId: Long, title: String, author: String) {
-        viewModelScope.launch {
-            playbackController.open(oid, itemType, subId, title, author)
-        }
+        playbackController.open(oid, itemType, subId, title, author)
     }
 
     fun togglePlayPause() = playbackController.togglePlayPause()
@@ -26,7 +22,7 @@ class ListenDetailViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        playbackController.release()
+        playbackController.close()
         super.onCleared()
     }
 }

@@ -1,9 +1,9 @@
-package com.naaammme.bbspace.core.playback.sponsorblock
+package com.naaammme.bbspace.core.video.playback.sponsorblock
 
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.model.PlayBiz
 import com.naaammme.bbspace.core.model.PlaybackProgress
-import com.naaammme.bbspace.core.model.PlayerSessionState
+import com.naaammme.bbspace.core.video.playback.PlayerSessionState
 import com.naaammme.bbspace.core.settings.SponsorBlockCategory
 import com.naaammme.bbspace.core.settings.SponsorBlockMode
 import kotlin.math.abs

@@ -17,10 +17,12 @@ import com.naaammme.bbspace.core.model.DEFAULT_PULL_REFRESH_DISTANCE_DP
 import com.naaammme.bbspace.core.model.DEFAULT_ROUND_SCREEN_SAFE_PADDING_SCALE
 import com.naaammme.bbspace.core.model.DEFAULT_SEED_COLOR_ARGB
 import com.naaammme.bbspace.core.model.DanmakuConfig
+import com.naaammme.bbspace.core.model.DecoderMode
 import com.naaammme.bbspace.core.model.FrameRateMode
 import com.naaammme.bbspace.core.model.NavTransitionConfig
 import com.naaammme.bbspace.core.model.PaletteStyle
 import com.naaammme.bbspace.core.model.PlayerBufferProfile
+import com.naaammme.bbspace.core.model.PlayerConfig
 import com.naaammme.bbspace.core.model.ThemeMode
 import com.naaammme.bbspace.core.model.ThemeVisualConfig
 import com.naaammme.bbspace.core.model.TransitionStyle
@@ -312,8 +314,17 @@ class PlaybackPrefs @Inject constructor(
         SponsorBlockCategory.Sponsor.bit or SponsorBlockCategory.Intro.bit or SponsorBlockCategory.Outro.bit
     )
 
-    suspend fun readEngineSettings(): EngineSettings = store.read {
-        EngineSettings(it[bufferProfile], it[preferSoftwareDecode], it[decoderFallback])
+    suspend fun readPlayerConfig(): PlayerConfig = store.read {
+        val buffer = it[bufferProfile]
+        PlayerConfig(
+            minBufferMs = buffer.minBufferMs,
+            maxBufferMs = buffer.maxBufferMs,
+            playBufferMs = buffer.playBufferMs,
+            rebufferMs = buffer.rebufferMs,
+            backBufferMs = buffer.backBufferMs,
+            decoderMode = if (it[preferSoftwareDecode]) DecoderMode.Soft else DecoderMode.Hard,
+            decoderFallback = it[decoderFallback]
+        )
     }
 
     suspend fun readRequestSettings(): RequestSettings = store.read {
@@ -335,12 +346,6 @@ class PlaybackPrefs @Inject constructor(
             sponsorBlockCategories = it[sponsorBlockCategories]
         )
     }
-
-    data class EngineSettings(
-        val bufferProfile: PlayerBufferProfile,
-        val preferSoftwareDecode: Boolean,
-        val decoderFallback: Boolean
-    )
 
     data class RequestSettings(
         val enableHdrAnd8k: Boolean,

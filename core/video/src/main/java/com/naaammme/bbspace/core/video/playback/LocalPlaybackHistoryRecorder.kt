@@ -1,4 +1,4 @@
-package com.naaammme.bbspace.core.playback
+package com.naaammme.bbspace.core.video.playback
 
 import com.naaammme.bbspace.core.history.PlaybackHistoryRepository
 import com.naaammme.bbspace.core.model.PlaybackHistory
@@ -8,7 +8,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class LocalPlaybackHistoryRecorder @Inject constructor(
+internal class LocalPlaybackHistoryRecorder @Inject constructor(
     private val playbackHistoryRepo: PlaybackHistoryRepository
 ) {
     internal suspend fun record(

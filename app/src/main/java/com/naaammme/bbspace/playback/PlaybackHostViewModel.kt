@@ -3,34 +3,78 @@ package com.naaammme.bbspace.playback
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.naaammme.bbspace.core.live.LivePlaybackController
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
 import com.naaammme.bbspace.core.settings.stateInWhileSubscribed
-import com.naaammme.bbspace.core.playback.LivePlaybackController
-import com.naaammme.bbspace.core.playback.StreamPlaybackSession
-import com.naaammme.bbspace.core.model.LiveRoute
+import com.naaammme.bbspace.core.video.playback.VideoPlaybackController
+import com.naaammme.bbspace.infra.player.PlaybackOwnership
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class PlaybackHostViewModel @Inject constructor(
-    private val playbackSession: StreamPlaybackSession,
-    private val livePlaybackController: LivePlaybackController,
+    private val video: VideoPlaybackController,
+    private val live: LivePlaybackController,
+    private val ownership: PlaybackOwnership,
     playbackPrefs: PlaybackPrefs
 ) : ViewModel() {
 
-    val player = playbackSession.player
-    val currentTarget = playbackSession.currentTarget
-    val sessionState = playbackSession.sessionState
+    val player = combine(video.player, live.player) { videoPlayer, livePlayer ->
+        videoPlayer ?: livePlayer
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val videoSession = combine(video.target, video.videoState) { target, state ->
+        if (!ownership.owns(video) || target == null) {
+            null
+        } else {
+            StreamPlaybackSessionState(
+                target = StreamPlaybackTarget.Video(target),
+                isPreparing = state.isPreparing,
+                isPlaying = state.isPlaying,
+                playWhenReady = state.playWhenReady,
+                title = state.detail?.title.orEmpty(),
+                subtitle = state.detail?.owner?.name,
+                hasRenderedFirstFrame = state.hasRenderedFirstFrame
+            )
+        }
+    }
+
+    private val liveSession = combine(live.route, live.liveState) { route, state ->
+        if (!ownership.owns(live) || route == null) {
+            null
+        } else {
+            StreamPlaybackSessionState(
+                target = StreamPlaybackTarget.Live(route),
+                isPreparing = state.isPreparing,
+                isPlaying = state.isPlaying,
+                playWhenReady = state.playWhenReady,
+                title = route.title.orEmpty(),
+                subtitle = route.ownerName,
+                hasRenderedFirstFrame = state.hasRenderedFirstFrame
+            )
+        }
+    }
+
+    internal val sessionState = combine(videoSession, liveSession) { videoState, liveState ->
+        videoState ?: liveState ?: StreamPlaybackSessionState()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, StreamPlaybackSessionState())
+
+    internal val currentTarget
+        get() = sessionState.value.target
+    internal val isVideoActive: Boolean
+        get() = currentTarget is StreamPlaybackTarget.Video
     val backgroundPlaybackEnabled = playbackPrefs.backgroundPlayback.stateIn(viewModelScope)
     val miniPlayerAvailable = playbackPrefs.inAppMiniPlayer.flow
-        .combine(playbackSession.currentTarget) { enabled, target ->
-            enabled && target != null
+        .combine(sessionState) { enabled, session ->
+            enabled && session.target != null
         }
         .stateInWhileSubscribed(
             viewModelScope,
-            playbackPrefs.inAppMiniPlayer.current && playbackSession.currentTarget.value != null
+            playbackPrefs.inAppMiniPlayer.current && currentTarget != null
         )
 
     private val _hostMode = mutableStateOf(PlaybackHostMode.Hidden)
@@ -40,8 +84,8 @@ class PlaybackHostViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(currentTarget, miniPlayerAvailable) { target, enabled ->
-                target to enabled
+            combine(sessionState, miniPlayerAvailable) { session, enabled ->
+                session.target to enabled
             }.collect { (target, enabled) ->
                 if (target == null) {
                     shouldResumeAfterBackgroundPause = false
@@ -61,22 +105,16 @@ class PlaybackHostViewModel @Inject constructor(
 
     fun minimize() {
         if (!miniPlayerAvailable.value) return
-        if (currentTarget.value == null) return
+        if (currentTarget == null) return
         _hostMode.value = PlaybackHostMode.Mini
-    }
-
-    fun openLive(route: LiveRoute) {
-        viewModelScope.launch {
-            livePlaybackController.openLive(route)
-        }
     }
 
     fun togglePlayPause() {
         if (sessionState.value.isPlaying) {
             shouldResumeAfterBackgroundPause = false
-            playbackSession.pause()
+            pauseCurrent()
         } else {
-            playbackSession.play()
+            playCurrent()
         }
     }
 
@@ -86,20 +124,44 @@ class PlaybackHostViewModel @Inject constructor(
             return
         }
         shouldResumeAfterBackgroundPause = true
-        playbackSession.pause()
+        pauseCurrent()
     }
 
     fun onReturnForeground() {
         if (!shouldResumeAfterBackgroundPause) return
         shouldResumeAfterBackgroundPause = false
-        if (currentTarget.value != null && !sessionState.value.playWhenReady) {
-            playbackSession.play()
+        if (currentTarget != null && !sessionState.value.playWhenReady) {
+            playCurrent()
         }
     }
 
     fun close() {
         shouldResumeAfterBackgroundPause = false
         _hostMode.value = PlaybackHostMode.Hidden
-        playbackSession.close()
+        closeCurrent()
+    }
+
+    private fun playCurrent() {
+        when (currentTarget) {
+            is StreamPlaybackTarget.Video -> video.play()
+            is StreamPlaybackTarget.Live -> live.play()
+            null -> Unit
+        }
+    }
+
+    private fun pauseCurrent() {
+        when (currentTarget) {
+            is StreamPlaybackTarget.Video -> video.pause()
+            is StreamPlaybackTarget.Live -> live.pause()
+            null -> Unit
+        }
+    }
+
+    private fun closeCurrent() {
+        when (currentTarget) {
+            is StreamPlaybackTarget.Video -> video.close()
+            is StreamPlaybackTarget.Live -> live.close()
+            null -> Unit
+        }
     }
 }

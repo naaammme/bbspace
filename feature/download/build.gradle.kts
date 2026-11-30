@@ -28,7 +28,6 @@ android {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:download"))
-    implementation(project(":core:playback"))
     implementation(project(":core:video"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:model"))

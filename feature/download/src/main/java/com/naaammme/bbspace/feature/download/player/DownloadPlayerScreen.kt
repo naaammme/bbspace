@@ -75,12 +75,6 @@ fun DownloadPlayerScreen(
 
     BackHandler(onBack = handleBack)
 
-    DisposableEffect(viewModel) {
-        onDispose {
-            viewModel.close()
-        }
-    }
-
     DisposableEffect(act, isFull) {
         if (act == null) {
             onDispose { }

@@ -22,11 +22,18 @@ android {
 
 dependencies {
     api(project(":core:model"))
+    api(libs.media3.common)
     implementation(project(":core:auth"))
     implementation(project(":core:common"))
+    implementation(project(":core:danmaku"))
+    implementation(project(":core:history"))
+    implementation(project(":core:settings"))
     implementation(project(":infra:crypto"))
     implementation(project(":infra:network-http"))
     implementation(project(":infra:network-grpc"))
+    implementation(project(":infra:network-web"))
+    implementation(project(":infra:player"))
+    implementation(libs.okhttp)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 }
