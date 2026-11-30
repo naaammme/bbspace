@@ -1,5 +1,6 @@
 package com.naaammme.bbspace.core.video.playback
 
+import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -21,6 +22,7 @@ import com.naaammme.bbspace.core.model.PlaybackSource
 import com.naaammme.bbspace.core.model.PlaybackState
 import com.naaammme.bbspace.core.model.PlaybackStream
 import com.naaammme.bbspace.core.model.ResolvedVideoIds
+import com.naaammme.bbspace.core.model.SleepTimerState
 import com.naaammme.bbspace.core.model.VideoCdnMode
 import com.naaammme.bbspace.core.model.VideoDetail
 import com.naaammme.bbspace.core.model.VideoDetailResult
@@ -51,6 +53,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,11 +101,14 @@ class VideoPlaybackController @Inject internal constructor(
     val playbackProgress: StateFlow<PlaybackProgress> = playerEngine.playbackProgress
     private val _playbackEnded = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val playbackEnded: SharedFlow<Unit> = _playbackEnded.asSharedFlow()
+    private val _sleepTimer = MutableStateFlow<SleepTimerState?>(null)
+    val sleepTimer: StateFlow<SleepTimerState?> = _sleepTimer.asStateFlow()
     private var openId = 0L
     private var openJob: Job? = null
     private var selectionJob: Job? = null
     private var playbackStateJob: Job? = null
     private var playbackProgressJob: Job? = null
+    private var sleepTimerJob: Job? = null
     private var danmakuPrefsJob: Job? = null
     private var videoCdnModeJob: Job? = null
     private var lastDiscontinuitySeq = 0L
@@ -203,6 +209,7 @@ class VideoPlaybackController @Inject internal constructor(
     }
 
     private fun onClose() {
+        clearSleepTimer()
         openId++
         stopPlaybackObservers()
         openJob?.cancel()
@@ -243,6 +250,28 @@ class VideoPlaybackController @Inject internal constructor(
     fun setSpeed(speed: Float) {
         if (_target.value == null) return
         playerEngine.setSpeed(speed)
+    }
+
+    fun setSleepTimer(durationMs: Long?) {
+        clearSleepTimer()
+        val duration = durationMs?.takeIf { it > 0L } ?: return
+        _sleepTimer.value = SleepTimerState(
+            durationMs = duration,
+            deadlineElapsedRealtimeMs = SystemClock.elapsedRealtime() + duration
+        )
+        sleepTimerJob = runtimeScope.launch {
+            delay(duration)
+            sleepTimerJob = null
+            _sleepTimer.value = null
+            // 到期直接关闭，避免暂停后前台服务和通知残留，也避免回前台被自动恢复
+            close()
+        }
+    }
+
+    private fun clearSleepTimer() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        _sleepTimer.value = null
     }
 
     // 视频流切换

@@ -1,5 +1,6 @@
 package com.naaammme.bbspace.feature.video.player
 
+import android.os.SystemClock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +27,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +51,7 @@ import com.naaammme.bbspace.core.designsystem.component.bindSetting
 import com.naaammme.bbspace.core.model.PlaybackError
 import com.naaammme.bbspace.core.model.PlayerBufferProfile
 import com.naaammme.bbspace.core.model.ResolvedVideoIds
+import com.naaammme.bbspace.core.model.SleepTimerState
 import com.naaammme.bbspace.core.model.VideoCdnMode
 import com.naaammme.bbspace.core.model.VideoPlaybackState
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
@@ -59,6 +63,7 @@ import com.naaammme.bbspace.feature.video.getAudioName
 import com.naaammme.bbspace.feature.video.getCodecName
 import com.naaammme.bbspace.feature.video.getQualityName
 import com.naaammme.bbspace.feature.video.speedOps
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 private enum class PlaybackSheetSection(
@@ -68,6 +73,8 @@ private enum class PlaybackSheetSection(
     Playback("播放设置"),
     Danmaku("弹幕设置")
 }
+
+private val sleepTimerOptions = listOf(0L, 15L, 30L, 45L, 60L, 90L).map { it * 60_000L }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -200,11 +207,16 @@ private fun VideoPlaybackPanelContent(
 
         when (section) {
             PlaybackSheetSection.Info -> PlayerInfoSection(state, ids)
-            PlaybackSheetSection.Playback -> PlaybackSettingsSection(
-                prefs = viewModel.playbackPrefs,
-                videoResizeMode = videoResizeMode,
-                onVideoResizeModeChange = onVideoResizeModeChange
-            )
+            PlaybackSheetSection.Playback -> {
+                val sleepTimer by viewModel.sleepTimer.collectAsStateWithLifecycle()
+                PlaybackSettingsSection(
+                    prefs = viewModel.playbackPrefs,
+                    sleepTimer = sleepTimer,
+                    onSelectSleepTimer = viewModel::setSleepTimer,
+                    videoResizeMode = videoResizeMode,
+                    onVideoResizeModeChange = onVideoResizeModeChange
+                )
+            }
             PlaybackSheetSection.Danmaku -> {
                 val danmakuConfig by viewModel.danmakuConfig.collectAsStateWithLifecycle()
                 DanmakuSettingsSection(
@@ -217,8 +229,40 @@ private fun VideoPlaybackPanelContent(
 }
 
 @Composable
+private fun SleepTimerSetting(
+    sleepTimer: SleepTimerState?,
+    onSelectSleepTimer: (Long?) -> Unit
+) {
+    var remainingMs by remember(sleepTimer) { mutableLongStateOf(sleepTimer.remainingMs()) }
+    LaunchedEffect(sleepTimer) {
+        val deadline = sleepTimer?.deadlineElapsedRealtimeMs ?: return@LaunchedEffect
+        while (true) {
+            remainingMs = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            if (remainingMs == 0L) break
+            delay(1_000L)
+        }
+    }
+
+    SettingChoiceCard(
+        title = "倒计时退出视频",
+        subtitle = sleepTimer?.let { "还剩 ${formatDuration(remainingMs)}" } ?: "选择倒计时时长",
+        currentValue = sleepTimer?.durationMs ?: 0L,
+        options = sleepTimerOptions,
+        label = { duration ->
+            if (duration == 0L) "关闭" else "${duration / 60_000} 分钟"
+        },
+        onSelect = { duration -> onSelectSleepTimer(duration.takeIf { it > 0L }) }
+    )
+}
+
+private fun SleepTimerState?.remainingMs(): Long =
+    this?.let { (it.deadlineElapsedRealtimeMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L) } ?: 0L
+
+@Composable
 private fun PlaybackSettingsSection(
     prefs: PlaybackPrefs,
+    sleepTimer: SleepTimerState?,
+    onSelectSleepTimer: (Long?) -> Unit,
     videoResizeMode: PlayerVideoResizeMode,
     onVideoResizeModeChange: (PlayerVideoResizeMode) -> Unit
 ) {
@@ -236,6 +280,8 @@ private fun PlaybackSettingsSection(
         label = VideoPlaybackMode::label,
         onSelect = setPlaybackMode
     )
+
+    SleepTimerSetting(sleepTimer, onSelectSleepTimer)
 
     val cdnSetting = prefs.videoCdnMode
     val (cdnMode, setCdnMode) = cdnSetting.flow.bindSetting(cdnSetting.current, cdnSetting::commit)

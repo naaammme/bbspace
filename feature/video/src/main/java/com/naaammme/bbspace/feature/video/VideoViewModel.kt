@@ -37,6 +37,7 @@ class VideoViewModel @Inject constructor(
     val player: StateFlow<Player?> = playbackController.player
     val videoState: StateFlow<VideoPlaybackState> = playbackController.videoState
     val playbackProgress: StateFlow<PlaybackProgress> = playbackController.playbackProgress
+    val sleepTimer = playbackController.sleepTimer
 
     val autoRotateFullscreen: StateFlow<Boolean> =
         playbackPrefs.autoRotateFullscreen.stateIn(viewModelScope)
@@ -118,6 +119,10 @@ class VideoViewModel @Inject constructor(
 
     fun setSpeed(speed: Float) {
         playbackController.setSpeed(speed)
+    }
+
+    fun setSleepTimer(durationMs: Long?) {
+        playbackController.setSleepTimer(durationMs)
     }
 
     fun toggleDanmaku() {
