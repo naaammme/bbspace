@@ -64,7 +64,7 @@ fun PublishedRecordPane(
     }
 
     LaunchedEffect(vm) {
-        vm.loadIfNeeded()
+        vm.load()
     }
 
     LaunchedEffect(shouldLoadMore, state.isLoading, state.isLoadingMore, state.hasMore) {
@@ -121,6 +121,7 @@ fun PublishedRecordPane(
                     ) { item ->
                         PublishedRecordCard(
                             item = item,
+                            onCheck = { vm.checkComment(item.itemId) },
                             onOpenTarget = onOpenTarget,
                             onClick = item.takeIf { it.kind == PUBLISHED_RECORD_KIND_COMMENT }
                                 ?.let { { onOpenCommentDetail(it) } },
@@ -207,6 +208,7 @@ private fun PublishedRecordFilterBar(
 @Composable
 private fun PublishedRecordCard(
     item: PublishedRecord,
+    onCheck: () -> Unit,
     onOpenTarget: (PublishedRecord) -> Unit,
     onClick: (() -> Unit)? = null,
     onDelete: () -> Unit
@@ -248,7 +250,11 @@ private fun PublishedRecordCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                if (item.kind != PUBLISHED_RECORD_KIND_COMMENT) {
+                if (item.kind == PUBLISHED_RECORD_KIND_COMMENT) {
+                    TextButton(onClick = onCheck) {
+                        Text("检查评论")
+                    }
+                } else {
                     TextButton(onClick = { onOpenTarget(item) }) {
                         Text("打开")
                     }
@@ -283,10 +289,14 @@ private fun formatCommentTime(ctime: Long): String {
 
 private fun buildRecordMeta(item: PublishedRecord): String {
     return when (item.kind) {
-        PUBLISHED_RECORD_KIND_COMMENT -> "评论 · oid ${item.targetId}"
-        PUBLISHED_RECORD_KIND_VIDEO_DANMAKU -> "视频弹幕 · oid ${item.targetId}"
+        PUBLISHED_RECORD_KIND_COMMENT -> when (item.isBanned) {
+            true -> "被shadowban或删除"
+            false -> "评论状态正常"
+            null -> "未检查状态"
+        }
+        PUBLISHED_RECORD_KIND_VIDEO_DANMAKU -> "视频弹幕"
         PUBLISHED_RECORD_KIND_LIVE_DANMAKU -> "直播弹幕 · room ${item.targetId}"
-        else -> "记录 · target ${item.targetId}"
+        else -> "记录"
     }
 }
 

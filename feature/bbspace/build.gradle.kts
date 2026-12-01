@@ -33,6 +33,7 @@ dependencies {
     implementation(project(":core:navigation"))
     implementation(project(":core:history"))
     implementation(project(":core:published"))
+    implementation(project(":core:comment"))
     implementation(project(":core:model"))
     implementation(project(":core:designsystem"))
     implementation(project(":feature:comment"))

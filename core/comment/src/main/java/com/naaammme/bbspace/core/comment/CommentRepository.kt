@@ -247,10 +247,12 @@ class CommentRepository @Inject constructor(
                 .toByteArray(),
             parser = ReplyInfoReply.parser()
         )
-        return withContext(Dispatchers.Default) {
+        val info = withContext(Dispatchers.Default) {
             if (!reply.hasReply()) return@withContext null
             mapReply(reply.reply) ?: error("ReplyInfo 缺少评论数据")
         }
+        publishedRecordRepo.setCommentBanStatus(rpid, info == null)
+        return info
     }
 
     private suspend fun <Resp : MessageLite> callCommentGrpc(

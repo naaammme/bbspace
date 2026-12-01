@@ -2,10 +2,13 @@ package com.naaammme.bbspace.feature.bbspace.publishedrecord
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.naaammme.bbspace.core.published.PublishedRecordRepository
+import com.naaammme.bbspace.core.comment.CommentRepository
+import com.naaammme.bbspace.core.model.PUBLISHED_RECORD_KIND_COMMENT
 import com.naaammme.bbspace.core.model.PublishedRecord
+import com.naaammme.bbspace.core.published.PublishedRecordRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,7 +17,8 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class PublishedRecordViewModel @Inject constructor(
-    private val repo: PublishedRecordRepository
+    private val repo: PublishedRecordRepository,
+    private val commentRepo: CommentRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PublishedRecordUiState())
@@ -23,13 +27,10 @@ class PublishedRecordViewModel @Inject constructor(
     private var lastItem: PublishedRecord? = null
     private var queryKeyword = ""
     private var queryVersion = 0
-    private var hasLoaded = false
 
-    fun loadIfNeeded() {
-        if (hasLoaded) return
-        hasLoaded = true
+    fun load() {
         viewModelScope.launch {
-            refresh(reloadCount = true)
+            refresh(reloadCount = true, keepLoadedItems = true)
         }
     }
 
@@ -44,6 +45,28 @@ class PublishedRecordViewModel @Inject constructor(
     suspend fun delete(key: String) {
         repo.delete(key)
         refresh(reloadCount = true)
+    }
+
+    fun checkComment(rpid: Long) {
+        viewModelScope.launch {
+            runCatching {
+                commentRepo.fetchReplyInfo(rpid) == null
+            }.onSuccess { isBanned ->
+                _uiState.update { state ->
+                    state.copy(
+                        items = state.items.map {
+                            if (it.kind == PUBLISHED_RECORD_KIND_COMMENT && it.itemId == rpid) {
+                                it.copy(isBanned = isBanned)
+                            } else {
+                                it
+                            }
+                        }
+                    )
+                }
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+            }
+        }
     }
 
     fun updateKeywordInput(value: String) {
@@ -82,17 +105,19 @@ class PublishedRecordViewModel @Inject constructor(
                 repo.getRecords(
                     keyword = queryKeyword,
                     sortDesc = sortDesc,
-                    limit = PAGE_SIZE,
+                    limit = PAGE_SIZE + 1,
                     lastItem = currentLastItem
                 )
-            }.onSuccess { items ->
+            }.onSuccess { records ->
                 if (requestVersion != queryVersion) return@onSuccess
+                val hasMore = records.size > PAGE_SIZE
+                val items = if (hasMore) records.take(PAGE_SIZE) else records
                 lastItem = items.lastOrNull()
                 _uiState.update {
                     it.copy(
                         items = it.items + items,
                         isLoadingMore = false,
-                        hasMore = items.size >= PAGE_SIZE
+                        hasMore = hasMore
                     )
                 }
             }.onFailure {
@@ -107,11 +132,12 @@ class PublishedRecordViewModel @Inject constructor(
         }
     }
 
-    private suspend fun refresh(reloadCount: Boolean) {
+    private suspend fun refresh(reloadCount: Boolean, keepLoadedItems: Boolean = false) {
         lastItem = null
         val requestVersion = ++queryVersion
         val state = uiState.value
         val sortDesc = state.sortDesc
+        val limit = if (keepLoadedItems) maxOf(PAGE_SIZE, state.items.size) else PAGE_SIZE
         _uiState.update {
             it.copy(
                 isLoading = true,
@@ -126,21 +152,23 @@ class PublishedRecordViewModel @Inject constructor(
             } else {
                 null
             }
-            val items = repo.getRecords(
+            val records = repo.getRecords(
                 keyword = queryKeyword,
                 sortDesc = sortDesc,
-                limit = PAGE_SIZE
+                limit = limit + 1
             )
-            count to items
-        }.onSuccess { (count, items) ->
+            count to records
+        }.onSuccess { (count, records) ->
             if (requestVersion != queryVersion) return@onSuccess
+            val hasMore = records.size > limit
+            val items = if (hasMore) records.take(limit) else records
             lastItem = items.lastOrNull()
             _uiState.update {
                 it.copy(
                     totalCount = count ?: it.totalCount,
                     items = items,
                     isLoading = false,
-                    hasMore = items.size >= PAGE_SIZE,
+                    hasMore = hasMore,
                     error = null
                 )
             }

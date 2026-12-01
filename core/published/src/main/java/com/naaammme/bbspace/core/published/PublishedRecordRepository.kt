@@ -3,6 +3,7 @@ package com.naaammme.bbspace.core.published
 import android.content.Context
 import androidx.room.Room
 import com.naaammme.bbspace.core.model.PublishedRecord
+import com.naaammme.bbspace.core.model.PublishedRecordKeyTool
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -22,6 +23,10 @@ class PublishedRecordRepository @Inject constructor(
 
     suspend fun save(record: PublishedRecord) {
         dao.upsert(record.toEntity())
+    }
+
+    suspend fun setCommentBanStatus(rpid: Long, isBanned: Boolean) {
+        dao.setCommentBanStatus(PublishedRecordKeyTool.comment(rpid), isBanned)
     }
 
     suspend fun getRecords(
@@ -68,6 +73,7 @@ class PublishedRecordRepository @Inject constructor(
                             put("root_id", item.rootId)
                             put("parent_id", item.parentId)
                             put("image_list_json", item.imageListJson ?: JSONObject.NULL)
+                            put("is_banned", item.isBanned ?: JSONObject.NULL)
                         }
                     )
                 }
@@ -95,9 +101,8 @@ class PublishedRecordRepository @Inject constructor(
                             ctime = item.getLong("ctime"),
                             rootId = item.optLong("root_id"),
                             parentId = item.optLong("parent_id"),
-                            imageListJson = item.takeIf {
-                                it.has("image_list_json") && !it.isNull("image_list_json")
-                            }?.getString("image_list_json")
+                            imageListJson = item.opt("image_list_json") as? String,
+                            isBanned = item.opt("is_banned") as? Boolean
                         ).toEntity()
                     )
                 }
@@ -122,7 +127,7 @@ object PublishedModule {
             PublishedRecordDb::class.java,
             "published_record.db"
         )
-            .fallbackToDestructiveMigration(true)
+            .addMigrations(PUBLISHED_RECORD_MIGRATION_1_2)
             .build()
     }
 

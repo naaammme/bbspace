@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.RawQuery
 import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteQuery
+import com.naaammme.bbspace.core.model.PUBLISHED_RECORD_KIND_COMMENT
 import com.naaammme.bbspace.core.model.PublishedRecord
 
 @Dao
@@ -25,6 +26,12 @@ interface PublishedRecordDao {
 
     @Query("SELECT COUNT(*) FROM published_record")
     suspend fun getCount(): Int
+
+    @Query("""
+        UPDATE published_record SET is_banned = :isBanned
+        WHERE `key` = :key AND kind = $PUBLISHED_RECORD_KIND_COMMENT
+    """)
+    suspend fun setCommentBanStatus(key: String, isBanned: Boolean)
 
     @Query("DELETE FROM published_record WHERE `key` = :key")
     suspend fun deleteByKey(key: String): Int
