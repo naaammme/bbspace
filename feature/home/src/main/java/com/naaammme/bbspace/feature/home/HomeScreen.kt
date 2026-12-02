@@ -106,6 +106,7 @@ fun HomeScreen(
                     items = state.items,
                     isRefreshing = state.isRefreshing,
                     isLoadingMore = state.isLoadingMore,
+                    hasMore = state.hasMore,
                     errorMessage = state.errorMessage,
                     toastMessage = state.toastMessage,
                     dislikedReasons = state.dislikedReasons,

@@ -65,7 +65,7 @@ class HomeViewModel @Inject constructor(
                 }
                 flush = 0
                 val feed = feedRepo.fetchFeed(idx = 0L, pull = true, flush = flush)
-                _uiState.update { it.copy(items = feed.items) }
+                _uiState.update { it.copy(items = feed.items, hasMore = true) }
                 flush++
                 if (feed.interestChoose != null) {
                     val done = feedPrefs.interestDone.get()
@@ -103,7 +103,7 @@ class HomeViewModel @Inject constructor(
                     interestResult = interestResult,
                     interestPosIds = interestPosIds
                 )
-                _uiState.update { it.copy(items = feed.items) }
+                _uiState.update { it.copy(items = feed.items, hasMore = true) }
                 flush++
             } catch (e: Exception) {
                 Logger.e(TAG, e) { "提交兴趣失败" }
@@ -131,7 +131,7 @@ class HomeViewModel @Inject constructor(
                     val merged = withContext(Dispatchers.Default) {
                         feed.items + _uiState.value.items
                     }
-                    _uiState.update { it.copy(items = merged) }
+                    _uiState.update { it.copy(items = merged, hasMore = true) }
                     flush++
                 }
             } catch (e: Exception) {
@@ -145,13 +145,13 @@ class HomeViewModel @Inject constructor(
 
     fun loadMore() {
         val state = _uiState.value
-        if (state.isLoadingMore || state.isRefreshing) return
+        if (state.isLoadingMore || state.isRefreshing || !state.hasMore) return
         viewModelScope.launch {
             try {
                 _uiState.update { it.copy(isLoadingMore = true) }
                 val lastIdx = _uiState.value.items.lastOrNull()?.idx ?: 0L
                 val feed = feedRepo.fetchFeed(idx = lastIdx, pull = false, flush = flush)
-                _uiState.update { it.copy(items = it.items + feed.items) }
+                _uiState.update { it.copy(items = it.items + feed.items, hasMore = feed.items.isNotEmpty()) }
                 flush++
             } catch (e: Exception) {
                 Logger.e(TAG, e) { "加载更多失败" }

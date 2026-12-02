@@ -4,10 +4,15 @@ import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,7 +29,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -33,7 +40,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.naaammme.bbspace.feature.live.component.LivePlaybackBody
+import com.naaammme.bbspace.feature.live.component.LiveDetailPane
 import com.naaammme.bbspace.feature.live.player.LivePlayerPane
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -123,25 +130,10 @@ fun LiveScreen(
         val compactVideoH = maxWidth * (9f / 16f)
         val expandedContentW = (maxWidth - (playerTopPad * 2) - playerGap).coerceAtLeast(0.dp)
         val expandedPlayerW = expandedContentW * 0.54f
-        val expandedPlayerH = (maxHeight - (playerTopPad * 2)).coerceAtLeast(0.dp)
+        val expandedDetailW = (expandedContentW - expandedPlayerW).coerceAtLeast(0.dp)
 
-        if (fullOn) {
-            LivePlayerPane(
-                route = route,
-                player = player,
-                playbackState = playbackState,
-                roomSessionState = viewModel.roomSession,
-                isFull = true,
-                onToggleFull = toggleFull,
-                onTogglePlay = viewModel::togglePlayPause,
-                onToggleDanmaku = viewModel::setDanmakuEnabled,
-                onRetry = viewModel::retry,
-                onSwitchQuality = viewModel::switchQuality,
-                danmakuConfig = danmakuConfig,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (!fullOn) {
                 TopAppBar(
                     title = {
                         TopBarPanel(
@@ -160,35 +152,61 @@ fun LiveScreen(
                         }
                     }
                 )
+            }
 
-                LivePlaybackBody(
+            // 播放器宿主固定在这里，进出全屏只改它的尺寸，避免重建 PlayerView 和弹幕会话
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f)
+            ) {
+                LivePlayerPane(
                     route = route,
+                    player = player,
                     playbackState = playbackState,
                     roomSessionState = viewModel.roomSession,
-                    isExpanded = isExpanded,
-                    playerSpaceWidth = expandedPlayerW,
-                    playerSpaceHeight = if (isExpanded) expandedPlayerH else compactVideoH,
-                    onSendDanmaku = viewModel::sendDanmaku,
-                    playerContent = { playerModifier ->
-                        LivePlayerPane(
-                            route = route,
-                            player = player,
-                            playbackState = playbackState,
-                            roomSessionState = viewModel.roomSession,
-                            isFull = false,
-                            onToggleFull = toggleFull,
-                            onTogglePlay = viewModel::togglePlayPause,
-                            onToggleDanmaku = viewModel::setDanmakuEnabled,
-                            onRetry = viewModel::retry,
-                            onSwitchQuality = viewModel::switchQuality,
-                            danmakuConfig = danmakuConfig,
-                            modifier = playerModifier
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
+                    isFull = fullOn,
+                    onToggleFull = toggleFull,
+                    onTogglePlay = viewModel::togglePlayPause,
+                    onToggleDanmaku = viewModel::setDanmakuEnabled,
+                    onRetry = viewModel::retry,
+                    onSwitchQuality = viewModel::switchQuality,
+                    danmakuConfig = danmakuConfig,
+                    modifier = when {
+                        fullOn -> Modifier.fillMaxSize()
+                        isExpanded -> Modifier
+                            .padding(playerTopPad)
+                            .width(expandedPlayerW)
+                            .fillMaxHeight()
+                            .clip(MaterialTheme.shapes.extraLarge)
+
+                        else -> Modifier
+                            .fillMaxWidth()
+                            .height(compactVideoH)
+                    }
                 )
+
+                if (!fullOn) {
+                    LiveDetailPane(
+                        route = route,
+                        playbackState = playbackState,
+                        roomSessionState = viewModel.roomSession,
+                        onSendDanmaku = viewModel::sendDanmaku,
+                        showHeader = true,
+                        horizontalPad = if (isExpanded) 0.dp else 16.dp,
+                        modifier = if (isExpanded) {
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(playerTopPad)
+                                .width(expandedDetailW)
+                                .fillMaxHeight()
+                        } else {
+                            Modifier
+                                .fillMaxSize()
+                                .padding(top = compactVideoH)
+                        }
+                    )
+                }
             }
         }
     }

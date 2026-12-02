@@ -54,6 +54,7 @@ fun HomeVideoPage(
     items: List<FeedItem>,
     isRefreshing: Boolean,
     isLoadingMore: Boolean,
+    hasMore: Boolean = true,
     errorMessage: String?,
     toastMessage: String,
     dislikedReasons: Map<String, String>,
@@ -88,6 +89,7 @@ fun HomeVideoPage(
         modifier = Modifier.fillMaxSize(),
         state = gridState,
         errorMessage = errorMessage,
+        loadMoreEnabled = hasMore,
         key = { _, item -> item.actionKey() },
         contentType = { _, item -> item.cardType },
         loadingContent = {

@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -166,47 +167,58 @@ fun VideoScreen(
         val compactPlayerSpaceH = statusTop + compactVideoH
         val expandedContentW = (maxWidth - (playerTopPad * 2) - playerGap).coerceAtLeast(0.dp)
         val expandedPlayerW = expandedContentW * 0.54f
+        val expandedDetailW = (expandedContentW - expandedPlayerW).coerceAtLeast(0.dp)
         val expandedPlayerH = (maxHeight - statusTop - (playerTopPad * 2)).coerceAtLeast(0.dp)
 
-        when {
-            !hostExpanded || fullOn -> {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    VideoPlayerPane(
-                        modifier = Modifier.fillMaxSize(),
-                        viewModel = viewModel,
-                        videoTitle = videoState.detail?.title,
-                        isFull = fullOn,
-                        onToggleFull = { isFull = !isFull },
-                        onBackClick = handleBack,
-                        onGoHome = onGoHome
-                    )
-                }
-            }
-
-            isExpandedWidth -> {
-                Row(
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (hostExpanded && !fullOn) {
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
-                        .statusBarsPadding()
-                        .padding(playerTopPad),
-                    horizontalArrangement = Arrangement.spacedBy(playerGap),
-                    verticalAlignment = androidx.compose.ui.Alignment.Top
-                ) {
-                    VideoPlayerPane(
-                        modifier = Modifier
-                            .width(expandedPlayerW)
-                            .height(expandedPlayerH)
-                            .clip(MaterialTheme.shapes.extraLarge),
-                        viewModel = viewModel,
-                        videoTitle = videoState.detail?.title,
-                        isFull = false,
-                        onToggleFull = { isFull = true },
-                        onBackClick = handleBack,
-                        onGoHome = onGoHome
-                    )
+                )
+            }
+
+            if (hostExpanded && !fullOn && !isExpandedWidth) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(compactPlayerSpaceH)
+                        .background(Color.Black)
+                )
+            }
+
+            // 播放器宿主只在这里出现一次，进出全屏只改它的尺寸，避免重建 PlayerView 和弹幕会话
+            VideoPlayerPane(
+                modifier = when {
+                    !hostExpanded || fullOn -> Modifier.fillMaxSize()
+                    isExpandedWidth -> Modifier
+                        .padding(start = playerTopPad, top = statusTop + playerTopPad)
+                        .width(expandedPlayerW)
+                        .height(expandedPlayerH)
+                        .clip(MaterialTheme.shapes.extraLarge)
+
+                    else -> Modifier
+                        .fillMaxWidth()
+                        .padding(top = statusTop)
+                        .height(compactVideoH)
+                },
+                viewModel = viewModel,
+                videoTitle = videoState.detail?.title,
+                isFull = fullOn,
+                onToggleFull = { isFull = !isFull },
+                onBackClick = handleBack,
+                onGoHome = onGoHome
+            )
+
+            if (hostExpanded && !fullOn) {
+                if (isExpandedWidth) {
                     VideoDetailPage(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = statusTop + playerTopPad, end = playerTopPad)
+                            .width(expandedDetailW)
+                            .height(expandedPlayerH),
                         detail = videoState.detail,
                         ids = videoState.ids,
                         detailLoading = videoState.detailLoading,
@@ -218,34 +230,12 @@ fun VideoScreen(
                         onSwitchPage = switchPage,
                         onSeekTo = viewModel::seekTo
                     )
-                }
-            }
-
-            else -> {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(compactPlayerSpaceH)
-                            .background(Color.Black)
-                    ) {
-                        VideoPlayerPane(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .statusBarsPadding()
-                                .height(compactVideoH),
-                            viewModel = viewModel,
-                            videoTitle = videoState.detail?.title,
-                            isFull = false,
-                            onToggleFull = { isFull = true },
-                            onBackClick = handleBack,
-                            onGoHome = onGoHome
-                        )
-                    }
+                } else {
                     VideoDetailPage(
                         modifier = Modifier
-                            .weight(1f)
-                            .background(MaterialTheme.colorScheme.background),
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .padding(top = compactVideoH),
                         detail = videoState.detail,
                         ids = videoState.ids,
                         detailLoading = videoState.detailLoading,

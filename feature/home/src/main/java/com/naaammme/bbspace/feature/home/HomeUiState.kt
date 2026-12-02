@@ -10,6 +10,7 @@ data class HomeUiState(
     val interestChoose: InterestChoose? = null,
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
+    val hasMore: Boolean = true,
     val errorMessage: String? = null,
     val toastMessage: String = "",
     val dislikedReasons: Map<String, String> = emptyMap()

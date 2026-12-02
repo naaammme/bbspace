@@ -22,8 +22,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -79,15 +81,23 @@ fun <T> AdaptiveMediaGrid(
     itemContent: @Composable LazyStaggeredGridItemScope.(item: T) -> Unit
 ) {
     val gridState = state ?: rememberLazyStaggeredGridState()
-    val currentItems by rememberUpdatedState(items)
-    val shouldLoadMore by remember(gridState, loadMoreEnabled) {
+    val lastItemKey = items.lastIndex.takeIf { it >= 0 }?.let { key(it, items[it]) }
+    val lastItemVisible by remember(gridState, lastItemKey) {
         derivedStateOf {
-            loadMoreEnabled && !gridState.canScrollForward && currentItems.isNotEmpty()
+            // 等实际数据项测量后再判断，加载提示和表头不参与触底计算
+            lastItemKey != null && gridState.layoutInfo.visibleItemsInfo.any { it.key == lastItemKey }
         }
     }
 
-    LaunchedEffect(shouldLoadMore, loadMoreEnabled, isRefreshing, isLoadingMore) {
-        if (loadMoreEnabled && shouldLoadMore && !isRefreshing && !isLoadingMore) {
+    // 末项 key 跟网格状态一起保存，旋转恢复后不会对同一末项重复补页
+    // key 由调用方提供，必须是能存入 Bundle 的类型，否则保存状态时会抛异常
+    var requestedTailKey by rememberSaveable(gridState) { mutableStateOf<Any?>(null) }
+    // 每个末项只自动请求一次，追加后可继续补页，失败后通过刷新重试
+    LaunchedEffect(gridState, lastItemKey, lastItemVisible, loadMoreEnabled, isRefreshing, isLoadingMore) {
+        if (isRefreshing) {
+            requestedTailKey = null
+        } else if (loadMoreEnabled && !isLoadingMore && lastItemVisible && requestedTailKey != lastItemKey) {
+            requestedTailKey = lastItemKey
             onLoadMore()
         }
     }
