@@ -36,4 +36,9 @@ dependencies {
 
     implementation(project(":infra:crypto"))
     implementation(project(":infra:protobuf"))
+
+    testImplementation(libs.junit)
+    testImplementation(libs.mockk)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.json.java)
 }
