@@ -9,13 +9,8 @@ import com.naaammme.bbspace.core.settings.VideoPlaybackMode
 import com.naaammme.bbspace.core.settings.stateInWhileSubscribed
 import com.naaammme.bbspace.core.video.playback.VideoPlaybackController
 import com.naaammme.bbspace.core.video.playback.sponsorblock.SponsorBlockAction
-import com.naaammme.bbspace.core.model.CommentSubject
-import com.naaammme.bbspace.core.model.CommentSubjectTool
 import com.naaammme.bbspace.core.model.DanmakuConfig
 import com.naaammme.bbspace.core.model.PlaybackProgress
-import com.naaammme.bbspace.core.model.VideoDownloadKind
-import com.naaammme.bbspace.core.model.VideoDownloadMeta
-import com.naaammme.bbspace.core.model.VideoDownloadRequest
 import com.naaammme.bbspace.core.model.VideoPlaybackState
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.model.isSameEntry
@@ -50,13 +45,6 @@ class VideoViewModel @Inject constructor(
 
     val danmakuConfig: StateFlow<DanmakuConfig> = danmakuPrefs.config
         .stateInWhileSubscribed(viewModelScope, danmakuPrefs.currentConfig())
-
-    val commentSubject: CommentSubject?
-        get() {
-            val src = currentTarget()?.src ?: return null
-            val aid = videoState.value.ids.aid.takeIf { it > 0L } ?: return null
-            return CommentSubjectTool.video(aid, src)
-        }
 
     internal val danmakuState = playbackController.danmakuState
     internal val sponsorBlockState = playbackController.sponsorBlockState
@@ -192,49 +180,6 @@ class VideoViewModel @Inject constructor(
                 nextEpisode?.target?.let(::switchEpisode)
             }
         }
-    }
-
-    fun currentDownloadRequest(
-        kind: VideoDownloadKind,
-        videoQuality: Int,
-        audioQuality: Int
-    ): VideoDownloadRequest? {
-        val state = videoState.value
-        state.detail ?: return null
-        currentTarget() ?: return null
-        val ids = state.ids
-        if (!ids.hasAny) return null
-        val meta = buildDownloadMeta()
-        return VideoDownloadRequest(
-            biz = state.biz,
-            aid = ids.aid,
-            cid = ids.cid,
-            bvid = ids.bvid,
-            epId = ids.epId,
-            seasonId = ids.seasonId,
-            kind = kind,
-            videoQuality = videoQuality,
-            audioQuality = audioQuality,
-            meta = meta
-        )
-    }
-
-    private fun buildDownloadMeta(): VideoDownloadMeta {
-        val detail = videoState.value.detail
-        val cid = videoState.value.ids.cid.takeIf { it > 0L }
-        val part = detail?.pages?.firstOrNull { it.cid == cid }
-        val title = detail?.let {
-            listOfNotNull(
-                it.title.takeIf(String::isNotBlank),
-                part?.part?.takeIf(String::isNotBlank)
-            ).joinToString(" - ").takeIf(String::isNotBlank)
-        }
-        return VideoDownloadMeta(
-            title = title,
-            cover = detail?.cover,
-            ownerUid = detail?.owner?.mid?.takeIf { it > 0L },
-            ownerName = detail?.owner?.name?.takeIf(String::isNotBlank)
-        )
     }
 
     private fun currentTarget(): VideoTarget? {

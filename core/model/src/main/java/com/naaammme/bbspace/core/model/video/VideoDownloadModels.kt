@@ -24,6 +24,19 @@ data class VideoDownloadMeta(
     val ownerName: String? = null
 )
 
+fun VideoDetail.toDownloadMeta(part: VideoPagePart? = null): VideoDownloadMeta {
+    val downloadTitle = listOfNotNull(
+        title.takeIf(String::isNotBlank),
+        part?.part?.takeIf(String::isNotBlank)
+    ).joinToString(" - ").takeIf(String::isNotBlank)
+    return VideoDownloadMeta(
+        title = downloadTitle,
+        cover = cover,
+        ownerUid = owner?.mid?.takeIf { it > 0L },
+        ownerName = owner?.name?.takeIf(String::isNotBlank)
+    )
+}
+
 fun VideoDownloadRequest.fallbackTitle(): String {
     return when {
         epId > 0L -> "ep$epId"

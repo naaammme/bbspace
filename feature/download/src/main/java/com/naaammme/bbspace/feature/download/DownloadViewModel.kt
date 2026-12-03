@@ -6,13 +6,13 @@ import com.naaammme.bbspace.core.download.VideoDownloadRepository
 import com.naaammme.bbspace.core.video.VideoDetailRepository
 import com.naaammme.bbspace.core.model.VideoDownloadEnqueueResult
 import com.naaammme.bbspace.core.model.VideoDownloadKind
-import com.naaammme.bbspace.core.model.VideoDownloadMeta
 import com.naaammme.bbspace.core.model.VideoDownloadRequest
 import com.naaammme.bbspace.core.model.VideoDownloadTask
 import com.naaammme.bbspace.core.model.PlayBiz
 import com.naaammme.bbspace.core.model.VideoRequestIds
 import com.naaammme.bbspace.core.model.VideoTargetTool
 import com.naaammme.bbspace.core.model.fallbackTitle
+import com.naaammme.bbspace.core.model.toDownloadMeta
 import com.naaammme.bbspace.feature.download.DownloadExporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -33,7 +33,6 @@ class DownloadViewModel @Inject constructor(
     private val downloadExporter: DownloadExporter
 ) : ViewModel() {
     private var pendingRequest: VideoDownloadRequest? = null
-    private var pendingMeta: VideoDownloadMeta = VideoDownloadMeta()
     private val _formState = MutableStateFlow(DownloadUiState())
     val state: StateFlow<DownloadUiState> = combine(
         _formState,
@@ -53,7 +52,6 @@ class DownloadViewModel @Inject constructor(
 
     fun updateInput(value: String) {
         pendingRequest = null
-        pendingMeta = VideoDownloadMeta()
         _formState.update {
             it.copy(
                 input = value,
@@ -67,7 +65,6 @@ class DownloadViewModel @Inject constructor(
     fun enqueueDownload(request: VideoDownloadRequest) {
         parseJob?.cancel()
         pendingRequest = null
-        pendingMeta = VideoDownloadMeta()
         _formState.update {
             it.copy(
                 kind = request.kind,
@@ -99,7 +96,6 @@ class DownloadViewModel @Inject constructor(
         parseJob?.cancel()
         parseJob = viewModelScope.launch {
             pendingRequest = null
-            pendingMeta = VideoDownloadMeta()
             _formState.update {
                 it.copy(
                     loading = true,
@@ -111,7 +107,6 @@ class DownloadViewModel @Inject constructor(
             try {
                 val request = parseInput(input)
                 pendingRequest = request
-                pendingMeta = request.meta
                 _formState.update {
                     it.copy(
                         loading = false,
@@ -139,12 +134,10 @@ class DownloadViewModel @Inject constructor(
             request.copy(
                 kind = state.kind,
                 videoQuality = state.videoQuality,
-                audioQuality = state.audioQuality,
-                meta = pendingMeta
+                audioQuality = state.audioQuality
             )
         )
         pendingRequest = null
-        pendingMeta = VideoDownloadMeta()
         _formState.update {
             it.copy(
                 hasTask = false,
@@ -264,12 +257,7 @@ class DownloadViewModel @Inject constructor(
                 kind = state.kind,
                 videoQuality = state.videoQuality,
                 audioQuality = state.audioQuality,
-                meta = VideoDownloadMeta(
-                    title = detail.title.takeIf(String::isNotBlank),
-                    cover = detail.cover,
-                    ownerUid = detail.owner?.mid?.takeIf { it > 0L },
-                    ownerName = detail.owner?.name?.takeIf(String::isNotBlank)
-                )
+                meta = detail.toDownloadMeta()
             )
         }
 
@@ -293,10 +281,6 @@ class DownloadViewModel @Inject constructor(
             ?: error("没有找到可缓存分P")
         val page = detail.pages.firstOrNull { it.cid == targetCid }
             ?: detail.pages.firstOrNull()
-        val title = listOfNotNull(
-            detail.title.takeIf(String::isNotBlank),
-            page?.part?.takeIf(String::isNotBlank)
-        ).joinToString(" - ").takeIf(String::isNotBlank)
         return VideoDownloadRequest(
             biz = result.biz,
             aid = result.ids.aid,
@@ -307,12 +291,7 @@ class DownloadViewModel @Inject constructor(
             kind = state.kind,
             videoQuality = state.videoQuality,
             audioQuality = state.audioQuality,
-            meta = VideoDownloadMeta(
-                title = title,
-                cover = detail.cover,
-                ownerUid = detail.owner?.mid?.takeIf { it > 0L },
-                ownerName = detail.owner?.name?.takeIf(String::isNotBlank)
-            )
+            meta = detail.toDownloadMeta(page)
         )
     }
 

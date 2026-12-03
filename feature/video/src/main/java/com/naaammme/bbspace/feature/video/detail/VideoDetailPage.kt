@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -39,12 +38,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +60,8 @@ import com.naaammme.bbspace.core.designsystem.component.VideoDetailInfoSkeleton
 import com.naaammme.bbspace.core.designsystem.component.VideoRelateCardSkeleton
 import com.naaammme.bbspace.core.designsystem.component.copyTextOnLongPress
 import com.naaammme.bbspace.core.model.CommentSubject
+import com.naaammme.bbspace.core.model.CommentSubjectTool
+import com.naaammme.bbspace.core.model.PlayBiz
 import com.naaammme.bbspace.core.model.QualityOption
 import com.naaammme.bbspace.core.model.ResolvedVideoIds
 import com.naaammme.bbspace.core.model.SpaceRoute
@@ -65,32 +69,61 @@ import com.naaammme.bbspace.core.model.SpaceRouteTool
 import com.naaammme.bbspace.core.model.VideoDetail
 import com.naaammme.bbspace.core.model.VideoOwner
 import com.naaammme.bbspace.core.model.VideoPagePart
+import com.naaammme.bbspace.core.model.VideoPlaybackState
 import com.naaammme.bbspace.core.model.VideoRelate
 import com.naaammme.bbspace.core.model.VideoSeason
 import com.naaammme.bbspace.core.model.VideoSeasonEpisode
-import com.naaammme.bbspace.core.model.VideoStat
+import com.naaammme.bbspace.core.model.VideoSrc
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.feature.comment.CommentPanel
 import com.naaammme.bbspace.feature.comment.component.LocalCommentVideoSeek
 import com.naaammme.bbspace.feature.video.formatDuration
+import com.naaammme.bbspace.feature.video.interaction.VideoActions
+import com.naaammme.bbspace.feature.video.interaction.VideoFavoriteSheet
+import com.naaammme.bbspace.feature.video.interaction.VideoInteractionViewModel
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun VideoDetailPage(
     modifier: Modifier = Modifier,
-    detail: VideoDetail?,
-    ids: ResolvedVideoIds,
-    detailLoading: Boolean,
-    detailError: String?,
-    commentSubject: CommentSubject?,
+    playback: State<VideoPlaybackState>,
     contentHorizontalPad: Dp,
     onDownloadClick: () -> Unit,
-    onOpenEpisode: (VideoTarget) -> Unit,
+    onSwitchEpisode: (VideoTarget) -> Unit,
     onSwitchPage: (Long) -> Unit,
-    onSeekTo: (Long) -> Unit
+    onSeekTo: (Long) -> Unit,
+    interactionViewModel: VideoInteractionViewModel
 ) {
+    val pageState by remember(playback) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val state = playback.value
+            DetailPageState(
+                detail = state.detail,
+                ids = state.ids,
+                loading = state.detailLoading,
+                error = state.detailError,
+                biz = state.biz,
+                src = state.src,
+                actionId = state.pageActionId,
+                commentSubject = state.src?.let { src ->
+                    state.ids.aid.takeIf { it > 0L }?.let { CommentSubjectTool.video(it, src) }
+                }
+            )
+        }
+    }
+    val (detail, ids, detailLoading, detailError, biz, src, actionId, commentSubject) = pageState
+    val actions: @Composable (VideoDetail) -> Unit = { video ->
+        VideoActions(
+            detail = video,
+            isFavorite = interactionViewModel.isFavorite(video),
+            onDownloadClick = onDownloadClick,
+            onOpenFavorites = if (biz != PlayBiz.PUGV && ids.aid > 0L && src != null && actionId != null) {
+                { interactionViewModel.openFavorites(biz, ids.aid, src, actionId, video) }
+            } else null
+        )
+    }
     val navigator = LocalContentNavigator.current
     val aidKey = ids.aid.takeIf { it > 0L }
     val curCid = ids.cid.takeIf { it > 0L }
@@ -149,7 +182,7 @@ internal fun VideoDetailPage(
                 },
                 onOpenVideo = navigator::openVideo,
                 onOpenSpace = navigator::openSpace,
-                onDownloadClick = onDownloadClick
+                actions = actions
             )
 
             else -> {
@@ -172,6 +205,7 @@ internal fun VideoDetailPage(
         }
     }
 
+    VideoFavoriteSheet(interactionViewModel, detail)
     sheet?.let { activeSheet ->
         ModalBottomSheet(
             onDismissRequest = { closeSheet() },
@@ -184,7 +218,7 @@ internal fun VideoDetailPage(
                         curCid = activeSheet.curCid,
                         onOpenEpisode = { route ->
                             closeSheet {
-                                onOpenEpisode(route)
+                                onSwitchEpisode(route)
                             }
                         }
                     )
@@ -206,6 +240,17 @@ internal fun VideoDetailPage(
     }
 }
 
+private data class DetailPageState(
+    val detail: VideoDetail?,
+    val ids: ResolvedVideoIds,
+    val loading: Boolean,
+    val error: String?,
+    val biz: PlayBiz,
+    val src: VideoSrc?,
+    val actionId: String?,
+    val commentSubject: CommentSubject?
+)
+
 @Composable
 private fun DetailPageContent(
     modifier: Modifier,
@@ -224,7 +269,7 @@ private fun DetailPageContent(
     onOpenComments: () -> Unit,
     onOpenVideo: (VideoTarget) -> Unit,
     onOpenSpace: (SpaceRoute) -> Unit,
-    onDownloadClick: () -> Unit
+    actions: @Composable (VideoDetail) -> Unit
 ) {
     val itemMod = remember(horizontalPad) {
         if (horizontalPad > 0.dp) Modifier.padding(horizontal = horizontalPad) else Modifier
@@ -253,7 +298,7 @@ private fun DetailPageContent(
             onPageClick = onPageClick,
             onOpenVideo = onOpenVideo,
             onOpenSpace = onOpenSpace,
-            onDownloadClick = onDownloadClick,
+            actions = actions,
             onOpenComments = onOpenComments
         )
     }
@@ -273,7 +318,7 @@ private fun LazyListScope.detailItems(
     onPageClick: () -> Unit,
     onOpenVideo: (VideoTarget) -> Unit,
     onOpenSpace: (SpaceRoute) -> Unit,
-    onDownloadClick: () -> Unit,
+    actions: @Composable (VideoDetail) -> Unit,
     onOpenComments: () -> Unit
 ) {
     val curCid = ids.cid.takeIf { it > 0L }
@@ -320,7 +365,7 @@ private fun LazyListScope.detailItems(
                     onToggleDesc = onToggleDesc,
                     onToggleTag = onToggleTag,
                     onOpenSpace = onOpenSpace,
-                    onDownloadClick = onDownloadClick,
+                    actions = actions,
                     onOpenComments = onOpenComments,
                     modifier = itemMod
                 )
@@ -394,7 +439,7 @@ private fun VideoSummarySection(
     onToggleDesc: () -> Unit,
     onToggleTag: () -> Unit,
     onOpenSpace: (SpaceRoute) -> Unit,
-    onDownloadClick: () -> Unit,
+    actions: @Composable (VideoDetail) -> Unit,
     onOpenComments: () -> Unit
 ) {
     val spaceRoute = detail.toSpaceRouteOrNull(ids.aid.takeIf { it > 0L })
@@ -419,10 +464,9 @@ private fun VideoSummarySection(
             onToggleTag = onToggleTag,
             onOpenComments = onOpenComments
         )
-        ActionCapsule(
-            stat = detail.stat,
-            onDownloadClick = onDownloadClick
-        )
+        CapsuleCard {
+            actions(detail)
+        }
     }
 }
 
@@ -564,33 +608,6 @@ private fun InfoCapsule(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ActionCapsule(
-    stat: VideoStat?,
-    modifier: Modifier = Modifier,
-    onDownloadClick: () -> Unit
-) {
-    CapsuleCard(modifier = modifier) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            stat?.let {
-                ActionChip("点赞", it.like)
-                ActionChip("投币", it.coin)
-                ActionChip("收藏", it.fav)
-                ActionChip("分享", it.share)
-            }
-            ActionChip(
-                label = "下载",
-                onClick = onDownloadClick
-            )
-        }
-    }
-}
-
 @Composable
 private fun CapsuleCard(
     modifier: Modifier = Modifier,
@@ -669,48 +686,6 @@ private fun ToggleChip(
             color = MaterialTheme.colorScheme.onTertiaryContainer,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
         )
-    }
-}
-
-@Composable
-private fun ActionChip(
-    label: String,
-    value: String? = null,
-    onClick: (() -> Unit)? = null
-) {
-    Surface(
-        modifier = if (onClick != null) {
-            Modifier.clickable(onClick = onClick)
-        } else {
-            Modifier
-        },
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        shape = MaterialTheme.shapes.extraLarge
-    ) {
-        Row(
-            modifier = Modifier
-                .defaultMinSize(minWidth = 76.dp, minHeight = 36.dp)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                style = if (value == null) {
-                    MaterialTheme.typography.titleSmall
-                } else {
-                    MaterialTheme.typography.labelMedium
-                },
-                color = MaterialTheme.colorScheme.onSecondaryContainer
-            )
-            value?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
-            }
-        }
     }
 }
 

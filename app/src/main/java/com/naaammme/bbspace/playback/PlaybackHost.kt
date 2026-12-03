@@ -17,12 +17,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import com.naaammme.bbspace.core.model.VideoDownloadRequest
+import com.naaammme.bbspace.feature.download.task.DownloadTaskSheet
 import com.naaammme.bbspace.feature.live.LiveScreen
 import com.naaammme.bbspace.feature.live.LiveViewModel
 import com.naaammme.bbspace.feature.video.VideoScreen
@@ -83,9 +85,19 @@ fun PlaybackHost(
             VideoScreen(
                 onBack = onDismissExpanded,
                 onGoHome = onGoHome,
-                onOpenDownloadCache = onOpenDownloadCache,
-                onStartDownload = onStartDownload,
+                downloadSheet = { onDismiss ->
+                    DownloadTaskSheet(
+                        playback = videoViewModel.videoState,
+                        onDismiss = onDismiss,
+                        onOpenCache = {
+                            onDismiss()
+                            onOpenDownloadCache()
+                        },
+                        onStartDownload = onStartDownload
+                    )
+                },
                 viewModel = videoViewModel,
+                interactionViewModel = hiltViewModel(),
                 hostExpanded = true
             )
         }

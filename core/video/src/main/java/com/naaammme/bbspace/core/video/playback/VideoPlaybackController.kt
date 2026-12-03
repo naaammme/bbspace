@@ -39,6 +39,7 @@ import com.naaammme.bbspace.core.video.playback.sponsorblock.SponsorBlockAction
 import com.naaammme.bbspace.core.video.playback.sponsorblock.SponsorBlockClient
 import com.naaammme.bbspace.core.video.playback.sponsorblock.SponsorBlockSession
 import com.naaammme.bbspace.core.video.playback.sponsorblock.SponsorBlockState
+import com.naaammme.bbspace.infra.crypto.BiliSessionId
 import com.naaammme.bbspace.infra.player.EngineSource
 import com.naaammme.bbspace.infra.player.PlaybackOwnership
 import com.naaammme.bbspace.infra.player.PlayerEngine
@@ -96,6 +97,7 @@ class VideoPlaybackController @Inject internal constructor(
 
     // 点播状态
     private val vodSession = MutableStateFlow(PlayerSessionState(biz = PlayBiz.UGC))
+
     private val _videoState = MutableStateFlow(VideoPlaybackState(biz = PlayBiz.UGC))
     val videoState: StateFlow<VideoPlaybackState> = _videoState.asStateFlow()
     val playbackProgress: StateFlow<PlaybackProgress> = playerEngine.playbackProgress
@@ -301,7 +303,8 @@ class VideoPlaybackController @Inject internal constructor(
         val currentVideoTarget = _target.value
         val currentState = vodSession.value
         val reuseDetail = currentState.takeIf {
-            currentVideoTarget is VideoTarget.Ugc &&
+            it.detail != null &&
+                currentVideoTarget is VideoTarget.Ugc &&
                 target is VideoTarget.Ugc &&
                 currentVideoTarget.aid > 0L &&
                 currentVideoTarget.aid == target.aid
@@ -312,6 +315,7 @@ class VideoPlaybackController @Inject internal constructor(
         val initState = PlayerSessionState(
             request = request,
             biz = reuseDetail?.biz ?: request.biz.biz,
+            pageActionId = BiliSessionId.polarisAction(),
             ids = ResolvedVideoIds(
                 aid = request.ids.aid,
                 cid = request.ids.cid,
@@ -373,7 +377,7 @@ class VideoPlaybackController @Inject internal constructor(
                 )
                 if (openId != token) return@coroutineScope
 
-                vodSession.value = playbackState.copy(isPreparing = false)
+                vodSession.value = vodSession.value.copy(isPreparing = false)
                 refreshVideoState()
                 sponsorBlock.setMedia(
                     media = vodSession.value,
@@ -738,6 +742,8 @@ class VideoPlaybackController @Inject internal constructor(
         return VideoPlaybackState(
             biz = biz,
             ids = ids,
+            src = request?.src,
+            pageActionId = pageActionId,
             detail = detail,
             detailLoading = detailLoading,
             detailError = detailError,
@@ -748,10 +754,7 @@ class VideoPlaybackController @Inject internal constructor(
             error = error,
             isPlaying = state.isPlaying,
             playWhenReady = state.playWhenReady,
-            playbackState = state.playbackState,
             speed = state.speed,
-            videoWidth = state.videoWidth,
-            videoHeight = state.videoHeight,
             videoDecoderName = state.videoDecoderName,
             audioDecoderName = state.audioDecoderName,
             hasRenderedFirstFrame = state.firstFrameSeq > 0L,
@@ -777,6 +780,7 @@ internal data class PlayerSessionState(
     val request: PlaybackRequest? = null,
     val biz: PlayBiz,
     val ids: ResolvedVideoIds = ResolvedVideoIds(),
+    val pageActionId: String? = null,
     val detail: VideoDetail? = null,
     val detailLoading: Boolean = false,
     val detailError: String? = null,

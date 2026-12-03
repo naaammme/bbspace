@@ -19,6 +19,13 @@ data class FavoriteFolder(
 )
 
 @Immutable
+data class FavoriteFolderSelection(
+    val id: Long,
+    val title: String,
+    val isSelected: Boolean
+)
+
+@Immutable
 data class FavoriteContentCursor(
     val startOid: Long = 0L,
     val startOtype: Int = 0,

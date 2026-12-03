@@ -34,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,7 +99,7 @@ private enum class PlayerDialog {
 internal fun VideoPlayerPane(
     modifier: Modifier,
     viewModel: VideoViewModel,
-    videoTitle: String?,
+    playback: State<VideoPlaybackState>,
     isFull: Boolean,
     onToggleFull: () -> Unit,
     onBackClick: () -> Unit,
@@ -107,7 +108,7 @@ internal fun VideoPlayerPane(
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val timeFmt = remember { android.text.format.DateFormat.getTimeFormat(context) }
-    val state by viewModel.videoState.collectAsStateWithLifecycle()
+    val state by playback
     val player by viewModel.player.collectAsStateWithLifecycle()
     val danmakuConfig by viewModel.danmakuConfig.collectAsStateWithLifecycle()
     val gestureSpeed by viewModel.gestureSpeed.collectAsStateWithLifecycle()
@@ -280,7 +281,7 @@ internal fun VideoPlayerPane(
                     }
                     if (isFull) {
                         Column(modifier = Modifier.weight(1f)) {
-                            videoTitle?.takeIf(String::isNotBlank)?.let {
+                            state.detail?.title?.takeIf(String::isNotBlank)?.let {
                                 Text(
                                     text = it,
                                     style = MaterialTheme.typography.titleMedium,

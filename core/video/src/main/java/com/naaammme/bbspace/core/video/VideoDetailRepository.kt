@@ -175,7 +175,8 @@ class VideoDetailRepository @Inject constructor(
                 staffs = staffs,
                 season = season,
                 pages = parsePages(reply),
-                relates = relates
+                relates = relates,
+                isFavorite = reply.hasReqUser() && reply.reqUser.favorite == 1
             ),
             ids = ids,
             biz = biz

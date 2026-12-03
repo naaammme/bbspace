@@ -9,6 +9,7 @@ import com.naaammme.bbspace.core.model.FavoriteContentPage
 import com.naaammme.bbspace.core.model.FavoriteContentTarget
 import com.naaammme.bbspace.core.model.FavoriteFolder
 import com.naaammme.bbspace.core.model.FavoriteFolderContentPage
+import com.naaammme.bbspace.core.model.FavoriteFolderSelection
 import com.naaammme.bbspace.core.model.FavoritePage
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.model.VideoTargetTool
@@ -21,12 +22,95 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+enum class FavoriteResourceType(val id: Int) {
+    UGC(2),
+    PGC(42),
+    OPUS(302)
+}
+
+data class FavoriteRequestContext(
+    val from: String,
+    val fromSpmid: String,
+    val spmid: String,
+    val actionId: String
+)
+
 @Singleton
 class FavoriteRepository @Inject constructor(
     private val restClient: BiliRestClient,
     private val restParamBuilder: BiliRestParamBuilder,
     private val authStore: AuthStore
 ) {
+
+    suspend fun fetchResourceFolders(
+        resourceId: Long,
+        type: FavoriteResourceType,
+        context: FavoriteRequestContext
+    ): List<FavoriteFolderSelection> {
+        val json = restClient.getSigned(
+            url = "${BiliConstants.BASE_URL_API}$FAVORITE_FOLDER_LIST_ENDPOINT",
+            params = favoriteParams(context) + mapOf(
+                "up_mid" to authStore.mid.toString(),
+                "rid" to resourceId.toString(),
+                "type" to type.id.toString(),
+                "show_season" to "false"
+            ),
+            profile = BiliRestProfile.APP
+        )
+        return withContext(Dispatchers.Default) {
+            buildList {
+                val list = json.getJSONObject("data").optJSONArray("list") ?: return@buildList
+                for (i in 0 until list.length()) {
+                    val folder = list.getJSONObject(i)
+                    add(
+                        FavoriteFolderSelection(
+                            id = folder.getLong("id"),
+                            title = folder.getString("title"),
+                            isSelected = folder.getInt("fav_state") == 1
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun saveResourceFolders(
+        resourceId: Long,
+        type: FavoriteResourceType,
+        context: FavoriteRequestContext,
+        folders: List<FavoriteFolderSelection>,
+        toggledIds: Set<Long>
+    ): Boolean {
+        val (removed, added) = folders.filter { it.id in toggledIds }.partition { it.isSelected }
+        if (added.isNotEmpty() || removed.isNotEmpty()) {
+            restClient.postSigned(
+                url = "${BiliConstants.BASE_URL_API}$FAVORITE_BATCH_DEAL_ENDPOINT",
+                params = favoriteParams(context) + mapOf(
+                    "resources" to "$resourceId:${type.id}",
+                    "add_media_ids" to added.joinToString(",") { it.id.toString() },
+                    "del_media_ids" to removed.joinToString(",") { it.id.toString() },
+                    "from" to context.from,
+                    "from_spmid" to context.fromSpmid,
+                    "spmid" to context.spmid,
+                    "action_id" to context.actionId
+                ),
+                profile = BiliRestProfile.APP
+            )
+        }
+        return folders.any { it.isSelected != (it.id in toggledIds) }
+    }
+
+    private fun favoriteParams(context: FavoriteRequestContext): Map<String, String> {
+        val accessToken = authStore.accessToken
+        check(accessToken.isNotBlank()) { "请先登录" }
+        val extra = JSONObject().apply {
+            put("from", context.from)
+            put("spmid", context.spmid)
+            put("from_spmid", context.fromSpmid)
+        }
+        return restParamBuilder.app(BiliRestProfile.APP, System.currentTimeMillis() / 1000, accessToken) +
+            ("extra" to extra.toString())
+    }
 
     suspend fun fetchMyFavorites(): FavoritePage {
         val accessToken = authStore.accessToken
@@ -176,7 +260,7 @@ class FavoriteRepository @Inject constructor(
     ): FavoriteContentTarget? {
         if (item.optBoolean("is_invalid")) return null
         return when (otype) {
-            TYPE_UGC -> {
+            FavoriteResourceType.UGC.id -> {
                 val aid = oid.takeIf { it > 0L } ?: return null
                 val cid = item.optJSONObject("ugc")?.optLong("first_cid")?.takeIf { it > 0L }
                     ?: return null
@@ -189,7 +273,7 @@ class FavoriteRepository @Inject constructor(
                 )
             }
 
-            TYPE_PGC -> {
+            FavoriteResourceType.PGC.id -> {
                 val aid = oid.takeIf { it > 0L } ?: 0L
                 val ogv = item.optJSONObject("ogv")
                 val seasonId = ogv?.optLong("season_id")?.takeIf { it > 0L }
@@ -204,7 +288,7 @@ class FavoriteRepository @Inject constructor(
                 )
             }
 
-            TYPE_OPUS -> {
+            FavoriteResourceType.OPUS.id -> {
                 val opusId = oid.takeIf { it > 0L }?.toString() ?: return null
                 FavoriteContentTarget.DynamicDetail(opusId = opusId)
             }
@@ -226,10 +310,9 @@ class FavoriteRepository @Inject constructor(
         const val MY_FAV_ENDPOINT = "/x/v3/fav/tab/my_fav"
         const val FAV_CONTENT_ENDPOINT = "/x/v3/fav/tab/fav"
         const val FAV_FOLDER_RESOURCES_ENDPOINT = "/x/v3/fav/folder/resources"
+        const val FAVORITE_FOLDER_LIST_ENDPOINT = "/x/v3/fav/folder/created/list-all"
+        const val FAVORITE_BATCH_DEAL_ENDPOINT = "/x/v3/fav/resource/batch-deal"
         const val ALL_FAVORITE_TAB_ID = 101
         const val PAGE_TYPE = 1
-        const val TYPE_UGC = 2
-        const val TYPE_PGC = 42
-        const val TYPE_OPUS = 302
     }
 }

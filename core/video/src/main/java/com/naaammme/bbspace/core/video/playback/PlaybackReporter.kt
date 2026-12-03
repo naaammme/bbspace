@@ -23,14 +23,11 @@ internal class PlaybackReporter @Inject constructor(
 ) {
     private val lock = Any()
     private var activeOwnerId = 0L
-    private var pagePolarisId = ""
     private var ctx: PlaybackReportSession? = null
 
     fun bindOwner(ownerId: Long) {
         synchronized(lock) {
-            if (activeOwnerId == ownerId) return
             activeOwnerId = ownerId
-            pagePolarisId = BiliSessionId.polarisAction()
         }
     }
 
@@ -42,6 +39,7 @@ internal class PlaybackReporter @Inject constructor(
         startPositionMs: Long
     ) {
         val source = state.playbackSource ?: return
+        val pageActionId = state.pageActionId ?: return
         val quality = state.currentStream?.quality ?: DEFAULT_QN
         val startSec = msToSec(startPositionMs)
         val nowElapsed = SystemClock.elapsedRealtime()
@@ -63,7 +61,7 @@ internal class PlaybackReporter @Inject constructor(
                 source = source,
                 report = report,
                 sessionId = BiliSessionId.view(deviceIdentity.buvid),
-                polarisActionId = pagePolarisId.ifBlank(BiliSessionId::polarisAction),
+                polarisActionId = pageActionId,
                 reportEnabled = reportEnabled,
                 playbackHistoryStartTs = nowSec(),
                 startElapsedMs = nowElapsed,

@@ -4,42 +4,30 @@ import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,12 +40,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import com.naaammme.bbspace.core.model.PlaybackSource
 import com.naaammme.bbspace.core.model.PlaybackStream
-import com.naaammme.bbspace.core.model.VideoDownloadKind
-import com.naaammme.bbspace.core.model.VideoDownloadOption
-import com.naaammme.bbspace.core.model.VideoDownloadOptions
-import com.naaammme.bbspace.core.model.VideoDownloadRequest
-import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.feature.video.detail.VideoDetailPage
+import com.naaammme.bbspace.feature.video.interaction.VideoInteractionViewModel
 import com.naaammme.bbspace.feature.video.player.VideoPlayerPane
 import java.util.Locale
 
@@ -69,31 +53,27 @@ internal val speedOps = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
 fun VideoScreen(
     onBack: () -> Unit,
     onGoHome: () -> Unit,
-    onOpenDownloadCache: () -> Unit,
-    onStartDownload: (VideoDownloadRequest) -> Unit,
+    downloadSheet: @Composable (onDismiss: () -> Unit) -> Unit,
     viewModel: VideoViewModel,
+    interactionViewModel: VideoInteractionViewModel,
     hostExpanded: Boolean = true
 ) {
-    val videoState by viewModel.videoState.collectAsStateWithLifecycle()
+    val playback = viewModel.videoState.collectAsStateWithLifecycle()
     val autoRotateFullscreen by viewModel.autoRotateFullscreen.collectAsStateWithLifecycle()
     val act = LocalActivity.current
     val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
     val isExpandedWidth = windowSizeClass.isWidthAtLeastBreakpoint(840)
     val themeUsesDarkSystemBarIcons = MaterialTheme.colorScheme.background.luminance() > 0.5f
     var isFull by rememberSaveable { mutableStateOf(false) }
-    var downloadSheetOn by rememberSaveable { mutableStateOf(false) }
+    val downloadSheetOn = rememberSaveable { mutableStateOf(false) }
     val fullOn = hostExpanded && isFull
-    val isPortraitVideo = remember(videoState.currentStream) {
-        val stream = videoState.currentStream ?: return@remember false
-        (stream.width ?: 0) in 1..<(stream.height ?: 0)
+    val isPortraitVideo by remember(playback) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val stream = playback.value.currentStream
+            (stream?.width ?: 0) in 1..<(stream?.height ?: 0)
+        }
     }
-    val switchPage = remember(viewModel) {
-        { cid: Long -> viewModel.switchPage(cid) }
-    }
-    val switchEpisode = remember(viewModel) {
-        { target: VideoTarget -> viewModel.switchEpisode(target) }
-    }
-    val downloadClick = remember { { downloadSheetOn = true } }
+    val downloadClick = remember { { downloadSheetOn.value = true } }
     val handleBack = {
         if (fullOn) {
             isFull = false
@@ -112,7 +92,7 @@ fun VideoScreen(
 
     LaunchedEffect(hostExpanded) {
         if (!hostExpanded) {
-            downloadSheetOn = false
+            downloadSheetOn.value = false
         }
     }
 
@@ -144,12 +124,9 @@ fun VideoScreen(
         }
     }
 
-    DisposableEffect(act, fullOn, autoRotateFullscreen, isPortraitVideo) {
-        act?.requestedOrientation = if (
-            fullOn &&
-            autoRotateFullscreen &&
-            !isPortraitVideo
-        ) {
+    val lockLandscape = fullOn && autoRotateFullscreen && !isPortraitVideo
+    DisposableEffect(act, lockLandscape) {
+        act?.requestedOrientation = if (lockLandscape) {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -204,7 +181,7 @@ fun VideoScreen(
                         .height(compactVideoH)
                 },
                 viewModel = viewModel,
-                videoTitle = videoState.detail?.title,
+                playback = playback,
                 isFull = fullOn,
                 onToggleFull = { isFull = !isFull },
                 onBackClick = handleBack,
@@ -212,176 +189,32 @@ fun VideoScreen(
             )
 
             if (hostExpanded && !fullOn) {
-                if (isExpandedWidth) {
-                    VideoDetailPage(
-                        modifier = Modifier
+                VideoDetailPage(
+                    modifier = if (isExpandedWidth) {
+                        Modifier
                             .align(Alignment.TopEnd)
                             .padding(top = statusTop + playerTopPad, end = playerTopPad)
                             .width(expandedDetailW)
-                            .height(expandedPlayerH),
-                        detail = videoState.detail,
-                        ids = videoState.ids,
-                        detailLoading = videoState.detailLoading,
-                        detailError = videoState.detailError,
-                        commentSubject = viewModel.commentSubject,
-                        contentHorizontalPad = 0.dp,
-                        onDownloadClick = downloadClick,
-                        onOpenEpisode = switchEpisode,
-                        onSwitchPage = switchPage,
-                        onSeekTo = viewModel::seekTo
-                    )
-                } else {
-                    VideoDetailPage(
-                        modifier = Modifier
+                            .height(expandedPlayerH)
+                    } else {
+                        Modifier
                             .fillMaxSize()
                             .statusBarsPadding()
-                            .padding(top = compactVideoH),
-                        detail = videoState.detail,
-                        ids = videoState.ids,
-                        detailLoading = videoState.detailLoading,
-                        detailError = videoState.detailError,
-                        commentSubject = viewModel.commentSubject,
-                        contentHorizontalPad = 16.dp,
-                        onDownloadClick = downloadClick,
-                        onOpenEpisode = switchEpisode,
-                        onSwitchPage = switchPage,
-                        onSeekTo = viewModel::seekTo
-                    )
-                }
-            }
-        }
-    }
-
-    if (hostExpanded && downloadSheetOn) {
-        val sheetVideoQuality = videoState.currentStream?.quality ?: 80
-        val sheetAudioQuality = videoState.currentAudio?.id ?: 0
-        DownloadTaskSheet(
-            currentVideoQuality = sheetVideoQuality,
-            currentAudioQuality = sheetAudioQuality,
-            canStartDownload = viewModel.currentDownloadRequest(
-                kind = VideoDownloadKind.VIDEO,
-                videoQuality = sheetVideoQuality,
-                audioQuality = sheetAudioQuality
-            ) != null,
-            onDismiss = { downloadSheetOn = false },
-            onOpenCache = {
-                downloadSheetOn = false
-                onOpenDownloadCache()
-            },
-            onStart = { kind, videoQuality, audioQuality ->
-                val request = viewModel.currentDownloadRequest(
-                    kind = kind,
-                    videoQuality = videoQuality,
-                    audioQuality = audioQuality
-                ) ?: error("下载参数无效")
-                onStartDownload(request)
-            }
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun DownloadTaskSheet(
-    currentVideoQuality: Int,
-    currentAudioQuality: Int,
-    canStartDownload: Boolean,
-    onDismiss: () -> Unit,
-    onOpenCache: () -> Unit,
-    onStart: (VideoDownloadKind, Int, Int) -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var kind by rememberSaveable { mutableStateOf(VideoDownloadKind.VIDEO) }
-    var videoQuality by rememberSaveable {
-        mutableIntStateOf(currentVideoQuality.takeIf { it > 0 } ?: 80)
-    }
-    var audioQuality by rememberSaveable {
-        mutableIntStateOf(currentAudioQuality.takeIf { it > 0 } ?: 0)
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text("下载", style = MaterialTheme.typography.titleLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = kind == VideoDownloadKind.VIDEO,
-                    onClick = { kind = VideoDownloadKind.VIDEO },
-                    label = { Text("下载视频") }
-                )
-                FilterChip(
-                    selected = kind == VideoDownloadKind.AUDIO,
-                    onClick = { kind = VideoDownloadKind.AUDIO },
-                    label = { Text("下载音频") }
-                )
-            }
-            if (kind == VideoDownloadKind.VIDEO) {
-                DownloadOptionGroup(
-                    title = "画质",
-                    options = VideoDownloadOptions.videoQualities,
-                    selected = videoQuality,
-                    onSelect = { videoQuality = it }
-                )
-            }
-            DownloadOptionGroup(
-                title = "音质",
-                options = VideoDownloadOptions.audioQualities,
-                selected = audioQuality,
-                onSelect = { audioQuality = it }
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onOpenCache,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("查看缓存")
-                }
-                Button(
-                    onClick = { onStart(kind, videoQuality, audioQuality) },
-                    enabled = canStartDownload,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(if (kind == VideoDownloadKind.VIDEO) "下载视频" else "下载音频")
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DownloadOptionGroup(
-    title: String,
-    options: List<VideoDownloadOption>,
-    selected: Int,
-    onSelect: (Int) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            options.forEach { option ->
-                FilterChip(
-                    selected = option.value == selected,
-                    onClick = { onSelect(option.value) },
-                    label = { Text(option.label) }
+                            .padding(top = compactVideoH)
+                    },
+                    playback = playback,
+                    contentHorizontalPad = if (isExpandedWidth) 0.dp else 16.dp,
+                    onDownloadClick = downloadClick,
+                    onSwitchEpisode = viewModel::switchEpisode,
+                    onSwitchPage = viewModel::switchPage,
+                    onSeekTo = viewModel::seekTo,
+                    interactionViewModel = interactionViewModel
                 )
             }
         }
+    }
+    if (hostExpanded && downloadSheetOn.value) {
+        downloadSheet { downloadSheetOn.value = false }
     }
 }
 
