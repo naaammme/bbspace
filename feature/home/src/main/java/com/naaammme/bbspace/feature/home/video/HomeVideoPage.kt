@@ -103,12 +103,9 @@ fun HomeVideoPage(
             onDislike = onDislike,
             onCancelDislike = onCancelDislike,
             onClick = {
-                if (item.cardGoto == "dynamic") {
-                    navigator.openDynamic(item.param)
-                } else {
-                    item.liveRoute?.let(navigator::openLive)
-                        ?: item.target?.let(navigator::openVideo)
-                }
+                item.opusId?.let { navigator.openDynamic(it) }
+                    ?: item.liveRoute?.let(navigator::openLive)
+                    ?: item.target?.let(navigator::openVideo)
             }
         )
     }
@@ -124,8 +121,7 @@ private fun FeedCard(
     onClick: () -> Unit
 ) {
     val isDisliked = dislikedReason != null
-    val isDynamic = item.cardGoto == "dynamic"
-    val canOpen = !isDisliked && (item.target != null || item.liveRoute != null || isDynamic)
+    val canOpen = !isDisliked && (item.target != null || item.liveRoute != null || item.opusId != null)
     Card(
         onClick = onClick,
         enabled = canOpen,

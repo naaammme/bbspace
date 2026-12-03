@@ -5,7 +5,6 @@ import androidx.compose.runtime.Immutable
 @Immutable
 data class FeedItem(
     val cardType: String,
-    val cardGoto: String,
     val goto: String,
     val param: String,
     val uri: String,
@@ -17,6 +16,7 @@ data class FeedItem(
     val idx: Long,
     val target: VideoTarget?,
     val liveRoute: LiveRoute?,
+    val opusId: String?,
     val descButton: DescButton?,
     val rcmdReason: RcmdReason?,
     val args: FeedArgs?,

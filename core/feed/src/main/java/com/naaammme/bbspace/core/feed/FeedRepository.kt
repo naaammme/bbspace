@@ -184,6 +184,8 @@ class FeedRepository @Inject constructor(
             ?: item?.optJSONObject("player_args")
             ?: obj.optJSONObject("player_args")
         val uri = card.optString("uri").ifBlank { obj.optString("uri") }
+        val trackId = card.optString("track_id").takeIf(String::isNotEmpty)
+            ?: obj.optString("track_id").takeIf(String::isNotEmpty)
         val reportFlowData = card.optString("report_flow_data")
             .takeIf(String::isNotEmpty)
             ?: obj.optString("report_flow_data").takeIf(String::isNotEmpty)
@@ -209,17 +211,14 @@ class FeedRepository @Inject constructor(
         val isPugv = cardGoto == "ketang" || goto == "ketang"
         val isPgc = cardGoto == "bangumi" || goto == "bangumi" ||
             cardGoto == "ad_ogv" || goto == "ad_ogv"
-        val ugcAid = if (!isPgc && !isPugv) {
-            param.toLongOrNull() ?: VideoTargetTool.aid(uri)
-        } else {
-            null
-        }
+        val isDynamic = cardGoto == "dynamic" || goto == "dynamic" ||
+            cardGoto == "picture" || goto == "picture"
+        val opusId = param.takeIf { isDynamic && it.isNotBlank() }
         val pugvAid = if (isPugv) {
             param.toLongOrNull() ?: args?.optLong("aid")?.takeIf { it > 0L }
         } else {
             null
         }
-        val isDynamic = cardGoto == "dynamic"
         val cid = player?.optLong("cid")?.takeIf { it > 0L } ?: VideoTargetTool.cid(uri)
         val seasonId = player?.optLong("season_id")
             ?.takeIf { it > 0L }
@@ -230,8 +229,7 @@ class FeedRepository @Inject constructor(
             null
         } else {
             val src = VideoTargetTool.feed(
-                trackId = card.optString("track_id").takeIf(String::isNotEmpty)
-                    ?: obj.optString("track_id").takeIf(String::isNotEmpty),
+                trackId = trackId,
                 reportFlowData = reportFlowData
             )
             when {
@@ -261,7 +259,7 @@ class FeedRepository @Inject constructor(
                     }
                 }
 
-                else -> ugcAid?.let {
+                else -> (param.toLongOrNull() ?: VideoTargetTool.aid(uri))?.let {
                     VideoTarget.Ugc(
                         aid = it,
                         cid = cid ?: 0L,
@@ -289,7 +287,6 @@ class FeedRepository @Inject constructor(
         }
         return FeedItem(
             cardType = card.optString("card_type").ifBlank { obj.optString("card_type") },
-            cardGoto = cardGoto,
             goto = goto,
             param = param,
             uri = uri,
@@ -304,6 +301,7 @@ class FeedRepository @Inject constructor(
             idx = obj.optLong("idx"),
             target = target,
             liveRoute = liveRoute,
+            opusId = opusId,
             descButton = descBtn?.let {
                 DescButton(
                     text = it.optString("text"),
@@ -352,7 +350,7 @@ class FeedRepository @Inject constructor(
                 useHdProfile = useHdProfile,
                 src = target?.src,
                 reportData = reportData,
-                trackId = target?.src?.trackId,
+                trackId = trackId,
                 args = args
             )
         )
