@@ -49,7 +49,6 @@ import com.naaammme.bbspace.core.model.PublishedRecord
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.model.VideoTargetTool
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
-import com.naaammme.bbspace.feature.bbspace.commentsearch.CommentSearchPane
 import com.naaammme.bbspace.feature.bbspace.footprint.CommentFootprintPane
 import com.naaammme.bbspace.feature.bbspace.playback.PlaybackHistoryPane
 import com.naaammme.bbspace.feature.bbspace.playback.PlaybackHistoryViewModel
@@ -159,7 +158,6 @@ fun BbSpaceScreen(
                                 BbSpacePage.HOME -> "bb空间"
                                 BbSpacePage.PLAYBACK_HISTORY -> "播放历史(${playbackHistoryState.items.size})"
                                 BbSpacePage.PUBLISHED_RECORD -> "我发布的(${publishedRecordState.totalCount})"
-                                BbSpacePage.COMMENT_SEARCH -> "查评论"
                                 BbSpacePage.COMMENT_FOOTPRINT -> "评论足迹"
                                 else -> ""
                             }
@@ -212,7 +210,6 @@ fun BbSpaceScreen(
                             .padding(padding),
                         onOpenPlaybackHistory = { pushPage(BbSpacePage.PLAYBACK_HISTORY) },
                         onOpenPublishedRecord = { pushPage(BbSpacePage.PUBLISHED_RECORD) },
-                        onOpenCommentSearch = { pushPage(BbSpacePage.COMMENT_SEARCH) },
                         onOpenCommentFootprint = {
                             showFootprintWarning = true
                             pushPage(BbSpacePage.COMMENT_FOOTPRINT)
@@ -245,15 +242,6 @@ fun BbSpaceScreen(
                         subject = null,
                         detailRecord = selectedCommentRecord,
                         onDismissDetail = handleBack,
-                    )
-                }
-                BbSpacePage.COMMENT_SEARCH -> {
-                    CommentSearchPane(
-                        onOpenCommentDetail = openCommentDetail,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(padding)
-                            .padding(horizontal = 16.dp)
                     )
                 }
                 BbSpacePage.COMMENT_FOOTPRINT -> {
@@ -293,7 +281,6 @@ private fun BbSpaceHomePane(
     modifier: Modifier = Modifier,
     onOpenPlaybackHistory: () -> Unit,
     onOpenPublishedRecord: () -> Unit,
-    onOpenCommentSearch: () -> Unit,
     onOpenCommentFootprint: () -> Unit,
     onOpenToy: () -> Unit
 ) {
@@ -314,13 +301,6 @@ private fun BbSpaceHomePane(
             icon = Icons.Default.DateRange,
             modifier = Modifier.fillMaxWidth(),
             onClick = onOpenPublishedRecord
-        )
-        BbSpaceEntryCard(
-            title = "查评论",
-            subtitle = "输入 UID 查询历史评论",
-            icon = Icons.Default.DateRange,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onOpenCommentSearch
         )
         BbSpaceEntryCard(
             title = "评论足迹",
@@ -392,6 +372,5 @@ private enum class BbSpacePage {
     PLAYBACK_HISTORY,
     PUBLISHED_RECORD,
     COMMENT_DETAIL,
-    COMMENT_SEARCH,
     COMMENT_FOOTPRINT
 }
