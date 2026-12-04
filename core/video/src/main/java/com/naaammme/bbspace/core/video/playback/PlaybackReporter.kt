@@ -111,16 +111,16 @@ internal class PlaybackReporter @Inject constructor(
 
         if (current.firstFrame) {
             startHeartbeat(current.ctx)
-            startPlaybackHistory(current.ctx, progress.positionMs)
-        } else if (current.startPlaybackHistory) {
-            startPlaybackHistory(current.ctx, progress.positionMs)
+        }
+        if (current.firstFrame || current.startPlaybackHistory) {
+            recordAndReportPlaybackHistory(current.ctx, progress.positionMs, completePlayback = false)
         }
 
         if (current.paused && current.ctx.playbackHistoryStarted) {
-            reportPlaybackHistory(current.ctx, progress.positionMs, completePlayback = false)
+            recordAndReportPlaybackHistory(current.ctx, progress.positionMs, completePlayback = false)
         }
         if (current.ended && current.ctx.playbackHistoryStarted) {
-            reportPlaybackHistory(current.ctx, progress.positionMs, completePlayback = true)
+            recordAndReportPlaybackHistory(current.ctx, progress.positionMs, completePlayback = true)
             endHeartbeat(current.ctx)
             synchronized(lock) {
                 ctx = ctx?.takeIf { it.sessionId != current.ctx.sessionId } ?: ctx?.copy(finalized = true)
@@ -186,25 +186,6 @@ internal class PlaybackReporter @Inject constructor(
             if (current.sessionId != active.sessionId) return@synchronized
             ctx = current.copy(heartbeatEnded = true, finalized = true)
         }
-    }
-
-    private suspend fun startPlaybackHistory(
-        active: PlaybackReportSession,
-        positionMs: Long
-    ) {
-        reportPlaybackHistory(active, positionMs, completePlayback = false)
-    }
-
-    private suspend fun reportPlaybackHistory(
-        active: PlaybackReportSession,
-        positionMs: Long,
-        completePlayback: Boolean
-    ) {
-        recordAndReportPlaybackHistory(
-            active = active,
-            positionMs = positionMs,
-            completePlayback = completePlayback
-        )
     }
 
     private suspend fun recordAndReportPlaybackHistory(

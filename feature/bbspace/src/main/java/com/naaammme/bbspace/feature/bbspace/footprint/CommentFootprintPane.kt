@@ -96,11 +96,7 @@ internal fun CommentFootprintPane(
             var limit by rememberSaveable { mutableIntStateOf(PAGE_SIZE) }
             val rowsFlow = remember(mid, section, limit) { vm.observeRows(mid, section, limit + 1) }
             val rows by rowsFlow.collectAsStateWithLifecycle(initialValue = null)
-            val page = rows
-            if (page == null) {
-                if (!isSyncing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                return@SaveableStateProvider
-            }
+            val page = rows ?: return@SaveableStateProvider
             LazyColumn(state = scroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (page.isEmpty()) item { FootprintMeta("暂无记录") }
                 items(count = minOf(page.size, limit), key = { page[it].key }) { index ->
