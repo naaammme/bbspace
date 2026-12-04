@@ -15,7 +15,10 @@ data class VideoDetail(
     val season: VideoSeason? = null,
     val pages: List<VideoPagePart> = emptyList(),
     val relates: List<VideoRelate> = emptyList(),
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    val isLiked: Boolean = false,
+    val isDisliked: Boolean = false,
+    val hasCoin: Boolean = false
 )
 
 @Immutable

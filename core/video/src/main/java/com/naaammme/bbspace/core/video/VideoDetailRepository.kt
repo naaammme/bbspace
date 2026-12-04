@@ -176,7 +176,10 @@ class VideoDetailRepository @Inject constructor(
                 season = season,
                 pages = parsePages(reply),
                 relates = relates,
-                isFavorite = reply.hasReqUser() && reply.reqUser.favorite == 1
+                isFavorite = reply.hasReqUser() && reply.reqUser.favorite == 1,
+                isLiked = reply.reqUser.like == 1,
+                isDisliked = reply.reqUser.dislike == 1,
+                hasCoin = reply.reqUser.coin == 1
             ),
             ids = ids,
             biz = biz

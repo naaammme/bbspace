@@ -1,6 +1,7 @@
 package com.naaammme.bbspace.feature.video.detail
 
 import android.text.format.DateFormat
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,9 +35,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -70,6 +74,7 @@ import com.naaammme.bbspace.core.model.VideoSeason
 import com.naaammme.bbspace.core.model.VideoSrc
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
+import com.naaammme.bbspace.core.video.VideoInteractionTarget
 import com.naaammme.bbspace.feature.comment.CommentPanel
 import com.naaammme.bbspace.feature.comment.component.LocalCommentVideoSeek
 import com.naaammme.bbspace.feature.video.formatDuration
@@ -108,15 +113,18 @@ internal fun VideoDetailPage(
         }
     }
     val (detail, ids, detailLoading, detailError, biz, src, actionId, commentSubject) = pageState
-    val actions: @Composable (VideoDetail) -> Unit = { video ->
-        VideoActions(
-            detail = video,
-            isFavorite = interactionViewModel.isFavorite(video),
-            onDownloadClick = onDownloadClick,
-            onOpenFavorites = if (biz != PlayBiz.PUGV && ids.aid > 0L && src != null && actionId != null) {
-                { interactionViewModel.openFavorites(biz, ids.aid, src, actionId, video) }
-            } else null
-        )
+    val interactionTarget = if (ids.aid > 0L && src != null) {
+        VideoInteractionTarget(ids.aid, src, actionId)
+    } else null
+    SideEffect { interactionViewModel.bindDetail(detail) }
+    val actions: @Composable () -> Unit = {
+        key(detail) { VideoActions(interactionViewModel, biz, interactionTarget, onDownloadClick) }
+    }
+    val appContext = LocalContext.current.applicationContext
+    LaunchedEffect(interactionViewModel, appContext) {
+        interactionViewModel.messages.collect { message ->
+            Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+        }
     }
     val navigator = LocalContentNavigator.current
     val aidKey = ids.aid.takeIf { it > 0L }
@@ -263,7 +271,7 @@ private fun DetailPageContent(
     onOpenComments: () -> Unit,
     onOpenVideo: (VideoTarget) -> Unit,
     onOpenSpace: (SpaceRoute) -> Unit,
-    actions: @Composable (VideoDetail) -> Unit
+    actions: @Composable () -> Unit
 ) {
     val itemMod = remember(horizontalPad) {
         if (horizontalPad > 0.dp) Modifier.padding(horizontal = horizontalPad) else Modifier
@@ -312,7 +320,7 @@ private fun LazyListScope.detailItems(
     onPageClick: () -> Unit,
     onOpenVideo: (VideoTarget) -> Unit,
     onOpenSpace: (SpaceRoute) -> Unit,
-    actions: @Composable (VideoDetail) -> Unit,
+    actions: @Composable () -> Unit,
     onOpenComments: () -> Unit
 ) {
     val curCid = ids.cid.takeIf { it > 0L }
@@ -433,7 +441,7 @@ private fun VideoSummarySection(
     onToggleDesc: () -> Unit,
     onToggleTag: () -> Unit,
     onOpenSpace: (SpaceRoute) -> Unit,
-    actions: @Composable (VideoDetail) -> Unit,
+    actions: @Composable () -> Unit,
     onOpenComments: () -> Unit
 ) {
     val spaceRoute = detail.toSpaceRouteOrNull(ids.aid.takeIf { it > 0L })
@@ -459,7 +467,7 @@ private fun VideoSummarySection(
             onOpenComments = onOpenComments
         )
         CapsuleCard {
-            actions(detail)
+            actions()
         }
     }
 }
