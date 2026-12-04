@@ -20,6 +20,14 @@ data class MsgFeedItem(
     val sourceContent: String,
     val rootReplyContent: String,
     val targetReplyContent: String,
+    val replyDetails: MsgFeedReplyDetails? = null,
+    val danmakuUri: String? = null,
+)
+
+@Immutable
+data class MsgFeedReplyDetails(
+    val targetId: Long,
+    val content: String,
 )
 
 @Immutable
@@ -34,4 +42,5 @@ data class MsgFeedCursor(
 data class MsgFeedPage(
     val cursor: MsgFeedCursor?,
     val msgCards: List<MsgFeedItem>,
+    val limitMessage: String? = null,
 )

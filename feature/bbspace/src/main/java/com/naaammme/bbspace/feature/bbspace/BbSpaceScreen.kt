@@ -4,6 +4,8 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -47,6 +50,7 @@ import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.model.VideoTargetTool
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.feature.bbspace.commentsearch.CommentSearchPane
+import com.naaammme.bbspace.feature.bbspace.footprint.CommentFootprintPane
 import com.naaammme.bbspace.feature.bbspace.playback.PlaybackHistoryPane
 import com.naaammme.bbspace.feature.bbspace.playback.PlaybackHistoryViewModel
 import com.naaammme.bbspace.feature.bbspace.publishedrecord.PublishedRecordPane
@@ -71,6 +75,7 @@ fun BbSpaceScreen(
     val exportJson = rememberExportJson()
     val saveableStateHolder = rememberSaveableStateHolder()
     var backStack by rememberSaveable { mutableStateOf(listOf(BbSpacePage.HOME)) }
+    var showFootprintWarning by rememberSaveable { mutableStateOf(false) }
     val page = backStack.last()
     var selectedCommentRecord by remember { mutableStateOf<PublishedRecord?>(null) }
     val pushPage: (BbSpacePage) -> Unit = remember {
@@ -155,6 +160,7 @@ fun BbSpaceScreen(
                                 BbSpacePage.PLAYBACK_HISTORY -> "播放历史(${playbackHistoryState.items.size})"
                                 BbSpacePage.PUBLISHED_RECORD -> "我发布的(${publishedRecordState.totalCount})"
                                 BbSpacePage.COMMENT_SEARCH -> "查评论"
+                                BbSpacePage.COMMENT_FOOTPRINT -> "评论足迹"
                                 else -> ""
                             }
                         )
@@ -207,6 +213,10 @@ fun BbSpaceScreen(
                         onOpenPlaybackHistory = { pushPage(BbSpacePage.PLAYBACK_HISTORY) },
                         onOpenPublishedRecord = { pushPage(BbSpacePage.PUBLISHED_RECORD) },
                         onOpenCommentSearch = { pushPage(BbSpacePage.COMMENT_SEARCH) },
+                        onOpenCommentFootprint = {
+                            showFootprintWarning = true
+                            pushPage(BbSpacePage.COMMENT_FOOTPRINT)
+                        },
                         onOpenToy = { navigator.openWeb(TOY_URL) }
                     )
                 }
@@ -246,6 +256,33 @@ fun BbSpaceScreen(
                             .padding(horizontal = 16.dp)
                     )
                 }
+                BbSpacePage.COMMENT_FOOTPRINT -> {
+                    CommentFootprintPane(
+                        onOpenComment = openCommentDetail,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .padding(horizontal = 16.dp)
+                    )
+                    if (showFootprintWarning) {
+                        AlertDialog(
+                            onDismissRequest = handleBack,
+                            title = { Text("评论足迹使用提示") },
+                            text = {
+                                Text(
+                                    "本功能通过读取回复和点赞通知还原部分评论历史，存在未知的账号风控风险。" +
+                                        "通知过多时请谨慎使用，避免频繁同步。账号可能受到包括封禁在内的限制，后果由使用者自行承担。"
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { showFootprintWarning = false }) { Text("我已了解") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = handleBack) { Text("返回") }
+                            }
+                        )
+                    }
+                }
             }
         }
     }
@@ -257,10 +294,11 @@ private fun BbSpaceHomePane(
     onOpenPlaybackHistory: () -> Unit,
     onOpenPublishedRecord: () -> Unit,
     onOpenCommentSearch: () -> Unit,
+    onOpenCommentFootprint: () -> Unit,
     onOpenToy: () -> Unit
 ) {
     Column(
-        modifier = modifier.padding(horizontal = 16.dp),
+        modifier = modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         BbSpaceEntryCard(
@@ -283,6 +321,13 @@ private fun BbSpaceHomePane(
             icon = Icons.Default.DateRange,
             modifier = Modifier.fillMaxWidth(),
             onClick = onOpenCommentSearch
+        )
+        BbSpaceEntryCard(
+            title = "评论足迹",
+            subtitle = "查看我的评论、收到的回复和弹幕",
+            icon = Icons.Default.DateRange,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onOpenCommentFootprint
         )
         BbSpaceEntryCard(
             title = "Toy",
@@ -347,5 +392,6 @@ private enum class BbSpacePage {
     PLAYBACK_HISTORY,
     PUBLISHED_RECORD,
     COMMENT_DETAIL,
-    COMMENT_SEARCH
+    COMMENT_SEARCH,
+    COMMENT_FOOTPRINT
 }

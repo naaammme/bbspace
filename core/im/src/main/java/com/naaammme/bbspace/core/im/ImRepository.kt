@@ -35,6 +35,7 @@ import com.naaammme.bbspace.core.model.User
 import com.naaammme.bbspace.core.model.im.MsgFeedCursor
 import com.naaammme.bbspace.core.model.im.MsgFeedItem
 import com.naaammme.bbspace.core.model.im.MsgFeedPage
+import com.naaammme.bbspace.core.model.im.MsgFeedReplyDetails
 import com.naaammme.bbspace.core.model.MsgFeedFilter
 import com.naaammme.bbspace.core.model.MsgFeedTab
 import com.naaammme.bbspace.core.common.AuthProvider
@@ -199,10 +200,10 @@ class ImRepository @Inject constructor(
         tab: MsgFeedTab = MsgFeedTab.COMMENTS,
         filterType: MsgFeedFilter = MsgFeedFilter.ALL,
         cursor: MsgFeedCursor? = null,
-        pageSize: Long = 20
+        pageSize: Long = 20,
+        includeReplyDetails: Boolean = false
     ): MsgFeedPage {
-        val mid = authProvider.mid
-        require(mid > 0L) { "请先登录" }
+        require(authProvider.mid > 0L) { "请先登录" }
         val req = MsgListReq.newBuilder()
             .setTabType(if (tab == MsgFeedTab.LIKES) MsgTabType.ReceiveLike else MsgTabType.ReceiveReply)
             .setFilterType(
@@ -279,7 +280,14 @@ class ImRepository @Inject constructor(
                     } else msg.businessId,
                     sourceContent = biz?.sourceContent?.takeIf { it.isNotBlank() } ?: msg.coverText,
                     rootReplyContent = biz?.rootReplyContent.orEmpty(),
-                    targetReplyContent = biz?.targetReplyContent.orEmpty()
+                    targetReplyContent = biz?.targetReplyContent.orEmpty(),
+                    replyDetails = if (includeReplyDetails && biz != null) {
+                        MsgFeedReplyDetails(
+                            targetId = biz.targetId,
+                            content = biz.sourceContent
+                        )
+                    } else null,
+                    danmakuUri = msg.nativeUri.takeIf { item.hasLikeCard() && msg.bizType == "danmu" }
                 )
             }
             MsgFeedPage(
@@ -292,7 +300,8 @@ class ImRepository @Inject constructor(
                         isEnd = c.isEnd
                     )
                 } else null,
-                msgCards = mappedCards
+                msgCards = mappedCards,
+                limitMessage = reply.limit.takeIf { it.limit }?.desc?.ifBlank { "服务端限制了通知读取" }
             )
         }
     }

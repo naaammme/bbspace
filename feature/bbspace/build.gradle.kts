@@ -34,6 +34,8 @@ dependencies {
     implementation(project(":core:history"))
     implementation(project(":core:published"))
     implementation(project(":core:comment"))
+    implementation(project(":core:auth"))
+    implementation(project(":core:im"))
     implementation(project(":core:model"))
     implementation(project(":core:designsystem"))
     implementation(project(":feature:comment"))
@@ -53,4 +55,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
+    testImplementation(libs.junit)
 }
