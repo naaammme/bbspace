@@ -14,23 +14,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -67,16 +61,9 @@ import com.naaammme.bbspace.infra.player.rememberVideoContentFrame
 import com.naaammme.bbspace.infra.player.rememberVideoZoomState
 import com.naaammme.bbspace.infra.player.resetVideoZoomOnSizeChanged
 import com.naaammme.bbspace.core.model.DanmakuConfig
-import com.naaammme.bbspace.core.model.PlaybackAudio
-import com.naaammme.bbspace.core.model.QualityOption
 import com.naaammme.bbspace.core.model.VideoPlaybackState
-import com.naaammme.bbspace.feature.video.detail.QualityOptionItem
 import com.naaammme.bbspace.feature.video.VideoViewModel
-import com.naaammme.bbspace.feature.video.formatPlaybackTime
-import com.naaammme.bbspace.feature.video.formatSpeed
-import com.naaammme.bbspace.feature.video.getAudioName
-import com.naaammme.bbspace.feature.video.getQualityName
-import com.naaammme.bbspace.feature.video.speedOps
+import com.naaammme.bbspace.feature.video.formatDuration
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -796,122 +783,6 @@ private fun CtrlBtn(
     }
 }
 
-@Composable
-private fun QualitySelectionDialog(
-    options: List<QualityOption>,
-    curQuality: Int?,
-    onDismiss: () -> Unit,
-    onSelect: (Int) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("选择画质") },
-        text = {
-            LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                items(options, key = { it.quality }) { option ->
-                    QualityOptionItem(
-                        option = option,
-                        isSelected = option.quality == curQuality,
-                        onClick = { onSelect(option.quality) }
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("取消")
-            }
-        }
-    )
-}
-
-@Composable
-private fun AudioSelectionDialog(
-    audios: List<PlaybackAudio>,
-    curAudioId: Int?,
-    onDismiss: () -> Unit,
-    onSelect: (Int) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("选择音频") },
-        text = {
-            LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                items(audios, key = { it.id }) { audio ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(audio.id) }
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = getAudioName(audio.id),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        if (audio.id == curAudioId) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("取消")
-            }
-        }
-    )
-}
-
-@Composable
-private fun SpeedSelectionDialog(
-    curSpeed: Float,
-    onDismiss: () -> Unit,
-    onSelect: (Float) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("播放速度") },
-        text = {
-            LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                items(speedOps, key = { it }) { speed ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(speed) }
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = formatSpeed(speed),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        if (speed == curSpeed) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("取消")
-            }
-        }
-    )
-}
-
 private fun readPlayerTopMetaText(
     context: android.content.Context,
     timeFmt: java.text.DateFormat
@@ -923,3 +794,9 @@ private fun readPlayerTopMetaText(
     return if (battery != null) "$time  ${battery}%" else time
 }
 
+private fun formatPlaybackTime(
+    posMs: Long,
+    durMs: Long
+): String {
+    return "${formatDuration(posMs)} / ${formatDuration(durMs)}"
+}

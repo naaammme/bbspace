@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,14 +18,22 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -48,8 +58,12 @@ import com.naaammme.bbspace.core.designsystem.component.SettingSectionHeader
 import com.naaammme.bbspace.core.designsystem.component.SettingSliderCard
 import com.naaammme.bbspace.core.designsystem.component.SettingSwitchCard
 import com.naaammme.bbspace.core.designsystem.component.bindSetting
+import com.naaammme.bbspace.core.model.PlaybackAudio
 import com.naaammme.bbspace.core.model.PlaybackError
+import com.naaammme.bbspace.core.model.PlaybackSource
+import com.naaammme.bbspace.core.model.PlaybackStream
 import com.naaammme.bbspace.core.model.PlayerBufferProfile
+import com.naaammme.bbspace.core.model.QualityOption
 import com.naaammme.bbspace.core.model.ResolvedVideoIds
 import com.naaammme.bbspace.core.model.SleepTimerState
 import com.naaammme.bbspace.core.model.VideoCdnMode
@@ -58,11 +72,7 @@ import com.naaammme.bbspace.core.settings.PlaybackPrefs
 import com.naaammme.bbspace.core.settings.VideoPlaybackMode
 import com.naaammme.bbspace.feature.video.VideoViewModel
 import com.naaammme.bbspace.feature.video.formatDuration
-import com.naaammme.bbspace.feature.video.formatSpeed
-import com.naaammme.bbspace.feature.video.getAudioName
-import com.naaammme.bbspace.feature.video.getCodecName
-import com.naaammme.bbspace.feature.video.getQualityName
-import com.naaammme.bbspace.feature.video.speedOps
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -75,6 +85,8 @@ private enum class PlaybackSheetSection(
 }
 
 private val sleepTimerOptions = listOf(0L, 15L, 30L, 45L, 60L, 90L).map { it * 60_000L }
+
+private val playbackSpeedOptions = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -315,11 +327,11 @@ private fun PlaybackSettingsSection(
         title = "长按倍速",
         subtitle = "长按屏幕时临时切到这个倍速，松手恢复",
         currentValue = gestureSpeed,
-        values = speedOps,
+        values = playbackSpeedOptions,
         valueLabel = ::formatSpeed,
         onValueSelected = setGestureSpeed,
-        minLabel = formatSpeed(speedOps.first()),
-        maxLabel = formatSpeed(speedOps.last())
+        minLabel = formatSpeed(playbackSpeedOptions.first()),
+        maxLabel = formatSpeed(playbackSpeedOptions.last())
     )
 
     val doubleTapSeekSetting = prefs.doubleTapSeekSec
@@ -421,7 +433,7 @@ private fun PlayerInfoSection(
                         .ifBlank { "未知" }
                 )
                 add("画质" to getQualityName(src, it))
-                if (it is com.naaammme.bbspace.core.model.PlaybackStream.Dash) {
+                if (it is PlaybackStream.Dash) {
                     add("帧率" to (it.frameRate ?: "未知"))
                     add("编码" to getCodecName(it.codecId))
                     add("带宽" to "${it.bandwidth / 1000} kbps")
@@ -509,4 +521,219 @@ private fun playbackErrorText(err: PlaybackError): String {
         is PlaybackError.NoPlayableStream -> err.message
         is PlaybackError.RequestFailed -> err.message
     }
+}
+
+@Composable
+internal fun QualitySelectionDialog(
+    options: List<QualityOption>,
+    curQuality: Int?,
+    onDismiss: () -> Unit,
+    onSelect: (Int) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("选择画质") },
+        text = {
+            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                items(options, key = { it.quality }) { option ->
+                    QualityOptionItem(
+                        option = option,
+                        isSelected = option.quality == curQuality,
+                        onClick = { onSelect(option.quality) }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消")
+            }
+        }
+    )
+}
+
+@Composable
+internal fun AudioSelectionDialog(
+    audios: List<PlaybackAudio>,
+    curAudioId: Int?,
+    onDismiss: () -> Unit,
+    onSelect: (Int) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("选择音频") },
+        text = {
+            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                items(audios, key = { it.id }) { audio ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(audio.id) }
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = getAudioName(audio.id),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        if (audio.id == curAudioId) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消")
+            }
+        }
+    )
+}
+
+@Composable
+internal fun SpeedSelectionDialog(
+    curSpeed: Float,
+    onDismiss: () -> Unit,
+    onSelect: (Float) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("播放速度") },
+        text = {
+            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                items(playbackSpeedOptions, key = { it }) { speed ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(speed) }
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = formatSpeed(speed),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        if (speed == curSpeed) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消")
+            }
+        }
+    )
+}
+
+@Composable
+private fun QualityOptionItem(
+    option: QualityOption,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = option.description,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                if (option.needVip) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = MaterialTheme.shapes.extraSmall
+                    ) {
+                        Text(
+                            text = "大会员",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            option.limit?.message?.let { msg ->
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+        if (isSelected) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = "已选择",
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+internal fun formatSpeed(speed: Float): String {
+    val num = if (speed % 1f == 0f) {
+        String.format(Locale.ROOT, "%.1f", speed)
+    } else {
+        String.format(Locale.ROOT, "%.2f", speed).trimEnd('0').trimEnd('.')
+    }
+    return "${num}x"
+}
+
+private fun getCodecName(codecId: Int): String {
+    return when (codecId) {
+        7 -> "AVC/H.264"
+        12 -> "HEVC/H.265"
+        13 -> "AV1"
+        else -> "未知 $codecId"
+    }
+}
+
+internal fun getAudioName(
+    audioId: Int,
+    short: Boolean = false
+): String {
+    return when (audioId) {
+        30216 -> "64K"
+        30232 -> "132K"
+        30280 -> "192K"
+        30250 -> if (short) "杜比" else "杜比全景声"
+        30251 -> if (short) "无损" else "Hi-Res 无损"
+        else -> if (short) "音频" else "音频 $audioId"
+    }
+}
+
+internal fun getQualityName(
+    source: PlaybackSource?,
+    stream: PlaybackStream?
+): String {
+    source ?: return "画质"
+    stream ?: return "画质"
+    val option = source.qualityOptions.firstOrNull { it.quality == stream.quality }
+    val label = option?.displayDescription?.takeIf(String::isNotBlank)
+        ?: option?.description?.takeIf(String::isNotBlank)
+        ?: stream.description.takeIf(String::isNotBlank)
+        ?: "画质"
+    return label.substringBefore(' ').ifBlank { label }
 }

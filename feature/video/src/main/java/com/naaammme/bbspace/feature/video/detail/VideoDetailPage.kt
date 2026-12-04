@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,12 +22,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -62,7 +58,6 @@ import com.naaammme.bbspace.core.designsystem.component.copyTextOnLongPress
 import com.naaammme.bbspace.core.model.CommentSubject
 import com.naaammme.bbspace.core.model.CommentSubjectTool
 import com.naaammme.bbspace.core.model.PlayBiz
-import com.naaammme.bbspace.core.model.QualityOption
 import com.naaammme.bbspace.core.model.ResolvedVideoIds
 import com.naaammme.bbspace.core.model.SpaceRoute
 import com.naaammme.bbspace.core.model.SpaceRouteTool
@@ -72,7 +67,6 @@ import com.naaammme.bbspace.core.model.VideoPagePart
 import com.naaammme.bbspace.core.model.VideoPlaybackState
 import com.naaammme.bbspace.core.model.VideoRelate
 import com.naaammme.bbspace.core.model.VideoSeason
-import com.naaammme.bbspace.core.model.VideoSeasonEpisode
 import com.naaammme.bbspace.core.model.VideoSrc
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
@@ -698,36 +692,14 @@ private fun SeasonEntryCard(
 ) {
     val (title, subTitle, countText) = seasonEntryText(season, curCid)
 
-    Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = "合集列表",
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge
-            )
-            if (subTitle.isNotBlank()) {
-                Text(
-                    text = subTitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Text(
-                text = countText,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-    }
+    EpisodeEntryCard(
+        label = "合集列表",
+        title = title,
+        subTitle = subTitle,
+        countText = countText,
+        modifier = modifier,
+        onClick = onClick
+    )
 }
 
 @Composable
@@ -741,6 +713,25 @@ private fun PageEntryCard(
         pageEntryText(pages, curCid)
     }
 
+    EpisodeEntryCard(
+        label = "分P列表",
+        title = title,
+        subTitle = subTitle,
+        countText = countText,
+        modifier = modifier,
+        onClick = onClick
+    )
+}
+
+@Composable
+private fun EpisodeEntryCard(
+    label: String,
+    title: String,
+    subTitle: String,
+    countText: String,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
     Card(
         onClick = onClick,
         modifier = modifier.fillMaxWidth()
@@ -750,7 +741,7 @@ private fun PageEntryCard(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = "分P列表",
+                text = label,
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
@@ -831,15 +822,14 @@ private fun SeasonSheetContent(
                 key = { "ep_${it.cid}_${it.title}" },
                 contentType = { "episode" }
             ) { ep ->
-                SeasonEpisodeRow(
-                    ep = ep,
+                EpisodeRow(
+                    title = ep.title,
+                    subTitle = ep.subTitle,
                     selected = ep.cid == curCid,
-                    onClick = {
-                        if (ep.cid != curCid) {
-                            onOpenEpisode(ep.target)
-                        }
-                    }
-                )
+                    coverUrl = ep.cover
+                ) {
+                    onOpenEpisode(ep.target)
+                }
             }
         }
     }
@@ -878,24 +868,23 @@ private fun PageSheetContent(
             key = { page -> "page_${page.cid}" },
             contentType = { "page" }
         ) { page ->
-            PageSheetRow(
+            EpisodeRow(
                 title = page.title,
                 subTitle = page.subTitle,
-                selected = page.cid == curCid,
-                onClick = {
-                    if (page.cid != curCid) {
-                        onSwitchPage(page.cid)
-                    }
-                }
-            )
+                selected = page.cid == curCid
+            ) {
+                onSwitchPage(page.cid)
+            }
         }
     }
 }
 
 @Composable
-private fun SeasonEpisodeRow(
-    ep: VideoSeasonEpisode,
+private fun EpisodeRow(
+    title: String,
+    subTitle: String?,
     selected: Boolean,
+    coverUrl: String? = null,
     onClick: () -> Unit
 ) {
     val rowMod = if (selected) {
@@ -911,10 +900,10 @@ private fun SeasonEpisodeRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top
     ) {
-        ep.cover?.takeIf(String::isNotBlank)?.let { cover ->
+        coverUrl?.takeIf(String::isNotBlank)?.let { cover ->
             BiliAsyncImage(
                 url = cover,
-                contentDescription = ep.title,
+                contentDescription = title,
                 modifier = Modifier
                     .width(112.dp)
                     .aspectRatio(16f / 10f)
@@ -933,15 +922,15 @@ private fun SeasonEpisodeRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = ep.title,
+                    text = title,
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f)
                 )
                 if (selected) {
-                    CurBadge()
+                    CurrentPlaybackBadge()
                 }
             }
-            ep.subTitle?.takeIf(String::isNotBlank)?.let {
+            subTitle?.takeIf(String::isNotBlank)?.let {
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodySmall,
@@ -950,50 +939,6 @@ private fun SeasonEpisodeRow(
             }
             HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
         }
-    }
-}
-
-@Composable
-private fun PageSheetRow(
-    title: String,
-    subTitle: String?,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val rowMod = if (selected) {
-        Modifier.fillMaxWidth()
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-    }
-
-    Column(
-        modifier = rowMod.padding(vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f)
-            )
-            if (selected) {
-                CurBadge()
-            }
-        }
-        subTitle?.takeIf(String::isNotBlank)?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -1079,7 +1024,7 @@ private fun RelateRow(
 }
 
 @Composable
-private fun CurBadge() {
+private fun CurrentPlaybackBadge() {
     Surface(
         color = MaterialTheme.colorScheme.primary,
         shape = MaterialTheme.shapes.extraSmall
@@ -1090,63 +1035,6 @@ private fun CurBadge() {
             color = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
         )
-    }
-}
-
-@Composable
-internal fun QualityOptionItem(
-    option: QualityOption,
-    isSelected: Boolean,
-    onClick: (() -> Unit)? = null
-) {
-    val rowMod = if (onClick != null) {
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-    } else {
-        Modifier.fillMaxWidth()
-    }
-    Row(
-        modifier = rowMod.padding(12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = option.description,
-                    style = MaterialTheme.typography.bodyLarge
-                )
-                if (option.needVip) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = MaterialTheme.shapes.extraSmall
-                    ) {
-                        Text(
-                            text = "大会员",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-            }
-            option.limit?.message?.let { msg ->
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-        }
-        if (isSelected) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = "已选择",
-                tint = MaterialTheme.colorScheme.primary
-            )
-        }
     }
 }
 

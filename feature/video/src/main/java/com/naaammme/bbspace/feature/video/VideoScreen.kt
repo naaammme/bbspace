@@ -38,14 +38,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
-import com.naaammme.bbspace.core.model.PlaybackSource
-import com.naaammme.bbspace.core.model.PlaybackStream
 import com.naaammme.bbspace.feature.video.detail.VideoDetailPage
 import com.naaammme.bbspace.feature.video.interaction.VideoInteractionViewModel
 import com.naaammme.bbspace.feature.video.player.VideoPlayerPane
 import java.util.Locale
-
-internal val speedOps = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
 
 @Suppress("UnsafeOptInUsageError")
 @UnstableApi
@@ -227,57 +223,4 @@ internal fun formatDuration(ms: Long): String {
     } else {
         String.format(Locale.ROOT, "%d:%02d", min, sec % 60)
     }
-}
-
-internal fun formatPlaybackTime(
-    posMs: Long,
-    durMs: Long
-): String {
-    return "${formatDuration(posMs)} / ${formatDuration(durMs)}"
-}
-
-internal fun formatSpeed(speed: Float): String {
-    val num = if (speed % 1f == 0f) {
-        String.format(Locale.ROOT, "%.1f", speed)
-    } else {
-        String.format(Locale.ROOT, "%.2f", speed).trimEnd('0').trimEnd('.')
-    }
-    return "${num}x"
-}
-
-internal fun getCodecName(codecId: Int): String {
-    return when (codecId) {
-        7 -> "AVC/H.264"
-        12 -> "HEVC/H.265"
-        13 -> "AV1"
-        else -> "未知 $codecId"
-    }
-}
-
-internal fun getAudioName(
-    audioId: Int,
-    short: Boolean = false
-): String {
-    return when (audioId) {
-        30216 -> "64K"
-        30232 -> "132K"
-        30280 -> "192K"
-        30250 -> if (short) "杜比" else "杜比全景声"
-        30251 -> if (short) "无损" else "Hi-Res 无损"
-        else -> if (short) "音频" else "音频 $audioId"
-    }
-}
-
-internal fun getQualityName(
-    source: PlaybackSource?,
-    stream: PlaybackStream?
-): String {
-    source ?: return "画质"
-    stream ?: return "画质"
-    val option = source.qualityOptions.firstOrNull { it.quality == stream.quality }
-    val label = option?.displayDescription?.takeIf(String::isNotBlank)
-        ?: option?.description?.takeIf(String::isNotBlank)
-        ?: stream.description.takeIf(String::isNotBlank)
-        ?: "画质"
-    return label.substringBefore(' ').ifBlank { label }
 }
