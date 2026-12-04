@@ -104,10 +104,26 @@ class Media3PlayerEngine @Inject constructor(
             updatePlaybackState()
         }
 
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady) {
+                Logger.d(TAG) { "playWhenReady=false reason=$reason" }
+            }
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             val state = player.playbackState
             val playing = player.isPlaying
             if (state != lastEventsPlaybackState || playing != lastEventsIsPlaying) {
+                if (!playing) {
+                    Logger.d(TAG) {
+                        val source = currentSource.value
+                        val sourceDurationMs = (source as? EngineSource.SingleFileDash)?.durationMs
+                        "playback state=${state.toPlaybackState()} playWhenReady=${player.playWhenReady} " +
+                            "suppression=${player.playbackSuppressionReason} error=${player.playerError?.errorCodeName} " +
+                            "positionMs=${player.currentPosition} durationMs=${player.duration} " +
+                            "source=${source?.javaClass?.simpleName} sourceDurationMs=$sourceDurationMs"
+                    }
+                }
                 lastEventsPlaybackState = state
                 lastEventsIsPlaying = playing
                 updatePlaybackState()
@@ -204,6 +220,7 @@ class Media3PlayerEngine @Inject constructor(
             if (revision != sourceRevision) return
             Logger.e(TAG, t) { "set source failed type=${source::class.simpleName} msg=${t.message}" }
             updatePlaybackState { it.copy(errorMessage = t.message ?: "加载媒体源失败") }
+            if (exoPlayer?.currentMediaItem == null) _currentSource.value = null
             updatePlaybackProgress()
             throw t
         }

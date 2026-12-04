@@ -1,8 +1,9 @@
 package com.naaammme.bbspace
 
 import android.content.Context
-import android.content.Intent
 import android.widget.Toast
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
 import com.naaammme.bbspace.core.settings.SystemPrefs
@@ -147,20 +148,15 @@ class AppInitializer @Inject constructor(
 
     private fun observePlaybackService() {
         initScope.launch(Dispatchers.Main.immediate) {
-            val intent = Intent(context, PlaybackService::class.java)
-            val currentSource = playerEngine.currentSource
-            var serviceStarted = false
             combine(
-                playbackOwnership.hasOwner,
-                currentSource,
-                playbackPrefs.backgroundPlayback.flow
-            ) { hasOwner, source, backgroundPlayback ->
-                backgroundPlayback && (source != null || (hasOwner && serviceStarted))
-            }.collect { shouldRun ->
-                if (shouldRun != serviceStarted) {
-                    if (shouldRun) context.startService(intent) else context.stopService(intent)
-                    serviceStarted = shouldRun
-                }
+                playerEngine.currentSource,
+                playbackPrefs.backgroundPlayback.flow,
+                ProcessLifecycleOwner.get().lifecycle.currentStateFlow,
+                PlaybackService.startRequested
+            ) { source, enabled, lifecycle, requested ->
+                enabled && source != null && !requested && lifecycle.isAtLeast(Lifecycle.State.STARTED)
+            }.collect { shouldStart ->
+                if (shouldStart) PlaybackService.start(context)
             }
         }
     }
