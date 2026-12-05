@@ -61,7 +61,7 @@ fun HomeLivePage(
         headerContent = state.upList?.let { upList ->
             {
                 UpListRow(
-                    title = upList.title,
+                    title = null,
                     items = upList.items,
                     key = { it.uid },
                     name = { it.name },

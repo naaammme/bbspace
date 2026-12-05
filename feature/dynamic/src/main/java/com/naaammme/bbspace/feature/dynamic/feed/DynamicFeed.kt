@@ -64,7 +64,7 @@ fun DynamicFeed(
                 contentType = "dynamic_up_list"
             ) {
                 UpListRow(
-                    title = data.title,
+                    title = null,
                     items = data.items,
                     key = { it.uid },
                     name = { it.name },

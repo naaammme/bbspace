@@ -2,13 +2,6 @@ package com.naaammme.bbspace.core.video.playback.sponsorblock
 
 import android.util.LruCache
 import com.naaammme.bbspace.core.settings.SponsorBlockCategory
-import java.io.IOException
-import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
-import kotlin.math.roundToLong
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -17,17 +10,27 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONArray
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToLong
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 internal data class SponsorBlockSegment(
     val cid: Long,
     val range: SponsorBlockRange,
-    val videoDurationMs: Long?
+    val videoDurationMs: Long?,
 )
 
 internal class SponsorBlockClient(
-    okHttpClient: OkHttpClient
+    okHttpClient: OkHttpClient,
 ) {
-    private data class CachedSegments(val segments: List<SponsorBlockSegment>, val fetchedAt: TimeMark)
+    private data class CachedSegments(
+        val segments: List<SponsorBlockSegment>,
+        val fetchedAt: TimeMark,
+    )
 
     private val httpClient = okHttpClient.newBuilder()
         .callTimeout(8, TimeUnit.SECONDS)
@@ -88,12 +91,21 @@ internal class SponsorBlockClient(
                     val segment = segments.optJSONObject(segmentIndex) ?: continue
                     if (segment.optString("actionType") != "skip") continue
                     val category = CATEGORIES_BY_CODE[segment.optString("category")] ?: continue
-                    val cid = segment.optString("cid").toLongOrNull()?.takeIf { it > 0L } ?: continue
+                    val cid =
+                        segment.optString("cid").toLongOrNull()?.takeIf { it > 0L } ?: continue
                     val times = segment.optJSONArray("segment") ?: continue
                     val startMs = times.optDouble(0).toPositionMs() ?: continue
-                    val endMs = times.optDouble(1).toPositionMs()?.takeIf { it > startMs } ?: continue
-                    val durationMs = segment.optDouble("videoDuration").toPositionMs()?.takeIf { it > 0L }
-                    add(SponsorBlockSegment(cid, SponsorBlockRange(startMs, endMs, category), durationMs))
+                    val endMs =
+                        times.optDouble(1).toPositionMs()?.takeIf { it > startMs } ?: continue
+                    val durationMs =
+                        segment.optDouble("videoDuration").toPositionMs()?.takeIf { it > 0L }
+                    add(
+                        SponsorBlockSegment(
+                            cid,
+                            SponsorBlockRange(startMs, endMs, category),
+                            durationMs
+                        )
+                    )
                 }
             }
         }
@@ -104,7 +116,7 @@ internal class SponsorBlockClient(
             ?.let { (it * 1000).roundToLong() }
 
     private companion object {
-        const val SEGMENTS_URL = "https://bsbsb.top/api/skipSegments"
+        const val SEGMENTS_URL = "https://bsb.prts.cc/api/skipSegments"
         const val ORIGIN = "android-app://com.naaammme.bbspace"
         val CATEGORIES_BY_CODE = SponsorBlockCategory.entries.associateBy { it.code }
         val CATEGORIES = JSONArray(CATEGORIES_BY_CODE.keys.toList()).toString()
