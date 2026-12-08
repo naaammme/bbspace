@@ -4,8 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.feed.FeedDislikeRepository
-import com.naaammme.bbspace.core.feed.PageActionTracker
 import com.naaammme.bbspace.core.feed.FeedRepository
+import com.naaammme.bbspace.core.feed.FeedRequestTrigger
+import com.naaammme.bbspace.core.feed.PageActionTracker
 import com.naaammme.bbspace.core.settings.FeedPrefs
 import com.naaammme.bbspace.core.model.FeedItem
 import com.naaammme.bbspace.core.model.ThreePointReason
@@ -32,8 +33,6 @@ class HomeViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState = _uiState.asStateFlow()
-
-    private var flush = 0
 
     private fun FeedItem.actionKey(): String {
         return "$goto|$param|$idx"
@@ -63,10 +62,8 @@ class HomeViewModel @Inject constructor(
                         errorMessage = null
                     )
                 }
-                flush = 0
-                val feed = feedRepo.fetchFeed(idx = 0L, pull = true, flush = flush)
+                val feed = feedRepo.fetchFeed(idx = 0L, trigger = FeedRequestTrigger.NORMAL)
                 _uiState.update { it.copy(items = feed.items, hasMore = true) }
-                flush++
                 if (feed.interestChoose != null) {
                     val done = feedPrefs.interestDone.get()
                     if (!done) {
@@ -98,13 +95,11 @@ class HomeViewModel @Inject constructor(
                     )
                 }
                 val feed = feedRepo.fetchFeedWithInterest(
-                    idx = 0L, pull = true, flush = flush,
                     interestId = interestId,
                     interestResult = interestResult,
                     interestPosIds = interestPosIds
                 )
                 _uiState.update { it.copy(items = feed.items, hasMore = true) }
-                flush++
             } catch (e: Exception) {
                 Logger.e(TAG, e) { "提交兴趣失败" }
                 _uiState.update { it.copy(errorMessage = e.message) }
@@ -125,14 +120,15 @@ class HomeViewModel @Inject constructor(
                     )
                 }
                 val currentTopIdx = _uiState.value.items.firstOrNull()?.idx ?: 0L
-                flush = 0
-                val feed = feedRepo.fetchFeed(idx = currentTopIdx, pull = true, flush = flush)
+                val feed = feedRepo.fetchFeed(
+                    idx = currentTopIdx,
+                    trigger = FeedRequestTrigger.PULL_DOWN
+                )
                 if (feed.items.isNotEmpty()) {
                     val merged = withContext(Dispatchers.Default) {
                         feed.items + _uiState.value.items
                     }
                     _uiState.update { it.copy(items = merged, hasMore = true) }
-                    flush++
                 }
             } catch (e: Exception) {
                 Logger.e(TAG, e) { "刷新失败" }
@@ -150,9 +146,8 @@ class HomeViewModel @Inject constructor(
             try {
                 _uiState.update { it.copy(isLoadingMore = true) }
                 val lastIdx = _uiState.value.items.lastOrNull()?.idx ?: 0L
-                val feed = feedRepo.fetchFeed(idx = lastIdx, pull = false, flush = flush)
+                val feed = feedRepo.fetchFeed(idx = lastIdx, trigger = FeedRequestTrigger.PULL_UP)
                 _uiState.update { it.copy(items = it.items + feed.items, hasMore = feed.items.isNotEmpty()) }
-                flush++
             } catch (e: Exception) {
                 Logger.e(TAG, e) { "加载更多失败" }
                 _uiState.update { it.copy(errorMessage = e.message) }

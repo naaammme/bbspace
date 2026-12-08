@@ -34,6 +34,13 @@ import org.json.JSONObject
 
 data class FeedResult(val items: List<FeedItem>, val toast: FeedToast?, val interestChoose: InterestChoose? = null)
 
+enum class FeedRequestTrigger(internal val flush: Int, internal val pull: Boolean) {
+    NORMAL(0, true),
+    INTEREST(3, true),
+    PULL_DOWN(6, true),
+    PULL_UP(8, false)
+}
+
 @Singleton
 class FeedRepository @Inject constructor(
     private val restClient: BiliRestClient,
@@ -49,22 +56,19 @@ class FeedRepository @Inject constructor(
     private val _toastFlow = MutableSharedFlow<FeedToast>(extraBufferCapacity = 1)
     val toastFlow: SharedFlow<FeedToast> = _toastFlow
 
-    suspend fun fetchFeed(idx: Long, pull: Boolean, flush: Int): FeedResult {
+    suspend fun fetchFeed(idx: Long, trigger: FeedRequestTrigger): FeedResult {
         val settings = feedPrefs.readRequestSettings()
         val hdFeed = settings.hdFeed
         val profile = if (hdFeed) BiliRestProfile.HD else BiliRestProfile.APP
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_APP}$FEED_ENDPOINT",
-            params = buildParams(idx, pull, flush, profile, settings),
+            params = buildParams(idx, trigger, profile, settings),
             profile = profile
         )
         return parseResponse(json, hdFeed)
     }
 
     suspend fun fetchFeedWithInterest(
-        idx: Long,
-        pull: Boolean,
-        flush: Int,
         interestId: Int,
         interestResult: String,
         interestPosIds: String
@@ -74,7 +78,7 @@ class FeedRepository @Inject constructor(
         val profile = if (hdFeed) BiliRestProfile.HD else BiliRestProfile.APP
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_APP}$FEED_ENDPOINT",
-            params = buildParams(idx, pull, flush, profile, settings) + mapOf(
+            params = buildParams(0L, FeedRequestTrigger.INTEREST, profile, settings) + mapOf(
                 "interest_id" to interestId.toString(),
                 "interest_result" to interestResult,
                 "interest_pos_ids" to interestPosIds
@@ -102,8 +106,7 @@ class FeedRepository @Inject constructor(
 
     private fun buildParams(
         idx: Long,
-        pull: Boolean,
-        flush: Int,
+        trigger: FeedRequestTrigger,
         profile: BiliRestProfile,
         settings: FeedPrefs.RequestSettings
     ): Map<String, String> {
@@ -120,7 +123,7 @@ class FeedRepository @Inject constructor(
             put("device_name", android.os.Build.MODEL)
             put("device_type", "0")
             put("disable_rcmd", if (settings.personalizedRcmd) "0" else "1")
-            put("flush", flush.toString())
+            put("flush", trigger.flush.toString())
             put("fnval", "272")
             put("fnver", "0")
             put("force_host", "0")
@@ -144,7 +147,7 @@ class FeedRepository @Inject constructor(
             put("open_event", if (isColdStart) "cold" else "hot")
             put("player_extra_content", "{\"short_edge\":\"1080\",\"long_edge\":\"1920\"}")
             put("player_net", "1")
-            put("pull", pull.toString())
+            put("pull", trigger.pull.toString())
             put("qn", "80")
             put("qn_policy", "0")
             put("recsys_mode", "0")
