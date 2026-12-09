@@ -26,9 +26,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,22 +50,29 @@ import com.naaammme.bbspace.core.designsystem.component.BiliAsyncImage
 import com.naaammme.bbspace.core.designsystem.component.BiliImageVariant
 import com.naaammme.bbspace.core.model.LivePlaybackViewState
 import com.naaammme.bbspace.core.model.LiveQualityOption
+import com.naaammme.bbspace.core.model.LiveRoomMessage
 import com.naaammme.bbspace.core.model.LiveRoute
 import com.naaammme.bbspace.core.model.LiveRoomSessionState
 import com.naaammme.bbspace.core.model.LiveStatus
 import com.naaammme.bbspace.core.model.DanmakuConfig
+import com.naaammme.bbspace.core.model.DanmakuItem
+import com.naaammme.bbspace.core.model.DanmakuSessionState
 import com.naaammme.bbspace.core.model.PlaybackState
 import com.naaammme.bbspace.feature.live.toUiMessage
 import com.naaammme.bbspace.infra.player.PlayerViewTargetBinder
-import com.naaammme.bbspace.infra.player.danmaku.HermesLivePlayback
-import com.naaammme.bbspace.infra.player.danmaku.HermesSurfaceView
-import com.naaammme.bbspace.infra.player.danmaku.rememberHermesOverlay
+import com.naaammme.bbspace.infra.player.danmaku.DanmakuLayer
+import com.naaammme.bbspace.infra.player.danmaku.DanmakuOverlayState
+import com.naaammme.bbspace.infra.player.danmaku.DanmakuRenderMode
+import com.naaammme.bbspace.infra.player.danmaku.rememberDanmakuOverlayState
 import com.naaammme.bbspace.infra.player.pinchVideoZoom
 import com.naaammme.bbspace.infra.player.rememberVideoContentFrame
 import com.naaammme.bbspace.infra.player.rememberVideoZoomState
 import com.naaammme.bbspace.infra.player.resetVideoZoomOnSizeChanged
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Suppress("UnsafeOptInUsageError")
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -100,6 +107,21 @@ internal fun LivePlayerPane(
             setEnableComposeSurfaceSyncWorkaround(true)
             setKeepContentOnPlayerReset(true)
         }
+    }
+    val danmakuOverlayState = if (danmakuOn) {
+        rememberDanmakuOverlayState(
+            initialConfig = danmakuConfig,
+            initialPositionMs = { 0L },
+            initialIsPlaying = playbackState.isPlaying,
+            initialSpeed = 1f
+        )
+    } else {
+        null
+    }
+    val liveDanmakuState = remember(playbackState.playbackSource?.roomId) {
+        DanmakuSessionState(
+            sourceKey = playbackState.playbackSource?.roomId?.takeIf { it > 0L }?.let { "live:$it" }
+        )
     }
     val roomId = playbackState.playbackSource?.roomId ?: 0L
     val zoomState = rememberVideoZoomState(playerView.rememberVideoContentFrame(), isFull, player, roomId)
@@ -154,12 +176,26 @@ internal fun LivePlayerPane(
             modifier = Modifier.fillMaxSize().resetVideoZoomOnSizeChanged(zoomState)
         )
 
-        if (danmakuOn && roomId > 0L) {
-            val view = rememberHermesOverlay(playerView.overlayFrameLayout ?: playerView)
-            if (view != null) {
-                HermesLivePlayback(view, danmakuConfig, playbackState.isPlaying)
-                LiveDanmakuEffect(roomSessionState, view, roomId, playbackState.isPlaying)
-            }
+        if (danmakuOverlayState != null) {
+            DanmakuLayer(
+                host = playerView.overlayFrameLayout ?: playerView,
+                overlayState = danmakuOverlayState,
+                danmakuState = liveDanmakuState,
+                danmakuConfig = danmakuConfig,
+                positionMs = { 0L },
+                isPlaying = playbackState.isPlaying,
+                speed = 1f,
+                seekEventId = 0L,
+                hasSource = playbackState.playbackSource != null,
+                renderMode = DanmakuRenderMode.LiveAppend
+            )
+
+            LiveDanmakuEffect(
+                roomSessionState = roomSessionState,
+                overlayState = danmakuOverlayState,
+                playbackRoomId = roomId,
+                danmakuOn = danmakuOn
+            )
         }
 
         val cover = route?.cover
@@ -272,32 +308,52 @@ internal fun LivePlayerPane(
 @Composable
 private fun LiveDanmakuEffect(
     roomSessionState: StateFlow<LiveRoomSessionState>,
-    view: HermesSurfaceView,
+    overlayState: DanmakuOverlayState,
     playbackRoomId: Long,
-    isPlaying: Boolean
+    danmakuOn: Boolean
 ) {
-    val playing by rememberUpdatedState(isPlaying)
-    LaunchedEffect(roomSessionState, view, playbackRoomId) {
-        view.clear()
-        var lastHandledMessageId: Long? = null
-        roomSessionState.collect { session ->
-            if (session.roomId != playbackRoomId) {
-                lastHandledMessageId = null
-                return@collect
-            }
-            val cursor = lastHandledMessageId
-            if (cursor == null) {
-                lastHandledMessageId = session.messages.lastOrNull()?.localId ?: 0L
-                return@collect
-            }
-            val first = session.messages.indexOfFirst { it.localId > cursor }
-            if (first < 0) return@collect
-            val newItems = session.messages.subList(first, session.messages.size)
-            if (playing) {
-                newItems.forEach { view.append(it.content, it.mode, it.fontSize, it.color) }
-            }
-            lastHandledMessageId = newItems.last().localId
+    var lastHandledMessageId by remember(playbackRoomId) {
+        mutableLongStateOf(0L)
+    }
+
+    LaunchedEffect(playbackRoomId, danmakuOn) {
+        overlayState.clearLiveDanmakus()
+        lastHandledMessageId = 0L
+    }
+
+    LaunchedEffect(roomSessionState, playbackRoomId, danmakuOn) {
+        if (!danmakuOn || playbackRoomId <= 0L) {
+            return@LaunchedEffect
         }
+        roomSessionState
+            .map { session ->
+                Triple(
+                    session.roomId,
+                    session.messages.lastOrNull()?.localId ?: 0L,
+                    session.messages
+                )
+            }
+            .distinctUntilChanged()
+            .collectLatest { (roomId, _, messages) ->
+                if (roomId != playbackRoomId) {
+                    lastHandledMessageId = 0L
+                    return@collectLatest
+                }
+                if (messages.isEmpty()) {
+                    return@collectLatest
+                }
+                val startIndex = messages.indexOfFirst { it.localId > lastHandledMessageId }
+                if (startIndex < 0) {
+                    return@collectLatest
+                }
+                val newItems = messages.subList(startIndex, messages.size)
+                newItems.asSequence()
+                    .filter(LiveRoomMessage::shouldRenderLiveDanmaku)
+                    .forEach { msg ->
+                        overlayState.appendDanmaku(msg.toLiveDanmakuItem())
+                    }
+                lastHandledMessageId = newItems.last().localId
+            }
     }
 }
 
@@ -549,4 +605,33 @@ private fun livePlaybackStateText(state: LivePlaybackViewState): String {
             PlaybackState.Idle -> "未开始"
         }
     }
+}
+
+private fun LiveRoomMessage.shouldRenderLiveDanmaku(): Boolean {
+    return content.isNotBlank()
+}
+
+private fun LiveRoomMessage.toLiveDanmakuItem(): DanmakuItem {
+    return DanmakuItem(
+        id = localId,
+        idStr = msgId ?: localId.toString(),
+        progressMs = 0,
+        mode = mode,
+        fontSize = fontSize,
+        color = color,
+        midHash = user?.uid?.takeIf { it > 0L }?.toString().orEmpty(),
+        content = content,
+        createdAtEpochSecond = (sendTimeMs / 1000L).coerceAtLeast(0L),
+        weight = 0,
+        action = "",
+        pool = 0,
+        attr = 0,
+        likeCount = 0L,
+        animation = "",
+        extra = extra.orEmpty(),
+        colorfulType = 0,
+        type = 0,
+        oid = 0L,
+        dmFromType = 0
+    )
 }
