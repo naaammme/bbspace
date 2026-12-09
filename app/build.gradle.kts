@@ -52,6 +52,9 @@ android {
             isEnable = true
             reset()
             include("arm64-v8a", "armeabi-v7a")
+            if (providers.gradleProperty("includeEmulatorAbi").orNull == "true") {
+                include("x86_64")
+            }
             isUniversalApk = false
         }
     }

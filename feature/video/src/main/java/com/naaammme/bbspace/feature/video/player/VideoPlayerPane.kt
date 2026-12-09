@@ -54,9 +54,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.naaammme.bbspace.infra.player.PlayerViewTargetBinder
 import com.naaammme.bbspace.infra.player.VideoZoomState
-import com.naaammme.bbspace.infra.player.danmaku.DanmakuLayer
-import com.naaammme.bbspace.infra.player.danmaku.DanmakuOverlayState
-import com.naaammme.bbspace.infra.player.danmaku.rememberDanmakuOverlayState
+import com.naaammme.bbspace.infra.player.danmaku.HermesVodOverlay
 import com.naaammme.bbspace.infra.player.rememberVideoContentFrame
 import com.naaammme.bbspace.infra.player.rememberVideoZoomState
 import com.naaammme.bbspace.infra.player.resetVideoZoomOnSizeChanged
@@ -112,16 +110,6 @@ internal fun VideoPlayerPane(
         }
     }
     val danmakuOn = danmakuConfig.enabled
-    val danmakuOverlayState = if (danmakuOn) {
-        rememberDanmakuOverlayState(
-            initialConfig = danmakuConfig,
-            initialPositionMs = { viewModel.playbackProgress.value.positionMs },
-            initialIsPlaying = state.isPlaying,
-            initialSpeed = state.speed
-        )
-    } else {
-        null
-    }
     val videoAspect = remember(state.currentStream) {
         val width = state.currentStream?.width?.takeIf { it > 0 } ?: return@remember null
         val height = state.currentStream?.height?.takeIf { it > 0 } ?: return@remember null
@@ -189,13 +177,13 @@ internal fun VideoPlayerPane(
             modifier = Modifier.fillMaxSize().resetVideoZoomOnSizeChanged(zoomState)
         )
 
-        if (danmakuOverlayState != null) {
+        if (danmakuOn && state.playbackSource != null) {
             VideoDanmakuLayer(
                 viewModel = viewModel,
                 state = state,
                 danmakuConfig = danmakuConfig,
-                danmakuOverlayState = danmakuOverlayState,
-                playerView = playerView
+                playerView = playerView,
+                player = player
             )
         }
 
@@ -392,21 +380,19 @@ private fun VideoDanmakuLayer(
     viewModel: VideoViewModel,
     state: VideoPlaybackState,
     danmakuConfig: DanmakuConfig,
-    danmakuOverlayState: DanmakuOverlayState,
-    playerView: PlayerView
+    playerView: PlayerView,
+    player: Player?
 ) {
     val danmakuState by viewModel.danmakuState.collectAsStateWithLifecycle()
+    val progress by viewModel.playbackProgress.collectAsStateWithLifecycle()
 
-    DanmakuLayer(
+    HermesVodOverlay(
         host = playerView.overlayFrameLayout ?: playerView,
-        overlayState = danmakuOverlayState,
-        danmakuState = danmakuState,
-        danmakuConfig = danmakuConfig,
-        positionMs = { viewModel.playbackProgress.value.positionMs },
-        isPlaying = state.isPlaying,
-        speed = state.speed,
+        session = danmakuState,
+        config = danmakuConfig,
+        progressMs = progress.positionMs,
         seekEventId = state.seekEventId,
-        hasSource = state.playbackSource != null
+        player = player
     )
 }
 

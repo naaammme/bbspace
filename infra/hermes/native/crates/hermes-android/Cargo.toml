@@ -1,0 +1,18 @@
+[package]
+name = "hermes-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Android JNI bridge for the Hermes native danmaku library"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+hermes-core = { path = "../hermes-core" }
+hermes-vulkan = { path = "../hermes-vulkan" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-sys = { version = "0.5", features = ["bitmap"] }

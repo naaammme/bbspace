@@ -16,23 +16,11 @@ plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
-//includeBuild("../DanmakuFlameMaster") {
-//    dependencySubstitution {
-//        substitute(module("com.github.naaammme:DanmakuFlameMaster"))
-//            .using(project(":DanmakuFlameMaster"))
-//    }
-//}
-
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
         mavenCentral()
-        maven("https://jitpack.io") {
-            content {
-                includeGroup("com.github.naaammme")
-            }
-        }
     }
 }
 
@@ -46,6 +34,7 @@ include(":infra:network-http")
 include(":infra:network-web")
 include(":infra:network-grpc")
 include(":infra:coldstart")
+include(":infra:hermes")
 include(":infra:player")
 
 // Core 层

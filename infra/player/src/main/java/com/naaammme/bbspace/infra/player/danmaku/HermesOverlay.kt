@@ -1,0 +1,101 @@
+package com.naaammme.bbspace.infra.player.danmaku
+
+import android.content.pm.PackageManager
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import com.naaammme.bbspace.core.model.DanmakuConfig
+import com.naaammme.bbspace.core.model.DanmakuSessionState
+import com.naaammme.bbspace.core.model.toDanmakuWindowId
+
+@Composable
+fun rememberHermesOverlay(host: FrameLayout): HermesSurfaceView? {
+    val context = LocalContext.current
+    val view = remember(context, host) {
+        if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION)) {
+            HermesSurfaceView(context)
+        } else {
+            null
+        }
+    } ?: return null
+
+    DisposableEffect(view) {
+        view.start()
+        val fill = ViewGroup.LayoutParams.MATCH_PARENT
+        host.addView(view, FrameLayout.LayoutParams(fill, fill))
+        onDispose {
+            host.removeView(view)
+            view.release()
+        }
+    }
+    return view
+}
+
+@Composable
+fun HermesVodOverlay(
+    host: FrameLayout,
+    player: Player?,
+    session: DanmakuSessionState,
+    config: DanmakuConfig,
+    progressMs: Long,
+    seekEventId: Long,
+) {
+    if (!config.enabled || player == null) return
+    val view = rememberHermesOverlay(host) ?: return
+    SideEffect { view.applyConfig(config) }
+
+    DisposableEffect(view, player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) = view.syncPlayback(player)
+            override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) =
+                view.syncPlayback(player)
+        }
+        player.addListener(listener)
+        view.syncPlayback(player)
+        onDispose { player.removeListener(listener) }
+    }
+    var lastSourceKey by remember(view) { mutableStateOf<String?>(null) }
+    var lastSeekEventId by remember(view) { mutableLongStateOf(Long.MIN_VALUE) }
+    LaunchedEffect(view, player, session.sourceKey, session.window, seekEventId) {
+        val position = player.currentPosition
+        val needSeek = lastSourceKey != session.sourceKey || lastSeekEventId != seekEventId
+        lastSourceKey = session.sourceKey
+        lastSeekEventId = seekEventId
+        val matched = session.window?.takeIf { it.id == position.toDanmakuWindowId() }
+        if (needSeek) {
+            if (matched != null) {
+                view.replaceWindow(matched, preserveActive = false)
+            } else {
+                view.clear()
+            }
+            view.seekTo(position)
+        } else if (matched != null) {
+            view.replaceWindow(matched, preserveActive = true)
+        }
+    }
+    LaunchedEffect(view, player, progressMs) {
+        if (player.isPlaying) view.syncPlayback(player)
+    }
+}
+
+@Composable
+fun HermesLivePlayback(view: HermesSurfaceView, config: DanmakuConfig, playing: Boolean) {
+    SideEffect { view.applyConfig(config) }
+    LaunchedEffect(view, playing) {
+        view.syncPlayback(positionMs = -1L, playing = playing, speed = 1f)
+    }
+}
+
+private fun HermesSurfaceView.syncPlayback(player: Player) =
+    syncPlayback(player.currentPosition, player.isPlaying, player.playbackParameters.speed)

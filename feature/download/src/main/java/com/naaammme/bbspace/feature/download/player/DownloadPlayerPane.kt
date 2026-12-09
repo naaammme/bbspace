@@ -49,8 +49,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.naaammme.bbspace.core.designsystem.component.DanmakuSettingsSection
 import com.naaammme.bbspace.core.designsystem.component.SettingSwitchCard
-import com.naaammme.bbspace.infra.player.danmaku.DanmakuLayer
-import com.naaammme.bbspace.infra.player.danmaku.rememberDanmakuOverlayState
+import com.naaammme.bbspace.infra.player.danmaku.HermesVodOverlay
 import com.naaammme.bbspace.infra.player.pinchVideoZoom
 import com.naaammme.bbspace.infra.player.rememberVideoContentFrame
 import com.naaammme.bbspace.infra.player.rememberVideoZoomState
@@ -107,16 +106,6 @@ internal fun DownloadPlayerPane(
         }
     }
     val zoomState = rememberVideoZoomState(playerView.rememberVideoContentFrame(), isFull, player, state.taskId)
-    val danmakuOverlayState = if (danmakuConfig.enabled) {
-        rememberDanmakuOverlayState(
-            initialConfig = danmakuConfig,
-            initialPositionMs = { state.positionMs },
-            initialIsPlaying = state.isPlaying,
-            initialSpeed = state.speed
-        )
-    } else {
-        null
-    }
 
     DisposableEffect(playerView) {
         onDispose {
@@ -136,17 +125,14 @@ internal fun DownloadPlayerPane(
             modifier = Modifier.fillMaxSize().resetVideoZoomOnSizeChanged(zoomState)
         )
 
-        if (danmakuOverlayState != null) {
-            DanmakuLayer(
+        if (state.taskId != null) {
+            HermesVodOverlay(
                 host = playerView.overlayFrameLayout ?: playerView,
-                overlayState = danmakuOverlayState,
-                danmakuState = danmakuState,
-                danmakuConfig = danmakuConfig,
-                positionMs = { state.positionMs },
-                isPlaying = state.isPlaying,
-                speed = state.speed,
+                session = danmakuState,
+                config = danmakuConfig,
+                progressMs = state.positionMs,
                 seekEventId = state.seekEventId,
-                hasSource = state.taskId != null
+                player = player
             )
         }
 

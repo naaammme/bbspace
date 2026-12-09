@@ -1,0 +1,16 @@
+[package]
+name = "hermes-vulkan"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Hermes Vulkan backend for Android-native danmaku rendering"
+build = "build.rs"
+
+[dependencies]
+ash = { version = "0.38", default-features = false, features = ["std", "loaded"] }
+bytemuck = { version = "1.25", features = ["derive"] }
+hermes-core = { path = "../hermes-core" }
+
+[build-dependencies]
+naga = { version = "23.1.0", default-features = false, features = ["wgsl-in", "spv-out"] }

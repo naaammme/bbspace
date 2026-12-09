@@ -100,7 +100,7 @@
 ## 技术实现
 
 - `Kotlin` + `Jetpack Compose` + `Material 3`
-- `Media3` 负责播放，`DanmakuFlameMaster` 负责弹幕渲染
+- `Media3` 负责播放，`Hermes`（Rust + Vulkan）负责弹幕渲染
 - `Room` 和 `DataStore` 管理本地数据
 - `OkHttp` `Retrofit` `Protobuf` 负责网络和协议层
 - 自行实现 B 站 gRPC over HTTP/1.1 请求封装
@@ -109,7 +109,7 @@
 
 - 用户安装：前往 [Releases](https://github.com/naaammme/bbspace/releases) 下载最新 APK
 - 系统要求：Android 7.0 及以上
-- 开发环境：JDK 17、Android SDK 36
+- 开发环境：JDK 17、Android SDK 36，原生构建见 [Hermes](infra/player/HERMES.md)
 
 ## 说明
 

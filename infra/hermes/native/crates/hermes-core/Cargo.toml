@@ -1,0 +1,10 @@
+[package]
+name = "hermes-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Hermes 弹幕引擎核心：时间推进、轨道分配、帧快照和文字基础类型"
+
+[dependencies]
+hermes-text = { path = "../hermes-text" }

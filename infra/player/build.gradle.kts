@@ -29,6 +29,7 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:model"))
     implementation(project(":infra:crypto"))
+    implementation(project(":infra:hermes"))
     implementation(project(":infra:network-http"))
 
     implementation(libs.hilt.android)
@@ -43,6 +44,5 @@ dependencies {
     api(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)
     api(libs.media3.ui)
-    implementation(libs.danmakuFlameMaster)
 }
 

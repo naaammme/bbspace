@@ -20,5 +20,14 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      - name: Set up Hermes toolchain
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+          cargo install cargo-ndk --version 4.1.2 --locked
+          sdkmanager 'ndk;28.1.13356709'
+
+      - name: Run Hermes Rust tests
+        run: cargo test --manifest-path infra/hermes/native/Cargo.toml
+
       - name: Run JVM tests
         run: bash ./gradlew testDebugUnitTest

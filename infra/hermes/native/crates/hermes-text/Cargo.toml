@@ -1,0 +1,9 @@
+[package]
+name = "hermes-text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Hermes text pipeline: pluggable rasterizer, GPU atlas, and shared text types"
+
+[dependencies]
