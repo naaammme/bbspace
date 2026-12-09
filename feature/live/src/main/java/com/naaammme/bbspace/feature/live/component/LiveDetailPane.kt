@@ -179,13 +179,11 @@ private fun LiveMessageCard(
 ) {
     val user = message.user
     val headText = remember(
-        message.title,
         user?.name,
         message.medal?.name,
         message.medal?.level
     ) {
         listOfNotNull(
-            message.title,
             user?.name?.takeIf(String::isNotBlank),
             message.medal?.let { "${it.name} ${it.level}" }
         ).joinToString(" · ").ifBlank { "匿名用户" }

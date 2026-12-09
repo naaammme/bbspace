@@ -483,7 +483,6 @@ class LiveRoomMessageRepository @Inject constructor(
             localId = localId,
             msgId = json.optString("msg_id").takeIf(String::isNotBlank),
             cmd = cmd,
-            title = if (cmd == CMD_DANMU_MIRROR) "镜像弹幕" else null,
             content = content,
             user = user,
             medal = medal,
@@ -493,7 +492,6 @@ class LiveRoomMessageRepository @Inject constructor(
             sendTimeMs = json.optLong("send_time").takeIf { it > 0L }
                 ?: meta?.optLong(4)?.takeIf { it > 0L }
                 ?: 0L,
-            isMirror = cmd == CMD_DANMU_MIRROR,
             isAck = json.optBoolean("p_is_ack"),
             msgType = json.optInt("p_msg_type").takeIf { it > 0 || json.has("p_msg_type") },
             extra = extra?.takeIf(String::isNotBlank)

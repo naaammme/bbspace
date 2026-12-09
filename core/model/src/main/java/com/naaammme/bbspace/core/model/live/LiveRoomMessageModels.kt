@@ -24,7 +24,6 @@ data class LiveRoomMessage(
     val localId: Long,
     val msgId: String? = null,
     val cmd: String,
-    val title: String? = null,
     val content: String,
     val user: LiveRoomUser? = null,
     val medal: LiveRoomMedal? = null,
@@ -32,7 +31,6 @@ data class LiveRoomMessage(
     val fontSize: Int = 25,
     val color: Int = 0xFFFFFF,
     val sendTimeMs: Long = 0L,
-    val isMirror: Boolean = false,
     val isAck: Boolean = false,
     val msgType: Int? = null,
     val extra: String? = null
