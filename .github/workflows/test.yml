@@ -24,7 +24,12 @@ jobs:
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi
           cargo install cargo-ndk --version 4.1.2 --locked
-          sdkmanager 'ndk;28.1.13356709'
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ ! -d "$SDK_ROOT/ndk/28.1.13356709" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+            yes | "$SDKMANAGER" --licenses >/dev/null || true
+            "$SDKMANAGER" 'ndk;28.1.13356709'
+          fi
 
       - name: Run Hermes Rust tests
         run: cargo test --manifest-path infra/hermes/native/Cargo.toml
