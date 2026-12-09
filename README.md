@@ -100,7 +100,7 @@
 ## 技术实现
 
 - `Kotlin` + `Jetpack Compose` + `Material 3`
-- `Media3` 负责播放，`Hermes`（Rust + Vulkan）负责弹幕渲染
+- `Media3` 负责播放，`Hermes` 负责弹幕渲染
 - `Room` 和 `DataStore` 管理本地数据
 - `OkHttp` `Retrofit` `Protobuf` 负责网络和协议层
 - 自行实现 B 站 gRPC over HTTP/1.1 请求封装
@@ -123,7 +123,7 @@ BBSpace 与哔哩哔哩官方无关。项目主要用于学习、研究和 Andro
 - [bilibili-API-collect](https://github.com/SocialSisterYi/bilibili-API-collect)
 - [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus)
 - [androidx/media](https://github.com/androidx/media)
-- [DanmakuFlameMaster](https://github.com/naaammme/DanmakuFlameMaster)
+- [Hermes](https://github.com/naaammme/Hermes)
 
 ## License
 

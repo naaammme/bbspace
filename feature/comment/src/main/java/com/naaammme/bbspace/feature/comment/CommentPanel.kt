@@ -2,15 +2,11 @@ package com.naaammme.bbspace.feature.comment
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -206,22 +202,21 @@ fun CommentPanel(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (isDetailMode) {
-            if (replyThread != null) {
-                CommentThreadPane(
-                    state = replyThread,
-                    listState = threadListState,
-                    currentMid = uiState.currentMid,
-                    busyReplyIds = uiState.busyReplyIds,
-                    onReplyAction = onReplyAction,
-                    onDismiss = onDismissDetail,
-                    onToggleSort = viewModel::toggleReplyThreadSort,
-                    onLoadMore = viewModel::loadMoreReplyThread,
-                    bottomPadding = COMMENT_FAB_SPACE,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        } else {
+        if (replyThread != null) {
+            CommentThreadPane(
+                state = replyThread,
+                listState = threadListState,
+                currentMid = uiState.currentMid,
+                busyReplyIds = uiState.busyReplyIds,
+                onReplyAction = onReplyAction,
+                onDismiss = if (isDetailMode) onDismissDetail else viewModel::closeReplyThread,
+                onToggleSort = viewModel::toggleReplyThreadSort,
+                onLoadMore = viewModel::loadMoreReplyThread,
+                bottomPadding = COMMENT_FAB_SPACE,
+                modifier = Modifier.fillMaxSize(),
+                isDetailMode = isDetailMode
+            )
+        } else if (!isDetailMode) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 state = listState,
@@ -338,31 +333,6 @@ fun CommentPanel(
                                 }
                         )
                     }
-                }
-            }
-            AnimatedContent(
-                targetState = replyThread,
-                contentKey = { it != null },
-                transitionSpec = {
-                    (slideInHorizontally { fullWidth -> fullWidth } + fadeIn())
-                        .togetherWith(slideOutHorizontally { fullWidth -> fullWidth } + fadeOut())
-                },
-                label = "comment_thread_pane"
-            ) { threadPane ->
-                if (threadPane != null) {
-                    CommentThreadPane(
-                        state = threadPane,
-                        listState = threadListState,
-                        currentMid = uiState.currentMid,
-                        busyReplyIds = uiState.busyReplyIds,
-                        onReplyAction = onReplyAction,
-                        onDismiss = viewModel::closeReplyThread,
-                        onToggleSort = viewModel::toggleReplyThreadSort,
-                        onLoadMore = viewModel::loadMoreReplyThread,
-                        bottomPadding = COMMENT_FAB_SPACE,
-                        modifier = Modifier.fillMaxSize(),
-                        isDetailMode = false
-                    )
                 }
             }
         }
