@@ -250,7 +250,7 @@ fn create_atlas_array_texture(
     let writes = [vk::WriteDescriptorSet::default()
         .dst_set(descriptor_set)
         .dst_binding(0)
-        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+        .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
         .image_info(&image_info)];
     unsafe {
         device.update_descriptor_sets(&writes, &[]);

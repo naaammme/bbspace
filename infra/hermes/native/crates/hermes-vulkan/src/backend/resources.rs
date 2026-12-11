@@ -365,32 +365,20 @@ fn create_descriptor_set_layout(
     sampler: vk::Sampler,
 ) -> Result<vk::DescriptorSetLayout, VulkanInitError> {
     let immutable_samplers = [sampler];
-    let bindings = [
-        vk::DescriptorSetLayoutBinding::default()
-            .binding(0)
-            .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
-            .descriptor_count(1)
-            .stage_flags(vk::ShaderStageFlags::FRAGMENT),
-        vk::DescriptorSetLayoutBinding::default()
-            .binding(1)
-            .descriptor_type(vk::DescriptorType::SAMPLER)
-            .stage_flags(vk::ShaderStageFlags::FRAGMENT)
-            .immutable_samplers(&immutable_samplers),
-    ];
+    let bindings = [vk::DescriptorSetLayoutBinding::default()
+        .binding(0)
+        .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
+        .stage_flags(vk::ShaderStageFlags::FRAGMENT)
+        .immutable_samplers(&immutable_samplers)];
     let create_info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
     unsafe { device.create_descriptor_set_layout(&create_info, None) }
         .map_err(VulkanInitError::DescriptorSetLayout)
 }
 
 fn create_descriptor_pool(device: &Device) -> Result<vk::DescriptorPool, VulkanInitError> {
-    let pool_sizes = [
-        vk::DescriptorPoolSize::default()
-            .ty(vk::DescriptorType::SAMPLED_IMAGE)
-            .descriptor_count(MAX_ATLAS_DESCRIPTOR_SETS),
-        vk::DescriptorPoolSize::default()
-            .ty(vk::DescriptorType::SAMPLER)
-            .descriptor_count(MAX_ATLAS_DESCRIPTOR_SETS),
-    ];
+    let pool_sizes = [vk::DescriptorPoolSize::default()
+        .ty(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
+        .descriptor_count(MAX_ATLAS_DESCRIPTOR_SETS)];
     let create_info = vk::DescriptorPoolCreateInfo::default()
         .flags(vk::DescriptorPoolCreateFlags::FREE_DESCRIPTOR_SET)
         .pool_sizes(&pool_sizes)
@@ -432,13 +420,11 @@ fn create_pipeline(
     render_pass: vk::RenderPass,
     pipeline_layout: vk::PipelineLayout,
 ) -> Result<vk::Pipeline, VulkanInitError> {
-    let vertex_shader = create_shader_module(
-        device,
-        include_bytes!(concat!(env!("OUT_DIR"), "/glyph.vert.spv")),
-    )?;
+    let vertex_shader =
+        create_shader_module(device, include_bytes!("../shaders/glyph.vert.spv"))?;
     let fragment_shader = match create_shader_module(
         device,
-        include_bytes!(concat!(env!("OUT_DIR"), "/glyph.frag.spv")),
+        include_bytes!("../shaders/glyph.frag.spv"),
     ) {
         Ok(shader) => shader,
         Err(error) => {
