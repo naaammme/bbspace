@@ -62,6 +62,12 @@ fn mixed_atlas_upload_offsets_respect_hardware_alignment_and_bpp() {
     assert_eq!(uploads[0].rects[0].staging_offset, 0);
     assert_eq!(uploads[1].rects[0].staging_offset, 16);
     assert_eq!(uploads[2].rects[0].staging_offset, 32);
+
+    // 即使硬件 optimalBufferCopyOffsetAlignment 为 1，也需保底 4 字节对齐以满足 Vulkan 1.0 规范。
+    assert_eq!(layout_staging_uploads(&mut uploads, 1), 10);
+    assert_eq!(uploads[0].rects[0].staging_offset, 0);
+    assert_eq!(uploads[1].rects[0].staging_offset, 4);
+    assert_eq!(uploads[2].rects[0].staging_offset, 8);
 }
 
 #[test]

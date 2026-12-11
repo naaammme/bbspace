@@ -44,5 +44,5 @@ impl Default for VulkanBackendConfig {
 pub(super) struct DrawPushConstants {
     pub viewport: [f32; 2],
     pub atlas_format: u32,
-    pub _padding: u32,
+    pub pre_rotation: u32,
 }

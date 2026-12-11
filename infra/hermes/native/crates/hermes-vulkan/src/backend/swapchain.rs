@@ -41,9 +41,19 @@ pub(super) fn ensure_swapchain(
 
     let surface_format = choose_surface_format(&formats);
     let present_mode = choose_present_mode(&present_modes, preferred_present_mode);
-    let extent = resolve_surface_extent(&capabilities, preferred_width_px, preferred_height_px);
+    let (pre_transform, pre_rotation) = select_pre_transform(&capabilities);
+    let (extent, logical_extent) = resolve_surface_extent(
+        &capabilities,
+        preferred_width_px,
+        preferred_height_px,
+        pre_rotation,
+    );
+    if extent.width == 0 || extent.height == 0 {
+        return Err(VulkanInitError::InvalidState(
+            "surface reported zero swapchain extent",
+        ));
+    }
     let image_count = choose_image_count(&capabilities);
-    let pre_transform = select_pre_transform(&capabilities);
     let composite_alpha = select_composite_alpha(capabilities.supported_composite_alpha).ok_or(
         VulkanInitError::InvalidState("surface does not support premultiplied or inherited alpha"),
     )?;
@@ -113,6 +123,9 @@ pub(super) fn ensure_swapchain(
         loader,
         handle,
         extent,
+        logical_extent,
+        pre_transform,
+        pre_rotation,
         images: Vec::new(),
         image_views: Vec::new(),
         framebuffers: Vec::new(),
@@ -157,7 +170,7 @@ pub(super) fn ensure_swapchain(
         return Err(error);
     }
     *swapchain_state = Some(swapchain);
-    Ok(extent)
+    Ok(logical_extent)
 }
 
 pub(super) fn destroy_swapchain_state(device: &Device, swapchain: VulkanSwapchainState) {
@@ -232,31 +245,66 @@ pub(super) fn resolve_surface_extent(
     capabilities: &vk::SurfaceCapabilitiesKHR,
     preferred_width_px: u32,
     preferred_height_px: u32,
-) -> vk::Extent2D {
+    pre_rotation: u32,
+) -> (vk::Extent2D, vk::Extent2D) {
     // Android can report the previous buffer extent immediately after SurfaceView resizes.
-    // Clamping the host's surfaceChanged dimensions into [min, max] respects fixed-extent drivers too.
-    vk::Extent2D {
-        width: preferred_width_px.clamp(
-            capabilities.min_image_extent.width,
-            capabilities.max_image_extent.width,
-        ),
-        height: preferred_height_px.clamp(
-            capabilities.min_image_extent.height,
-            capabilities.max_image_extent.height,
-        ),
-    }
+    // 90°/270° 预旋转时物理 swapchain 需使用自然方向（交换宽高），逻辑视口保持表面方向。
+    let swapped = pre_rotation == 1 || pre_rotation == 3;
+    let (target_w, target_h) = if swapped {
+        (preferred_height_px, preferred_width_px)
+    } else {
+        (preferred_width_px, preferred_height_px)
+    };
+    let min_w = capabilities
+        .min_image_extent
+        .width
+        .min(capabilities.max_image_extent.width);
+    let min_h = capabilities
+        .min_image_extent
+        .height
+        .min(capabilities.max_image_extent.height);
+    let physical = vk::Extent2D {
+        width: target_w.clamp(min_w, capabilities.max_image_extent.width),
+        height: target_h.clamp(min_h, capabilities.max_image_extent.height),
+    };
+    let logical = if swapped {
+        vk::Extent2D {
+            width: physical.height,
+            height: physical.width,
+        }
+    } else {
+        physical
+    };
+    (physical, logical)
 }
 
-fn select_pre_transform(capabilities: &vk::SurfaceCapabilitiesKHR) -> vk::SurfaceTransformFlagsKHR {
-    // Shader renders in upright logical surface coordinates; prefer IDENTITY so the compositor
-    // handles any display rotation instead of skewing unrotated danmaku quads.
+pub(super) fn select_pre_transform(
+    capabilities: &vk::SurfaceCapabilitiesKHR,
+) -> (vk::SurfaceTransformFlagsKHR, u32) {
+    // 优先匹配 current_transform 并在顶点着色器做 NDC 预旋转，避免横屏触发 SurfaceFlinger GPU 合成与每帧 SUBOPTIMAL。
+    let current = capabilities.current_transform;
+    if capabilities.supported_transforms.contains(current) {
+        if let Some(rotation) = pre_rotation_code(current) {
+            return (current, rotation);
+        }
+    }
     if capabilities
         .supported_transforms
         .contains(vk::SurfaceTransformFlagsKHR::IDENTITY)
     {
-        vk::SurfaceTransformFlagsKHR::IDENTITY
+        (vk::SurfaceTransformFlagsKHR::IDENTITY, 0)
     } else {
-        capabilities.current_transform
+        (current, pre_rotation_code(current).unwrap_or(0))
+    }
+}
+
+fn pre_rotation_code(transform: vk::SurfaceTransformFlagsKHR) -> Option<u32> {
+    match transform {
+        vk::SurfaceTransformFlagsKHR::IDENTITY => Some(0),
+        vk::SurfaceTransformFlagsKHR::ROTATE_90 => Some(1),
+        vk::SurfaceTransformFlagsKHR::ROTATE_180 => Some(2),
+        vk::SurfaceTransformFlagsKHR::ROTATE_270 => Some(3),
+        _ => None,
     }
 }
 
@@ -355,30 +403,52 @@ mod tests {
             },
             ..Default::default()
         };
-        let fullscreen = resolve_surface_extent(&capabilities, 1080, 1920);
-        let inline = resolve_surface_extent(
+        let (fullscreen, fullscreen_logical) = resolve_surface_extent(&capabilities, 1080, 1920, 0);
+        let (inline, inline_logical) = resolve_surface_extent(
             &vk::SurfaceCapabilitiesKHR {
                 current_extent: fullscreen,
                 ..capabilities
             },
             1080,
             608,
+            0,
         );
 
         assert_eq!((fullscreen.width, fullscreen.height), (1080, 1920));
+        assert_eq!((fullscreen_logical.width, fullscreen_logical.height), (1080, 1920));
         assert_eq!((inline.width, inline.height), (1080, 608));
+        assert_eq!((inline_logical.width, inline_logical.height), (1080, 608));
     }
 
     #[test]
-    fn prefers_identity_pre_transform_when_supported() {
+    fn swaps_physical_extent_for_90_and_270_pre_rotation() {
+        let capabilities = vk::SurfaceCapabilitiesKHR {
+            min_image_extent: vk::Extent2D {
+                width: 1,
+                height: 1,
+            },
+            max_image_extent: vk::Extent2D {
+                width: 4096,
+                height: 4096,
+            },
+            ..Default::default()
+        };
+        let (physical, logical) = resolve_surface_extent(&capabilities, 2400, 1080, 1);
+        assert_eq!((physical.width, physical.height), (1080, 2400));
+        assert_eq!((logical.width, logical.height), (2400, 1080));
+    }
+
+    #[test]
+    fn matches_current_transform_for_pre_rotation() {
         let capabilities = vk::SurfaceCapabilitiesKHR {
             supported_transforms: vk::SurfaceTransformFlagsKHR::IDENTITY
-                | vk::SurfaceTransformFlagsKHR::ROTATE_90,
+                | vk::SurfaceTransformFlagsKHR::ROTATE_90
+                | vk::SurfaceTransformFlagsKHR::ROTATE_270,
             current_transform: vk::SurfaceTransformFlagsKHR::ROTATE_90,
             ..Default::default()
         };
         assert!(
-            select_pre_transform(&capabilities) == vk::SurfaceTransformFlagsKHR::IDENTITY
+            select_pre_transform(&capabilities) == (vk::SurfaceTransformFlagsKHR::ROTATE_90, 1)
         );
     }
 

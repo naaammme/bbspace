@@ -7,7 +7,7 @@ var atlas_sampler: sampler;
 struct PushConstants {
     viewport: vec2<f32>,
     atlas_format: u32,
-    padding: u32,
+    pre_rotation: u32,
 };
 
 var<push_constant> push_constants: PushConstants;

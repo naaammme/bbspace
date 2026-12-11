@@ -61,7 +61,6 @@ pub(super) fn ensure_atlas_arrays<'a>(
     retired_atlas_textures: &mut Vec<AtlasArrayTexture>,
     descriptor_pool: vk::DescriptorPool,
     descriptor_set_layout: vk::DescriptorSetLayout,
-    sampler: vk::Sampler,
     atlas_pages: &'a [AtlasPageSnapshot],
 ) -> Result<(Vec<PendingArrayCopy>, Vec<PendingAtlasUpload<'a>>), VulkanInitError> {
     let mut needed_layers = [0u32; ATLAS_FORMAT_COUNT];
@@ -106,7 +105,6 @@ pub(super) fn ensure_atlas_arrays<'a>(
                 physical_device,
                 descriptor_pool,
                 descriptor_set_layout,
-                sampler,
                 width_px,
                 height_px,
                 layer_count,
@@ -162,7 +160,6 @@ fn create_atlas_array_texture(
     physical_device: vk::PhysicalDevice,
     descriptor_pool: vk::DescriptorPool,
     descriptor_set_layout: vk::DescriptorSetLayout,
-    sampler: vk::Sampler,
     width_px: u32,
     height_px: u32,
     layer_count: u32,
@@ -229,7 +226,7 @@ fn create_atlas_array_texture(
                     .layer_count(layer_count),
             );
         view = unsafe { device.create_image_view(&view_info, None) }
-            .map_err(VulkanInitError::ImageView)?;
+            .map_err(VulkanInitError::Device)?;
         let layouts = [descriptor_set_layout];
         let allocate_info = vk::DescriptorSetAllocateInfo::default()
             .descriptor_pool(descriptor_pool)
@@ -250,19 +247,11 @@ fn create_atlas_array_texture(
     let image_info = [vk::DescriptorImageInfo::default()
         .image_view(view)
         .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
-    let sampler_info = [vk::DescriptorImageInfo::default().sampler(sampler)];
-    let writes = [
-        vk::WriteDescriptorSet::default()
-            .dst_set(descriptor_set)
-            .dst_binding(0)
-            .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
-            .image_info(&image_info),
-        vk::WriteDescriptorSet::default()
-            .dst_set(descriptor_set)
-            .dst_binding(1)
-            .descriptor_type(vk::DescriptorType::SAMPLER)
-            .image_info(&sampler_info),
-    ];
+    let writes = [vk::WriteDescriptorSet::default()
+        .dst_set(descriptor_set)
+        .dst_binding(0)
+        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+        .image_info(&image_info)];
     unsafe {
         device.update_descriptor_sets(&writes, &[]);
     }
@@ -297,8 +286,11 @@ pub(super) fn layout_staging_uploads(
     let mut end: vk::DeviceSize = 0;
     let base_alignment = optimal_alignment.max(1);
     for upload in uploads {
-        // 同时满足 texel block 对齐（VUID）和硬件 optimalBufferCopyOffsetAlignment。
-        let align = lcm_u64(base_alignment, u64::from(upload.format.bytes_per_pixel()));
+        // 同时满足 Vulkan 1.0 bufferOffset 4 字节对齐、texel block 对齐和硬件 optimalBufferCopyOffsetAlignment。
+        let align = lcm_u64(
+            base_alignment,
+            u64::from(upload.format.bytes_per_pixel()).max(4),
+        );
         for rect_upload in &mut upload.rects {
             let start = end.next_multiple_of(align);
             rect_upload.staging_offset = start;
@@ -454,6 +446,8 @@ pub(super) fn record_pending_atlas_uploads(
                 let waw_barrier = [vk::ImageMemoryBarrier::default()
                     .old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
                     .new_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                     .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
                     .dst_access_mask(vk::AccessFlags::TRANSFER_WRITE)
                     .image(array_tex.image.image)
@@ -563,6 +557,8 @@ fn transition_image_layout(
     let barriers = [vk::ImageMemoryBarrier::default()
         .old_layout(old_layout)
         .new_layout(new_layout)
+        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
         .src_access_mask(src_access)
         .dst_access_mask(dst_access)
         .image(image)

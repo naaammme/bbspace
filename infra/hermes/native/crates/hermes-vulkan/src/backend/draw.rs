@@ -16,6 +16,8 @@ pub(super) struct DrawTarget {
     pub pipeline: vk::Pipeline,
     pub framebuffer: vk::Framebuffer,
     pub extent: vk::Extent2D,
+    pub logical_extent: vk::Extent2D,
+    pub pre_rotation: u32,
 }
 
 pub(super) fn record_draw_commands(
@@ -93,9 +95,12 @@ pub(super) fn record_draw_commands(
         };
         let descriptor_sets = [texture.descriptor_set];
         let push_constants = DrawPushConstants {
-            viewport: [target.extent.width as f32, target.extent.height as f32],
+            viewport: [
+                target.logical_extent.width as f32,
+                target.logical_extent.height as f32,
+            ],
             atlas_format: format_idx as u32,
-            _padding: 0,
+            pre_rotation: target.pre_rotation,
         };
         unsafe {
             device.cmd_bind_descriptor_sets(

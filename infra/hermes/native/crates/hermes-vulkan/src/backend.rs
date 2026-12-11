@@ -90,9 +90,12 @@ impl VulkanBackend {
     }
 
     pub fn swapchain_extent(&self) -> Option<(u32, u32)> {
-        self.swapchain
-            .as_ref()
-            .map(|swapchain| (swapchain.extent.width, swapchain.extent.height))
+        self.swapchain.as_ref().map(|swapchain| {
+            (
+                swapchain.logical_extent.width,
+                swapchain.logical_extent.height,
+            )
+        })
     }
 
     pub fn has_surface_content(&self) -> bool {

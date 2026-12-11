@@ -59,20 +59,12 @@ fn create_render_pass(device: &Device, format: vk::Format) -> Result<vk::RenderP
     let subpasses = [vk::SubpassDescription::default()
         .pipeline_bind_point(vk::PipelineBindPoint::GRAPHICS)
         .color_attachments(&color_attachments)];
-    let dependencies = [
-        vk::SubpassDependency::default()
-            .src_subpass(vk::SUBPASS_EXTERNAL)
-            .dst_subpass(0)
-            .src_stage_mask(vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)
-            .dst_stage_mask(vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)
-            .dst_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE),
-        vk::SubpassDependency::default()
-            .src_subpass(0)
-            .dst_subpass(vk::SUBPASS_EXTERNAL)
-            .src_stage_mask(vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)
-            .dst_stage_mask(vk::PipelineStageFlags::BOTTOM_OF_PIPE)
-            .src_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE),
-    ];
+    let dependencies = [vk::SubpassDependency::default()
+        .src_subpass(vk::SUBPASS_EXTERNAL)
+        .dst_subpass(0)
+        .src_stage_mask(vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)
+        .dst_stage_mask(vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)
+        .dst_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE)];
     let create_info = vk::RenderPassCreateInfo::default()
         .attachments(&attachments)
         .subpasses(&subpasses)
@@ -91,20 +83,20 @@ pub(super) fn create_device_atlas_resources(
     ),
     VulkanInitError,
 > {
-    let descriptor_set_layout = create_descriptor_set_layout(device)?;
-    let descriptor_pool = match create_descriptor_pool(device) {
-        Ok(pool) => pool,
+    let sampler = create_sampler(device)?;
+    let descriptor_set_layout = match create_descriptor_set_layout(device, sampler) {
+        Ok(layout) => layout,
         Err(err) => {
-            unsafe { device.destroy_descriptor_set_layout(descriptor_set_layout, None) };
+            unsafe { device.destroy_sampler(sampler, None) };
             return Err(err);
         }
     };
-    let sampler = match create_sampler(device) {
-        Ok(sampler) => sampler,
+    let descriptor_pool = match create_descriptor_pool(device) {
+        Ok(pool) => pool,
         Err(err) => {
             unsafe {
-                device.destroy_descriptor_pool(descriptor_pool, None);
                 device.destroy_descriptor_set_layout(descriptor_set_layout, None);
+                device.destroy_sampler(sampler, None);
             }
             return Err(err);
         }
@@ -113,9 +105,9 @@ pub(super) fn create_device_atlas_resources(
         Ok(layout) => layout,
         Err(err) => {
             unsafe {
-                device.destroy_sampler(sampler, None);
                 device.destroy_descriptor_pool(descriptor_pool, None);
                 device.destroy_descriptor_set_layout(descriptor_set_layout, None);
+                device.destroy_sampler(sampler, None);
             }
             return Err(err);
         }
@@ -156,9 +148,9 @@ pub(super) fn destroy_device_atlas_resources(
     }
     unsafe {
         device.destroy_pipeline_layout(pipeline_layout, None);
-        device.destroy_sampler(sampler, None);
         device.destroy_descriptor_pool(descriptor_pool, None);
         device.destroy_descriptor_set_layout(descriptor_set_layout, None);
+        device.destroy_sampler(sampler, None);
     }
 }
 
@@ -184,7 +176,7 @@ pub(super) fn create_frame_resources(
             .command_buffer_count(frame_count as u32);
         let command_buffers = unsafe { device.allocate_command_buffers(&command_buffer_info) }
             .map_err(VulkanInitError::CommandBuffer)?;
-        let acquire_fence_info = vk::FenceCreateInfo::default();
+        let acquire_semaphore_info = vk::SemaphoreCreateInfo::default();
         let in_flight_fence_info =
             vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED);
         let host_memory =
@@ -195,8 +187,9 @@ pub(super) fn create_frame_resources(
                 ..FrameState::default()
             });
             let frame = frames.last_mut().expect("just pushed frame");
-            frame.acquire_fence = unsafe { device.create_fence(&acquire_fence_info, None) }
-                .map_err(VulkanInitError::Fence)?;
+            frame.acquire_semaphore =
+                unsafe { device.create_semaphore(&acquire_semaphore_info, None) }
+                    .map_err(VulkanInitError::Semaphore)?;
             frame.in_flight_fence = unsafe { device.create_fence(&in_flight_fence_info, None) }
                 .map_err(VulkanInitError::Fence)?;
             frame.instance_buffer = create_buffer_with_handles(
@@ -243,8 +236,8 @@ pub(super) fn destroy_frame_resources(
             }
             destroy_buffer(device, frame.instance_buffer);
             destroy_buffer(device, frame.staging_buffer);
-            if frame.acquire_fence != vk::Fence::null() {
-                device.destroy_fence(frame.acquire_fence, None);
+            if frame.acquire_semaphore != vk::Semaphore::null() {
+                device.destroy_semaphore(frame.acquire_semaphore, None);
             }
             if frame.in_flight_fence != vk::Fence::null() {
                 device.destroy_fence(frame.in_flight_fence, None);
@@ -369,7 +362,9 @@ pub(super) fn find_memory_type_index(
 
 fn create_descriptor_set_layout(
     device: &Device,
+    sampler: vk::Sampler,
 ) -> Result<vk::DescriptorSetLayout, VulkanInitError> {
+    let immutable_samplers = [sampler];
     let bindings = [
         vk::DescriptorSetLayoutBinding::default()
             .binding(0)
@@ -379,8 +374,8 @@ fn create_descriptor_set_layout(
         vk::DescriptorSetLayoutBinding::default()
             .binding(1)
             .descriptor_type(vk::DescriptorType::SAMPLER)
-            .descriptor_count(1)
-            .stage_flags(vk::ShaderStageFlags::FRAGMENT),
+            .stage_flags(vk::ShaderStageFlags::FRAGMENT)
+            .immutable_samplers(&immutable_samplers),
     ];
     let create_info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
     unsafe { device.create_descriptor_set_layout(&create_info, None) }

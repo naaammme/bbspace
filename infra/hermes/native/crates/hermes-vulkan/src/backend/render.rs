@@ -10,7 +10,7 @@ use hermes_core::RenderPacket;
 use std::mem::size_of_val;
 
 const FRAME_WAIT_NS: u64 = 50_000_000;
-const ACQUIRE_FENCE_WAIT_NS: u64 = 200_000_000;
+const IMAGE_FENCE_WAIT_NS: u64 = 200_000_000;
 
 impl VulkanBackend {
     pub fn render_frame_with_present_time(
@@ -90,11 +90,6 @@ impl VulkanBackend {
             if let Some(sw) = self.swapchain.take() {
                 swapchain::destroy_swapchain_state(&device_ctx.device, sw);
             }
-            unsafe {
-                for frame in &device_ctx.frames {
-                    let _ = device_ctx.device.reset_fences(&[frame.acquire_fence]);
-                }
-            }
         }
         self.surface_has_content = false;
         self.has_presented_since_rebuild = false;
@@ -143,7 +138,7 @@ impl VulkanBackend {
             ))?;
         let frame_index = device_ctx.current_frame;
         let in_flight_fence = device_ctx.frames[frame_index].in_flight_fence;
-        let acquire_fence = device_ctx.frames[frame_index].acquire_fence;
+        let acquire_semaphore = device_ctx.frames[frame_index].acquire_semaphore;
 
         match unsafe {
             device_ctx
@@ -155,14 +150,14 @@ impl VulkanBackend {
             Err(error) => return Err(VulkanInitError::Submit(error)),
         }
 
-        // 传入 acquire_fence 并在宿主侧等待，保证 presentation engine 已交还图像并结束上次
-        // present 对 present_semaphores[image_index] 的 wait（满足 VUID-00067）。
-        let (image_index, _) = match unsafe {
+        // 按 Khronos Swapchain Semaphore Reuse 规范：per-frame acquire_semaphore 在设备侧同步
+        // swapchain 交还图像与上次 present wait 结束（满足 VUID-00067），不阻塞 CPU 流水线。
+        let (image_index, acquire_suboptimal) = match unsafe {
             swapchain.loader.acquire_next_image(
                 swapchain.handle,
                 FRAME_WAIT_NS,
-                vk::Semaphore::null(),
-                acquire_fence,
+                acquire_semaphore,
+                vk::Fence::null(),
             )
         } {
             Ok(result) => result,
@@ -176,17 +171,6 @@ impl VulkanBackend {
             Err(err) => return Err(VulkanInitError::Acquire(err)),
         };
 
-        unsafe {
-            device_ctx
-                .device
-                .wait_for_fences(&[acquire_fence], true, ACQUIRE_FENCE_WAIT_NS)
-                .map_err(VulkanInitError::Acquire)?;
-            device_ctx
-                .device
-                .reset_fences(&[acquire_fence])
-                .map_err(VulkanInitError::Acquire)?;
-        }
-
         let idx = image_index as usize;
         let framebuffer = swapchain.framebuffers[idx];
         let present_semaphore = swapchain.present_semaphores[idx];
@@ -195,7 +179,7 @@ impl VulkanBackend {
             unsafe {
                 device_ctx
                     .device
-                    .wait_for_fences(&[prev_image_fence], true, ACQUIRE_FENCE_WAIT_NS)
+                    .wait_for_fences(&[prev_image_fence], true, IMAGE_FENCE_WAIT_NS)
                     .map_err(VulkanInitError::Submit)?;
             }
         }
@@ -216,7 +200,6 @@ impl VulkanBackend {
             &mut frame.retired_atlas_textures,
             device_ctx.descriptor_pool,
             device_ctx.descriptor_set_layout,
-            device_ctx.sampler,
             &packet.atlas_pages,
         )?;
         let staging_size = upload::layout_staging_uploads(
@@ -261,6 +244,8 @@ impl VulkanBackend {
             pipeline: pipeline_state.pipeline,
             framebuffer,
             extent: swapchain.extent,
+            logical_extent: swapchain.logical_extent,
+            pre_rotation: swapchain.pre_rotation,
         };
         draw::record_draw_commands(
             &device_ctx.device,
@@ -275,9 +260,13 @@ impl VulkanBackend {
             &packet.batches,
         )?;
 
+        let wait_semaphores = [acquire_semaphore];
+        let wait_stages = [vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT];
         let command_buffers = [command_buffer];
         let signal_semaphores = [present_semaphore];
         let submit_info = [vk::SubmitInfo::default()
+            .wait_semaphores(&wait_semaphores)
+            .wait_dst_stage_mask(&wait_stages)
             .command_buffers(&command_buffers)
             .signal_semaphores(&signal_semaphores)];
         unsafe {
@@ -307,31 +296,51 @@ impl VulkanBackend {
         if desired_present_time_ns > 0 && device_ctx.display_timing_loader.is_some() {
             present_info = present_info.push_next(&mut present_times_info);
         }
-        // Android 横屏使用 IDENTITY pre_transform 时每帧均返回 SUBOPTIMAL，尺寸变更由 Resize 推送。
-        match unsafe {
+        let present_suboptimal = match unsafe {
             swapchain
                 .loader
                 .queue_present(device_ctx.graphics_queue, &present_info)
         } {
-            Ok(_) => {}
+            Ok(suboptimal) => suboptimal,
             Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
                 self.rebuild_swapchain_for_current_extent()?;
                 return Ok(VulkanRenderOutcome::SwapchainRebuilt);
             }
             Err(err) => return Err(VulkanInitError::Present(err)),
+        };
+
+        device_ctx.current_frame = (frame_index + 1) % device_ctx.frames.len();
+        if (acquire_suboptimal || present_suboptimal) && self.needs_transform_rebuild() {
+            self.rebuild_swapchain_for_current_extent()?;
+            return Ok(VulkanRenderOutcome::SwapchainRebuilt);
         }
 
         self.has_presented_since_rebuild = true;
         self.surface_has_content = !packet.instances.is_empty();
-        device_ctx.current_frame = (frame_index + 1) % device_ctx.frames.len();
         Ok(VulkanRenderOutcome::PresentQueued)
+    }
+
+    fn needs_transform_rebuild(&self) -> bool {
+        let (Some(device_ctx), Some(swapchain)) = (&self.device_ctx, &self.swapchain) else {
+            return false;
+        };
+        unsafe {
+            device_ctx
+                .surface_loader
+                .get_physical_device_surface_capabilities(device_ctx.physical_device, self.surface)
+        }
+        .is_ok_and(|caps| swapchain::select_pre_transform(&caps).0 != swapchain.pre_transform)
     }
 
     fn rebuild_swapchain_for_current_extent(&mut self) -> Result<(), VulkanInitError> {
         let extent = self
             .desired_extent
             .or(self.last_swapchain_extent)
-            .or_else(|| self.swapchain.as_ref().map(|swapchain| swapchain.extent))
+            .or_else(|| {
+                self.swapchain
+                    .as_ref()
+                    .map(|swapchain| swapchain.logical_extent)
+            })
             .ok_or(VulkanInitError::InvalidState(
                 "swapchain rebuild requested before initial swapchain creation",
             ))?;

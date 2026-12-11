@@ -8,6 +8,9 @@ pub(super) struct VulkanSwapchainState {
     pub loader: khr::swapchain::Device,
     pub handle: vk::SwapchainKHR,
     pub extent: vk::Extent2D,
+    pub logical_extent: vk::Extent2D,
+    pub pre_transform: vk::SurfaceTransformFlagsKHR,
+    pub pre_rotation: u32,
     pub images: Vec<vk::Image>,
     pub image_views: Vec<vk::ImageView>,
     pub framebuffers: Vec<vk::Framebuffer>,
@@ -64,7 +67,7 @@ pub(super) struct AtlasArrayTexture {
 #[derive(Default)]
 pub(super) struct FrameState {
     pub command_buffer: vk::CommandBuffer,
-    pub acquire_fence: vk::Fence,
+    pub acquire_semaphore: vk::Semaphore,
     pub in_flight_fence: vk::Fence,
     pub instance_buffer: AllocatedBuffer,
     pub staging_buffer: AllocatedBuffer,

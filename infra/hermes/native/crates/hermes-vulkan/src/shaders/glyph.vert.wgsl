@@ -18,7 +18,7 @@ struct VsOut {
 struct PushConstants {
     viewport: vec2<f32>,
     atlas_format: u32,
-    padding: u32,
+    pre_rotation: u32,
 };
 
 var<push_constant> push_constants: PushConstants;
@@ -35,9 +35,17 @@ fn main(input: VertexIn) -> VsOut {
         pixel.x / push_constants.viewport.x * 2.0 - 1.0,
         pixel.y / push_constants.viewport.y * 2.0 - 1.0,
     );
+    var rotated_ndc = ndc;
+    if (push_constants.pre_rotation == 1u) {
+        rotated_ndc = vec2<f32>(-ndc.y, ndc.x);
+    } else if (push_constants.pre_rotation == 2u) {
+        rotated_ndc = -ndc;
+    } else if (push_constants.pre_rotation == 3u) {
+        rotated_ndc = vec2<f32>(ndc.y, -ndc.x);
+    }
 
     var output: VsOut;
-    output.position = vec4<f32>(ndc, 0.0, 1.0);
+    output.position = vec4<f32>(rotated_ndc, 0.0, 1.0);
     output.uv = input.uv_min + (input.uv_max - input.uv_min) * corner;
     output.color = input.color;
     output.page_layer = input.atlas_page;

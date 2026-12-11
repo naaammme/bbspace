@@ -70,8 +70,33 @@ unsafe extern "C" fn on_choreographer_frame(frame_time_nanos: c_long, data: *mut
         let driver = &mut *data.cast::<VsyncDriver>();
         driver.callback_pending = false;
         driver.vsync_fired = true;
-        driver.frame_time_nanos = frame_time_nanos as i64;
+        driver.frame_time_nanos = expand_choreographer_frame_time_ns(frame_time_nanos);
     }
+}
+
+#[cfg(target_pointer_width = "32")]
+fn expand_choreographer_frame_time_ns(frame_time_nanos: c_long) -> i64 {
+    let mut ts = ndk_sys::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    if unsafe { ndk_sys::clock_gettime(ndk_sys::CLOCK_MONOTONIC as ndk_sys::clockid_t, &mut ts) }
+        != 0
+    {
+        return frame_time_nanos as i64;
+    }
+    let now_ns = (ts.tv_sec as i64)
+        .saturating_mul(1_000_000_000)
+        .saturating_add(ts.tv_nsec as i64);
+    // 32 位 Android 上 AChoreographer_postFrameCallback 回传 32 位截断纳秒，每 ~2.14s 回绕；
+    // 借助当前 CLOCK_MONOTONIC 用有符号 32 位差值跨回绕边界还原完整 64 位单调时间戳。
+    let delta = (frame_time_nanos as i32).wrapping_sub(now_ns as i32) as i64;
+    now_ns.saturating_add(delta)
+}
+
+#[cfg(not(target_pointer_width = "32"))]
+fn expand_choreographer_frame_time_ns(frame_time_nanos: c_long) -> i64 {
+    frame_time_nanos as i64
 }
 
 pub(super) fn render_loop(
