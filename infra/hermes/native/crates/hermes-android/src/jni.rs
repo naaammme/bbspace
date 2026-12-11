@@ -251,22 +251,24 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
     prevent_overlap: jboolean,
     opacity: jfloat,
     text_scale: jfloat,
+    stroke_scale: jfloat,
     scroll_speed: jfloat,
 ) -> jboolean {
     let Some(render_thread) = render_thread(engine_handle) else {
         return jni::sys::JNI_FALSE;
     };
-    let command = RenderCommand::UpdateConfig {
-        track_height_px,
-        top_padding_px,
-        bottom_padding_px,
-        horizontal_gap_px,
-        max_active_danmaku: max_active_danmaku.max(0) as usize,
-        prevent_overlap: prevent_overlap != jni::sys::JNI_FALSE,
-        opacity,
-        text_scale,
-        scroll_speed,
-    };
+    let command = RenderCommand::UpdateConfig(Box::new(move |config| {
+        config.track_height_px = track_height_px;
+        config.top_padding_px = top_padding_px;
+        config.bottom_padding_px = bottom_padding_px;
+        config.horizontal_gap_px = horizontal_gap_px;
+        config.max_active_danmaku = max_active_danmaku.max(0) as usize;
+        config.prevent_overlap = prevent_overlap != jni::sys::JNI_FALSE;
+        config.opacity = opacity;
+        config.text_scale = text_scale;
+        config.stroke_scale = stroke_scale;
+        config.scroll_speed = scroll_speed;
+    }));
     if render_thread.send(command) {
         jni::sys::JNI_TRUE
     } else {

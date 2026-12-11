@@ -184,7 +184,6 @@ impl TextPrewarmer {
         }
         self.prune_past(now_ms);
         let lookahead_end_ms = now_ms.saturating_add(config.text_worker.prewarm_lookahead_ms);
-        let text_scale = config.text_scale;
         let generation = self.pool.current_generation();
         self.jobs_scratch.clear();
         while *next_prewarm < pending.len()
@@ -198,14 +197,14 @@ impl TextPrewarmer {
             if effective_end_ms(config, item) <= now_ms || !filters.allows(item) {
                 continue;
             }
-            let scaled = (text_scale != 1.0).then(|| item.scaled_text(text_scale));
-            let key = scaled.as_ref().map_or(&item.cache_key, |(_, key)| key);
+            let resolved = item.resolve_text(config);
+            let key = resolved.as_ref().map_or(&item.cache_key, |(_, key)| key);
             if !text_engine.contains_key(key)
                 && !self.cache.contains_key(key)
                 && self.submitted.insert(key.clone())
             {
                 let (style, key) =
-                    scaled.unwrap_or_else(|| (item.style.clone(), item.cache_key.clone()));
+                    resolved.unwrap_or_else(|| (item.style.clone(), item.cache_key.clone()));
                 self.jobs_scratch.push(PrewarmJob {
                     generation,
                     start_time_ms: item.timeline.start_time_ms,

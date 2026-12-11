@@ -90,8 +90,11 @@ impl HermesEngine {
         }
         let mut danmaku = item.clone();
         danmaku.timeline.duration_ms = duration_ms;
+        if let Some((style, key)) = danmaku.resolve_text(&self.config) {
+            danmaku.style = style;
+            danmaku.cache_key = key;
+        }
         if self.config.text_scale != 1.0 {
-            (danmaku.style, danmaku.cache_key) = danmaku.scaled_text(self.config.text_scale);
             danmaku.measurement.width_px *= self.config.text_scale;
             danmaku.measurement.height_px *= self.config.text_scale;
         }

@@ -54,7 +54,6 @@ import com.naaammme.bbspace.core.designsystem.component.DanmakuSettingsSection
 import com.naaammme.bbspace.core.designsystem.component.SettingChoiceCard
 import com.naaammme.bbspace.core.designsystem.component.SettingDialogCard
 import com.naaammme.bbspace.core.designsystem.component.SettingDiscreteSliderCard
-import com.naaammme.bbspace.core.designsystem.component.SettingSectionHeader
 import com.naaammme.bbspace.core.designsystem.component.SettingSliderCard
 import com.naaammme.bbspace.core.designsystem.component.SettingSwitchCard
 import com.naaammme.bbspace.core.designsystem.component.bindSetting
@@ -233,7 +232,8 @@ private fun VideoPlaybackPanelContent(
                 val danmakuConfig by viewModel.danmakuConfig.collectAsStateWithLifecycle()
                 DanmakuSettingsSection(
                     config = danmakuConfig,
-                    onUpdate = viewModel::updateDanmaku
+                    onUpdate = viewModel::updateDanmaku,
+                    showHeader = false
                 )
             }
         }
@@ -278,8 +278,6 @@ private fun PlaybackSettingsSection(
     videoResizeMode: PlayerVideoResizeMode,
     onVideoResizeModeChange: (PlayerVideoResizeMode) -> Unit
 ) {
-    SettingSectionHeader("播放设置")
-
     val playbackModeSetting = prefs.videoPlaybackMode
     val (playbackMode, setPlaybackMode) = playbackModeSetting.flow.bindSetting(
         playbackModeSetting.current,
@@ -386,8 +384,6 @@ private fun PlayerInfoSection(
     state: VideoPlaybackState,
     ids: ResolvedVideoIds
 ) {
-    SettingSectionHeader("视频信息")
-
     state.error?.let { err ->
         SheetInfoGroup(
             title = "请求错误",

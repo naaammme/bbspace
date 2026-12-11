@@ -371,6 +371,7 @@ class DanmakuPrefs @Inject constructor(
     val areaPercent = store.int("danmaku_area_percent", 100, range = 25..100)
     val opacity = store.float("danmaku_opacity", 1f, range = 0.1f..1f)
     val textScale = store.float("danmaku_text_scale", 1f, range = 0.5f..2f)
+    val strokeScale = store.float("danmaku_stroke_scale", 1f, range = 0f..2f)
     val speed = store.float("danmaku_speed", 1f, range = 0.5f..2f)
     val densityLevel = store.int("danmaku_density", 1, range = 0..2)
     val weightFilterLevel = store.int("danmaku_weight_filter_level", 2, range = 0..10)
@@ -392,6 +393,7 @@ class DanmakuPrefs @Inject constructor(
             if (next.areaPercent != current.areaPercent) editor[areaPercent] = next.areaPercent
             if (next.opacity != current.opacity) editor[opacity] = next.opacity
             if (next.textScale != current.textScale) editor[textScale] = next.textScale
+            if (next.strokeScale != current.strokeScale) editor[strokeScale] = next.strokeScale
             if (next.speed != current.speed) editor[speed] = next.speed
             if (next.densityLevel != current.densityLevel) editor[densityLevel] = next.densityLevel
             if (next.weightFilterLevel != current.weightFilterLevel) {
@@ -412,6 +414,7 @@ class DanmakuPrefs @Inject constructor(
             areaPercent = reader[areaPercent],
             opacity = reader[opacity],
             textScale = reader[textScale],
+            strokeScale = reader[strokeScale],
             speed = reader[speed],
             densityLevel = reader[densityLevel],
             weightFilterLevel = reader[weightFilterLevel],

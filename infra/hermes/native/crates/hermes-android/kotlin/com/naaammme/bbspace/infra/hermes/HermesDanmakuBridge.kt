@@ -49,6 +49,7 @@ object HermesDanmakuBridge {
         preventOverlap: Boolean,
         opacity: Float,
         textScale: Float,
+        strokeScale: Float,
         scrollSpeed: Float
     ): Boolean
     external fun nativeSetFilters(

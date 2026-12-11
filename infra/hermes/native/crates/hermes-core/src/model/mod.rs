@@ -1,3 +1,4 @@
+use crate::config::EngineConfig;
 use hermes_text::{CachedText, TextCacheKey, TextMeasurement, TextStyle};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -96,16 +97,19 @@ impl Danmaku {
         self
     }
 
-    pub(crate) fn scaled_text(&self, scale: f32) -> (TextStyle, TextCacheKey) {
-        let mut style = self.style.clone();
-        let mut key = self.cache_key.clone();
-        style.font_size_px = (style.font_size_px * scale).max(1.0);
-        if let Some(stroke) = &mut style.stroke {
-            stroke.width_px *= scale;
+    pub(crate) fn resolve_text(&self, config: &EngineConfig) -> Option<(TextStyle, TextCacheKey)> {
+        if !config.has_text_style_override() {
+            return None;
         }
-        key.font_size_bits = style.font_size_px.to_bits();
-        key.stroke_width_bits = style.stroke.map(|stroke| stroke.width_px.to_bits());
-        (style, key)
+        let mut style = self.style.clone();
+        style.font_size_px = (style.font_size_px * config.text_scale).max(1.0);
+        if config.stroke_scale <= 0.0 {
+            style.stroke = None;
+        } else if let Some(stroke) = &mut style.stroke {
+            stroke.width_px *= config.text_scale * config.stroke_scale;
+        }
+        let key = TextCacheKey::from_arc(Arc::clone(&self.text), &style);
+        Some((style, key))
     }
 }
 

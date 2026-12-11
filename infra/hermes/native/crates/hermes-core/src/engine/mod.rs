@@ -107,14 +107,14 @@ impl HermesEngine {
             return;
         }
         let text_config_changed = self.config.text_worker != config.text_worker;
-        let text_scale_changed = self.config.text_scale != config.text_scale;
+        let text_style_changed = self.config.text_style_differs(&config);
         let viewport_only_changed = self.config.viewport_width_px != config.viewport_width_px
             || self.config.viewport_height_px != config.viewport_height_px
             || self.config.track_height_px != config.track_height_px
             || self.config.top_padding_px != config.top_padding_px
             || self.config.bottom_padding_px != config.bottom_padding_px;
         let relayout_needed = text_config_changed
-            || text_scale_changed
+            || text_style_changed
             || self.config.scroll_speed != config.scroll_speed;
         self.config = config;
 
@@ -125,7 +125,7 @@ impl HermesEngine {
                 Arc::clone(&rasterizer),
             );
             self.prewarm = TextPrewarmer::new(rasterizer, &self.config.text_worker);
-        } else if text_scale_changed {
+        } else if text_style_changed {
             self.prewarm.clear();
         }
         self.topology_dirty = true;
@@ -148,7 +148,7 @@ impl HermesEngine {
             });
             self.sync_active_metrics();
         }
-        if text_config_changed || text_scale_changed {
+        if text_config_changed || text_style_changed {
             self.prewarm.reset_generation();
             self.next_prewarm = self.next_pending;
             self.prewarm_at(self.now_ms);

@@ -154,8 +154,15 @@ class HermesSurfaceView internal constructor(context: Context) :
     private fun updateSettings(height: Int) {
         val current = config ?: return
         if (height <= 0) return
-        textPaint.textSize = fontSizePx(25) * current.textScale
+        val baseFontSizePx = fontSizePx(25)
+        textPaint.textSize = baseFontSizePx * current.textScale
         val metrics = textPaint.fontMetrics
+        val extraStrokePx = if (current.strokeScale > 1f) {
+            val baseStrokePx = (baseFontSizePx * 0.032f).coerceIn(1f, 2.5f)
+            ceil((current.strokeScale - 1f) * baseStrokePx * current.textScale)
+        } else {
+            0f
+        }
         val (maxActive, preventOverlap) = when (current.densityLevel) {
             0 -> 20 to true
             2 -> 200 to false
@@ -163,7 +170,7 @@ class HermesSurfaceView internal constructor(context: Context) :
         }
         HermesDanmakuBridge.nativeUpdateSettings(
             engine,
-            ceil(metrics.descent - metrics.ascent) + 7f,
+            ceil(metrics.descent - metrics.ascent) + 7f + extraStrokePx,
             0f,
             height * (1f - current.areaPercent / 100f),
             4f * density,
@@ -171,6 +178,7 @@ class HermesSurfaceView internal constructor(context: Context) :
             preventOverlap,
             current.opacity,
             current.textScale,
+            current.strokeScale,
             current.speed
         )
     }

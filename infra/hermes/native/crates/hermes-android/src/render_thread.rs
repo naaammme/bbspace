@@ -1,4 +1,4 @@
-use hermes_core::{Danmaku, DanmakuFilters, TextRasterizer};
+use hermes_core::{Danmaku, DanmakuFilters, EngineConfig, TextRasterizer};
 use std::ffi::c_void;
 use std::ptr;
 use std::sync::{mpsc, Arc};
@@ -28,17 +28,7 @@ pub(crate) enum RenderCommand {
     },
     AppendLive(Danmaku, bool),
     SeekUs(u64),
-    UpdateConfig {
-        track_height_px: f32,
-        top_padding_px: f32,
-        bottom_padding_px: f32,
-        horizontal_gap_px: f32,
-        max_active_danmaku: usize,
-        prevent_overlap: bool,
-        opacity: f32,
-        text_scale: f32,
-        scroll_speed: f32,
-    },
+    UpdateConfig(Box<dyn FnOnce(&mut EngineConfig) + Send>),
     SetFilters(DanmakuFilters),
     Clear,
     Shutdown,

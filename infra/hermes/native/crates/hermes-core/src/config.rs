@@ -51,6 +51,7 @@ pub struct EngineConfig {
     pub max_synchronous_rasterizations_per_advance: usize,
     pub opacity: f32,
     pub text_scale: f32,
+    pub stroke_scale: f32,
     pub scroll_speed: f32,
     pub text_worker: TextWorkerConfig,
 }
@@ -70,6 +71,7 @@ impl EngineConfig {
             max_synchronous_rasterizations_per_advance: MAX_CANDIDATES_PER_ADVANCE,
             opacity: 1.0,
             text_scale: 1.0,
+            stroke_scale: 1.0,
             scroll_speed: 1.0,
             text_worker: TextWorkerConfig::default(),
         };
@@ -110,6 +112,14 @@ impl EngineConfig {
         self.top_padding_px + lane as f32 * self.track_height_px
     }
 
+    pub(crate) fn has_text_style_override(&self) -> bool {
+        self.text_scale != 1.0 || self.stroke_scale != 1.0
+    }
+
+    pub(crate) fn text_style_differs(&self, other: &Self) -> bool {
+        self.text_scale != other.text_scale || self.stroke_scale != other.stroke_scale
+    }
+
     pub(crate) fn scroll_duration_ms(&self, base_duration_ms: u64) -> u64 {
         if self.scroll_speed == 1.0 {
             return base_duration_ms;
@@ -132,6 +142,11 @@ impl EngineConfig {
             1.0
         };
         self.text_scale = finite_positive(self.text_scale, 1.0).clamp(0.1, 10.0);
+        self.stroke_scale = if self.stroke_scale.is_finite() {
+            self.stroke_scale.clamp(0.0, 10.0)
+        } else {
+            1.0
+        };
         self.scroll_speed = finite_positive(self.scroll_speed, 1.0).clamp(0.01, 100.0);
         self.max_active_danmaku = if self.max_active_danmaku == 0 {
             DEFAULT_MAX_ACTIVE_DANMAKU
@@ -180,12 +195,14 @@ mod tests {
         config.track_height_px = 0.0;
         config.opacity = f32::NAN;
         config.text_scale = 0.0;
+        config.stroke_scale = f32::NAN;
         config.scroll_speed = f32::INFINITY;
         config.normalize();
 
         assert_eq!(config.track_height_px, 48.0);
         assert_eq!(config.opacity, 1.0);
         assert_eq!(config.text_scale, 1.0);
+        assert_eq!(config.stroke_scale, 1.0);
         assert_eq!(config.scroll_speed, 1.0);
         assert!(config.track_count() > 0);
     }

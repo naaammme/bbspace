@@ -559,6 +559,39 @@ fn text_scale_and_speed_apply_to_existing_window_without_resubmitting() {
 }
 
 #[test]
+fn stroke_scale_updates_and_disables_stroke_without_mutating_pending() {
+    use hermes_text::{Rgba8, StrokeStyle};
+
+    let mut config = EngineConfig::new(960.0, 240.0);
+    config.text_worker.worker_threads = 0;
+    let mut engine = HermesEngine::new(config.clone());
+    let mut style = TextStyle::new(30.0);
+    style.stroke = Some(StrokeStyle::new(2.0, Rgba8::BLACK));
+    let item = Danmaku::new("stroked", 0, 4_000, TextMeasurement::new(160.0, 40.0), style);
+    engine.replace_window(vec![item], false);
+    engine.advance(500);
+
+    config.stroke_scale = 2.0;
+    engine.update_config(config.clone());
+    let thicker = engine.update(500);
+    assert_eq!(
+        thicker.active[0].style.stroke.map(|s| s.width_px),
+        Some(4.0)
+    );
+    assert_eq!(
+        engine.pending[0].item.style.stroke.map(|s| s.width_px),
+        Some(2.0)
+    );
+
+    config.stroke_scale = 0.0;
+    engine.update_config(config);
+    let disabled = engine.update(500);
+    assert_eq!(disabled.active[0].style.stroke, None);
+    assert_eq!(disabled.active[0].cache_key.stroke_width_bits, None);
+    assert_eq!(disabled.active[0].cache_key.stroke_rgba, None);
+}
+
+#[test]
 fn prewarm_worker_warms_lookahead_items_before_activation() {
     let mut config = EngineConfig::new(960.0, 120.0);
     config.text_worker.worker_threads = 1;

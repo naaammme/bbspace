@@ -8,9 +8,12 @@ import kotlin.math.roundToInt
 @Composable
 fun DanmakuSettingsSection(
     config: DanmakuConfig,
-    onUpdate: ((DanmakuConfig) -> DanmakuConfig) -> Unit
+    onUpdate: ((DanmakuConfig) -> DanmakuConfig) -> Unit,
+    showHeader: Boolean = true
 ) {
-    SettingSectionHeader("弹幕设置")
+    if (showHeader) {
+        SettingSectionHeader("弹幕设置")
+    }
 
     SettingChoiceCard(
         title = "显示区域",
@@ -39,6 +42,16 @@ fun DanmakuSettingsSection(
         steps = 14,
         valueLabel = ::formatMultiple,
         onValueChangeCommitted = { scale -> onUpdate { it.copy(textScale = scale) } }
+    )
+
+    SettingSliderCard(
+        title = "描边粗细",
+        subtitle = "调整弹幕文字描边宽度",
+        value = config.strokeScale,
+        valueRange = 0f..2f,
+        steps = 19,
+        valueLabel = ::formatDanmakuStroke,
+        onValueChangeCommitted = { scale -> onUpdate { it.copy(strokeScale = scale) } }
     )
 
     SettingSliderCard(
@@ -124,6 +137,10 @@ private fun formatDanmakuWeightLevel(value: Float): String {
 
 private fun formatPercent(value: Float): String {
     return "${(value * 100).roundToInt()}%"
+}
+
+private fun formatDanmakuStroke(value: Float): String {
+    return if (value <= 0f) "关闭" else formatMultiple(value)
 }
 
 private fun formatMultiple(value: Float): String {
