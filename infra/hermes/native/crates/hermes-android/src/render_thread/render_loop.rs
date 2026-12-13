@@ -213,11 +213,12 @@ pub(super) fn render_loop(
                         }
                         request_redraw = true;
                     }
-                    RenderCommand::AppendLive(mut item, from_live_clock) => {
-                        if from_live_clock {
-                            item.timeline.start_time_ms = clock.position(Instant::now()) / 1_000;
+                    RenderCommand::AppendLiveBatch(mut items) => {
+                        let now_ms = clock.position(Instant::now()) / 1_000;
+                        for item in &mut items {
+                            item.timeline.start_time_ms = now_ms;
                         }
-                        handle.engine.append_live(item);
+                        handle.engine.append_live_batch(items);
                         request_redraw = true;
                     }
                     RenderCommand::SeekUs(timestamp_us) => {

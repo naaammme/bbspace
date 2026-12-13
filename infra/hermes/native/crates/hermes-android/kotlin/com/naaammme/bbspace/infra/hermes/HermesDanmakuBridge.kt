@@ -28,15 +28,14 @@ object HermesDanmakuBridge {
         priorities: IntArray,
         preserveActive: Boolean
     ): Boolean
-    external fun nativeAppendLive(
+    external fun nativeAppendLiveBatch(
         engineHandle: Long,
-        text: String,
-        startTimeMs: Long,
-        durationMs: Long,
-        mode: Int,
-        fontSizePx: Float,
-        color: Int,
-        priority: Int
+        textBytes: ByteArray,
+        textLengths: IntArray,
+        durationsMs: LongArray,
+        modes: IntArray,
+        fontSizesPx: FloatArray,
+        colors: IntArray
     ): Boolean
     external fun nativeSeekToUs(engineHandle: Long, timestampUs: Long): Int
     external fun nativeUpdateSettings(

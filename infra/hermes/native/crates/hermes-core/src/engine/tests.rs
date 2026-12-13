@@ -21,7 +21,7 @@ fn live_history_stays_bounded_across_a_long_stream() {
     let mut engine = HermesEngine::new(config);
     for tick in 0..3_600 {
         let now = tick * 1_000;
-        engine.append_live(sample("live", now));
+        engine.append_live_batch([sample("live", now)]);
         engine.advance(now);
         assert!(engine.pending.len() <= 4);
         assert_eq!(engine.live_count, engine.pending.len());
@@ -39,15 +39,43 @@ fn paused_live_queue_has_a_hard_limit() {
     config.text_worker.worker_threads = 0;
     let mut engine = HermesEngine::new(config);
     for _ in 0..MAX_LIVE_ITEMS + 4 {
-        engine.append_live(sample("incoming", 1_200));
+        engine.append_live_batch([sample("incoming", 1_200)]);
     }
     assert_eq!(engine.stats().queued, MAX_LIVE_ITEMS);
     assert_eq!(engine.stats().dropped_due_to_capacity, 4);
 
     engine.seek(6_000);
     assert_eq!(engine.stats().queued, 0);
-    engine.append_live(sample("fresh", 7_000));
+    engine.append_live_batch([sample("fresh", 7_000)]);
     assert_eq!(engine.stats().queued, 1);
+}
+
+#[test]
+fn live_batch_appends_in_order_skips_expired_and_respects_capacity() {
+    let mut config = EngineConfig::new(960.0, 240.0);
+    config.text_worker.worker_threads = 0;
+    let mut engine = HermesEngine::new(config);
+    engine.advance(5_000);
+
+    engine.append_live_batch(vec![
+        sample("expired", 500),
+        sample("later", 6_000),
+        sample("now-a", 5_000),
+        sample("now-b", 5_000),
+    ]);
+    assert_eq!(engine.live_count, 3);
+    assert_eq!(engine.stats().queued, 3);
+
+    let at_5000 = engine.update(5_000);
+    let texts: Vec<&str> = at_5000.active.iter().map(|item| item.text.as_ref()).collect();
+    assert_eq!(texts, ["now-a", "now-b"]);
+
+    let overflow: Vec<Danmaku> = (0..MAX_LIVE_ITEMS)
+        .map(|index| sample(&format!("flood-{index}"), 6_500))
+        .collect();
+    engine.append_live_batch(overflow);
+    assert_eq!(engine.live_count, MAX_LIVE_ITEMS);
+    assert_eq!(engine.stats().dropped_due_to_capacity, 3);
 }
 
 #[test]
@@ -57,9 +85,11 @@ fn pruning_live_keeps_window_seek_and_preserves_only_unexpired_live() {
     config.scroll_speed = 0.5;
     let mut engine = HermesEngine::new(config);
     engine.replace_window(vec![sample("vod", 0)], false);
-    engine.append_live(sample("expired", 0).with_kind(DanmakuKind::Top));
-    engine.append_live(sample("still visible", 0));
-    engine.append_live(sample("future", 7_000));
+    engine.append_live_batch([
+        sample("expired", 0).with_kind(DanmakuKind::Top),
+        sample("still visible", 0),
+        sample("future", 7_000),
+    ]);
     let now = 5_000;
     assert_eq!(engine.update(now).active.len(), 2);
     assert_eq!(engine.stats().queued, 1);
@@ -246,7 +276,7 @@ fn filter_changes_rebuild_current_items_and_apply_to_new_live_items() {
         merge_duplicates: true,
         ..DanmakuFilters::default()
     });
-    engine.append_live(sample("keep", 600));
+    engine.append_live_batch([sample("keep", 600)]);
     let filtered = engine.update(600);
     assert_eq!(filtered.active.len(), 1);
     assert_eq!(&*filtered.active[0].text, "keep");

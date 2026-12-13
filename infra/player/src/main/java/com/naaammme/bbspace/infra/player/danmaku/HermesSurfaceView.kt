@@ -9,12 +9,13 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.naaammme.bbspace.core.model.DanmakuConfig
 import com.naaammme.bbspace.core.model.DanmakuWindow
+import com.naaammme.bbspace.core.model.LiveRoomMessage
 import com.naaammme.bbspace.infra.hermes.HermesDanmakuBridge
 import com.naaammme.bbspace.infra.hermes.HermesTextRasterizer
 import java.io.ByteArrayOutputStream
 import kotlin.math.ceil
 
-class HermesSurfaceView internal constructor(context: Context) :
+internal class HermesSurfaceView(context: Context) :
     SurfaceView(context), SurfaceHolder.Callback {
 
     private var engine = 0L
@@ -35,7 +36,7 @@ class HermesSurfaceView internal constructor(context: Context) :
         holder.addCallback(this)
     }
 
-    internal fun start() {
+    fun start() {
         engine = HermesDanmakuBridge.nativeCreate(HermesTextRasterizer(), 1f, 1f)
     }
 
@@ -61,7 +62,7 @@ class HermesSurfaceView internal constructor(context: Context) :
         HermesDanmakuBridge.nativeUnbindSurface(engine)
     }
 
-    internal fun release() {
+    fun release() {
         lastWidth = 0
         lastHeight = 0
         holder.removeCallback(this)
@@ -70,50 +71,38 @@ class HermesSurfaceView internal constructor(context: Context) :
         engine = 0L
     }
 
-    internal fun syncPlayback(positionMs: Long, playing: Boolean, speed: Float) {
+    fun syncPlayback(positionMs: Long, playing: Boolean, speed: Float) {
         HermesDanmakuBridge.nativePlayback(engine, positionMs, playing, speed)
     }
 
-    internal fun seekTo(positionMs: Long) {
+    fun seekTo(positionMs: Long) {
         HermesDanmakuBridge.nativeSeekToUs(engine, positionMs.coerceAtLeast(0L) * 1_000L)
     }
 
-    internal fun replaceWindow(next: DanmakuWindow?, preserveActive: Boolean = false) {
+    fun replaceWindow(next: DanmakuWindow?, preserveActive: Boolean = false) {
         if (window == next) return
         if (next == null) {
             if (!preserveActive) clear()
             return
         }
         val count = next.items.size
-        val textStream = ByteArrayOutputStream(count * 24)
-        val textLengths = IntArray(count)
+        val batch = DanmakuBatch(count)
         val timelines = LongArray(count * 2)
-        val modes = IntArray(count)
-        val sizes = FloatArray(count)
-        val colors = IntArray(count)
         val priorities = IntArray(count)
         next.items.forEachIndexed { index, item ->
-            val trimmed = item.content.trim()
-            if (trimmed.isNotEmpty()) {
-                val utf8 = trimmed.toByteArray(Charsets.UTF_8)
-                textStream.write(utf8)
-                textLengths[index] = utf8.size
-            }
+            batch.write(index, item.content, item.mode, item.fontSize, item.color)
             timelines[index * 2] = item.progressMs.toLong()
             timelines[index * 2 + 1] = durationMs(item.mode)
-            modes[index] = item.mode
-            sizes[index] = fontSizePx(item.fontSize)
-            colors[index] = item.color
             priorities[index] = if (item.pool == 0) 0 else 1
         }
         if (HermesDanmakuBridge.nativeReplaceWindow(
                 engine,
-                textStream.toByteArray(),
-                textLengths,
+                batch.text.toByteArray(),
+                batch.textLengths,
                 timelines,
-                modes,
-                sizes,
-                colors,
+                batch.modes,
+                batch.sizes,
+                batch.colors,
                 priorities,
                 preserveActive
             )
@@ -122,19 +111,45 @@ class HermesSurfaceView internal constructor(context: Context) :
         }
     }
 
-    fun append(content: String, mode: Int, fontSize: Int, color: Int) {
-        val text = content.trim()
-        if (text.isEmpty()) return
-        HermesDanmakuBridge.nativeAppendLive(
+    fun appendLive(items: List<LiveRoomMessage>) {
+        val count = items.size
+        if (count == 0) return
+        val batch = DanmakuBatch(count)
+        val durations = LongArray(count)
+        items.forEachIndexed { index, item ->
+            batch.write(index, item.content, item.mode, item.fontSize, item.color)
+            durations[index] = durationMs(item.mode)
+        }
+        if (batch.text.size() == 0) return
+        HermesDanmakuBridge.nativeAppendLiveBatch(
             engine,
-            text,
-            -1L,
-            durationMs(mode),
-            mode,
-            fontSizePx(fontSize),
-            color,
-            0
+            batch.text.toByteArray(),
+            batch.textLengths,
+            durations,
+            batch.modes,
+            batch.sizes,
+            batch.colors
         )
+    }
+
+    private inner class DanmakuBatch(count: Int) {
+        val text = ByteArrayOutputStream(count * 24)
+        val textLengths = IntArray(count)
+        val modes = IntArray(count)
+        val sizes = FloatArray(count)
+        val colors = IntArray(count)
+
+        fun write(index: Int, content: String, mode: Int, fontSize: Int, color: Int) {
+            val trimmed = content.trim()
+            if (trimmed.isNotEmpty()) {
+                val utf8 = trimmed.toByteArray(Charsets.UTF_8)
+                text.write(utf8)
+                textLengths[index] = utf8.size
+            }
+            modes[index] = mode
+            sizes[index] = fontSizePx(fontSize)
+            colors[index] = color
+        }
     }
 
     fun clear() {
@@ -142,7 +157,7 @@ class HermesSurfaceView internal constructor(context: Context) :
         HermesDanmakuBridge.nativeClear(engine)
     }
 
-    internal fun applyConfig(next: DanmakuConfig) {
+    fun applyConfig(next: DanmakuConfig) {
         if (config == next) return
         config = next
         if (lastHeight > 0) updateSettings(lastHeight)

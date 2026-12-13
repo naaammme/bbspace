@@ -28,7 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,9 +56,7 @@ import com.naaammme.bbspace.core.model.DanmakuConfig
 import com.naaammme.bbspace.core.model.PlaybackState
 import com.naaammme.bbspace.feature.live.toUiMessage
 import com.naaammme.bbspace.infra.player.PlayerViewTargetBinder
-import com.naaammme.bbspace.infra.player.danmaku.HermesLivePlayback
-import com.naaammme.bbspace.infra.player.danmaku.HermesSurfaceView
-import com.naaammme.bbspace.infra.player.danmaku.rememberHermesOverlay
+import com.naaammme.bbspace.infra.player.danmaku.LiveDanmakuOverlay
 import com.naaammme.bbspace.infra.player.pinchVideoZoom
 import com.naaammme.bbspace.infra.player.rememberVideoContentFrame
 import com.naaammme.bbspace.infra.player.rememberVideoZoomState
@@ -154,13 +151,13 @@ internal fun LivePlayerPane(
             modifier = Modifier.fillMaxSize().resetVideoZoomOnSizeChanged(zoomState)
         )
 
-        if (danmakuOn && roomId > 0L) {
-            val view = rememberHermesOverlay(playerView.overlayFrameLayout ?: playerView)
-            if (view != null) {
-                HermesLivePlayback(view, danmakuConfig, playbackState.isPlaying)
-                LiveDanmakuEffect(roomSessionState, view, roomId, playbackState.isPlaying)
-            }
-        }
+        LiveDanmakuOverlay(
+            host = playerView.overlayFrameLayout ?: playerView,
+            config = danmakuConfig,
+            playing = playbackState.isPlaying,
+            roomId = roomId,
+            session = roomSessionState
+        )
 
         val cover = route?.cover
         if (!playbackState.hasRenderedFirstFrame && !cover.isNullOrBlank()) {
@@ -266,38 +263,6 @@ internal fun LivePlayerPane(
             state = playbackState,
             onDismiss = { showInfoDialog = false }
         )
-    }
-}
-
-@Composable
-private fun LiveDanmakuEffect(
-    roomSessionState: StateFlow<LiveRoomSessionState>,
-    view: HermesSurfaceView,
-    playbackRoomId: Long,
-    isPlaying: Boolean
-) {
-    val playing by rememberUpdatedState(isPlaying)
-    LaunchedEffect(roomSessionState, view, playbackRoomId) {
-        view.clear()
-        var lastHandledMessageId: Long? = null
-        roomSessionState.collect { session ->
-            if (session.roomId != playbackRoomId) {
-                lastHandledMessageId = null
-                return@collect
-            }
-            val cursor = lastHandledMessageId
-            if (cursor == null) {
-                lastHandledMessageId = session.messages.lastOrNull()?.localId ?: 0L
-                return@collect
-            }
-            val first = session.messages.indexOfFirst { it.localId > cursor }
-            if (first < 0) return@collect
-            val newItems = session.messages.subList(first, session.messages.size)
-            if (playing) {
-                newItems.forEach { view.append(it.content, it.mode, it.fontSize, it.color) }
-            }
-            lastHandledMessageId = newItems.last().localId
-        }
     }
 }
 

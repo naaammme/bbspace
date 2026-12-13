@@ -341,15 +341,6 @@ class LiveRoomMessageRepository @Inject constructor(
                             }
                         }
                         emitState { it.copy(lastError = null) }
-                    },
-                    onHeartbeat = { popular ->
-                        emitState { it.copy(popularCount = popular) }
-                    },
-                    onMessage = { msg ->
-                        emitState {
-                            val next = appendMessage(it.messages, msg)
-                            it.copy(messages = next)
-                        }
                     }
                 )
             }
@@ -371,47 +362,61 @@ class LiveRoomMessageRepository @Inject constructor(
         localIdGen: AtomicLong,
         ackDeduper: AckDeduper,
         emitState: ((LiveRoomSessionState) -> LiveRoomSessionState) -> Unit,
-        onAuthSuccess: () -> Unit,
-        onHeartbeat: (Long) -> Unit,
-        onMessage: (LiveRoomMessage) -> Unit
-    ) = when (packet.op) {
-        OP_AUTH_REPLY -> {
-            val json = parseJson(packet.payload)
-            if (json.optInt("code", -1) != 0) {
-                throw IllegalStateException("直播消息认证返回 code=${json.optInt("code", -1)}")
+        onAuthSuccess: () -> Unit
+    ) {
+        when (packet.op) {
+            OP_AUTH_REPLY -> {
+                val json = parseJson(packet.payload)
+                if (json.optInt("code", -1) != 0) {
+                    throw IllegalStateException("直播消息认证返回 code=${json.optInt("code", -1)}")
+                }
+                onAuthSuccess()
             }
-            onAuthSuccess()
-        }
 
-        OP_HEARTBEAT_REPLY -> {
-            onHeartbeat(parsePopularCount(packet.payload))
-        }
+            OP_HEARTBEAT_REPLY -> {
+                val popular = parsePopularCount(packet.payload)
+                emitState { it.copy(popularCount = popular) }
+            }
 
-        OP_MESSAGE -> {
-            unpackBusinessPayload(packet).forEach { json ->
-                parseAckPayload(json)?.let { ack ->
-                    sendAck(
-                        output = output,
-                        writeLock = writeLock,
-                        msgId = ack.msgId,
-                        cmd = ack.cmd,
-                        msgType = ack.msgType
-                    )
+            OP_MESSAGE -> {
+                var batchMessages: MutableList<LiveRoomMessage>? = null
+                var panelPatch: LiveRoomPanelState? = null
+                unpackBusinessPayload(packet).forEach { json ->
+                    parseAckPayload(json)?.let { ack ->
+                        sendAck(
+                            output = output,
+                            writeLock = writeLock,
+                            msgId = ack.msgId,
+                            cmd = ack.cmd,
+                            msgType = ack.msgType
+                        )
+                    }
+                    if (ackDeduper.shouldDrop(json)) return@forEach
+                    parseDanmuMessage(json, localIdGen.incrementAndGet())?.let { msg ->
+                        val list = batchMessages ?: ArrayList<LiveRoomMessage>().also { batchMessages = it }
+                        list.add(msg)
+                        return@forEach
+                    }
+                    parsePanelPatch(json)?.let { patch ->
+                        panelPatch = panelPatch?.merge(patch) ?: patch
+                    }
                 }
-                if (ackDeduper.shouldDrop(json)) return@forEach
-                parseDanmuMessage(json, localIdGen.incrementAndGet())?.let { msg ->
-                    onMessage(msg)
-                    return@forEach
-                }
-                parsePanelPatch(json)?.let { patch ->
-                    emitState {
-                        it.copy(panel = it.panel.merge(patch))
+                val incoming = batchMessages
+                val mergedPanel = panelPatch
+                if (incoming != null || mergedPanel != null) {
+                    emitState { state ->
+                        state.copy(
+                            panel = if (mergedPanel != null) state.panel.merge(mergedPanel) else state.panel,
+                            messages = if (incoming != null) {
+                                appendMessages(state.messages, incoming)
+                            } else {
+                                state.messages
+                            }
+                        )
                     }
                 }
             }
         }
-
-        else -> Unit
     }
 
     private fun unpackBusinessPayload(packet: LivePacket): List<JSONObject> {
@@ -593,23 +598,23 @@ class LiveRoomMessageRepository @Inject constructor(
         }.toString()
     }
 
-    private fun appendMessage(
+    private fun appendMessages(
         messages: List<LiveRoomMessage>,
-        msg: LiveRoomMessage
+        incoming: List<LiveRoomMessage>
     ): List<LiveRoomMessage> {
-        if (messages.isEmpty()) return listOf(msg)
-        val next = if (messages.size >= MAX_MESSAGE_COUNT) {
-            ArrayList<LiveRoomMessage>(MAX_MESSAGE_COUNT).apply {
-                addAll(messages.subList(1, messages.size))
-                add(msg)
-            }
-        } else {
-            ArrayList<LiveRoomMessage>(messages.size + 1).apply {
-                addAll(messages)
-                add(msg)
-            }
+        if (incoming.isEmpty()) return messages
+        if (incoming.size >= MAX_MESSAGE_COUNT) {
+            return ArrayList(incoming.subList(incoming.size - MAX_MESSAGE_COUNT, incoming.size))
         }
-        return next
+        val total = messages.size + incoming.size
+        val dropCount = (total - MAX_MESSAGE_COUNT).coerceAtLeast(0)
+        val keepCount = messages.size - dropCount
+        return ArrayList<LiveRoomMessage>(keepCount + incoming.size).apply {
+            if (keepCount > 0) {
+                addAll(messages.subList(dropCount, messages.size))
+            }
+            addAll(incoming)
+        }
     }
 
     private fun sendAck(

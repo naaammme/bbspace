@@ -5,11 +5,9 @@ use jni::sys::{jboolean, jfloat, jint, jlong, jobject};
 use jni::JNIEnv;
 
 mod input;
-use crate::build_host_danmaku;
 use crate::rasterizer::AndroidTextRasterizer;
 use crate::render_thread::{AndroidRenderThread, RenderCommand};
-use input::decode_window_items;
-use std::borrow::Cow;
+use input::decode_items;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -161,7 +159,7 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
     let Some(render_thread) = render_thread(engine_handle) else {
         return jni::sys::JNI_FALSE;
     };
-    let Ok(items) = decode_window_items(
+    let Ok(items) = decode_items(
         &env,
         &text_bytes,
         &text_lengths,
@@ -169,7 +167,7 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
         &modes,
         &font_sizes_px,
         &colors,
-        &priorities,
+        Some(&priorities),
     ) else {
         return jni::sys::JNI_FALSE;
     };
@@ -184,37 +182,33 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBridge_nativeAppendLive(
-    mut env: JNIEnv,
+pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBridge_nativeAppendLiveBatch(
+    env: JNIEnv,
     _class: JClass,
     engine_handle: jlong,
-    text: JString,
-    start_time_ms: jlong,
-    duration_ms: jlong,
-    mode: jint,
-    font_size_px: jfloat,
-    color: jint,
-    priority: jint,
+    text_bytes: JByteArray,
+    text_lengths: JIntArray,
+    durations_ms: JLongArray,
+    modes: JIntArray,
+    font_sizes_px: JFloatArray,
+    colors: JIntArray,
 ) -> jboolean {
     let Some(render_thread) = render_thread(engine_handle) else {
         return jni::sys::JNI_FALSE;
     };
-    let Ok(text) = env.get_string(&text) else {
-        return jni::sys::JNI_FALSE;
-    };
-    let text: Cow<'_, str> = (&text).into();
-    let Some(item) = build_host_danmaku(
-        &text,
-        start_time_ms.max(0) as u64,
-        duration_ms.max(1) as u64,
-        mode,
-        font_size_px,
-        color,
-        priority,
+    let Ok(items) = decode_items(
+        &env,
+        &text_bytes,
+        &text_lengths,
+        &durations_ms,
+        &modes,
+        &font_sizes_px,
+        &colors,
+        None,
     ) else {
         return jni::sys::JNI_FALSE;
     };
-    if render_thread.send(RenderCommand::AppendLive(item, start_time_ms < 0)) {
+    if items.is_empty() || render_thread.send(RenderCommand::AppendLiveBatch(items)) {
         jni::sys::JNI_TRUE
     } else {
         jni::sys::JNI_FALSE

@@ -39,26 +39,7 @@ impl HermesEngine {
 
     #[cfg(test)]
     pub fn enqueue(&mut self, danmaku: Danmaku) {
-        self.enqueue_scheduled(ScheduledDanmaku {
-            item: danmaku,
-            live: false,
-        });
-    }
-
-    fn enqueue_scheduled(&mut self, scheduled: ScheduledDanmaku) {
-        let danmaku = &scheduled.item;
-        self.longest_duration_ms = self.longest_duration_ms.max(danmaku.timeline.duration_ms);
-        let order = timeline_order(danmaku);
-        self.pending_needs_sort |= self.next_pending > 0
-            && timeline_order(&self.pending[self.next_pending - 1].item) > order;
-        let search_slice = &self.pending[self.next_pending..];
-        let offset = search_slice
-            .binary_search_by_key(&order, |entry| timeline_order(&entry.item))
-            .unwrap_or_else(|index| index);
-        let insert_at = self.next_pending + offset;
-        self.pending.insert(insert_at, scheduled);
-        self.next_prewarm = self.next_prewarm.min(insert_at);
-        self.prewarm_at(self.now_ms);
+        self.append_batch([danmaku], false);
     }
 
     pub fn replace_window(&mut self, items: Vec<Danmaku>, preserve_live: bool) {
@@ -125,37 +106,51 @@ impl HermesEngine {
 
     #[cfg(test)]
     pub fn append_window(&mut self, items: Vec<Danmaku>) {
-        if let Some(duration_ms) = items.iter().map(|item| item.timeline.duration_ms).max() {
-            self.longest_duration_ms = self.longest_duration_ms.max(duration_ms);
-        }
-        self.pending
-            .extend(items.into_iter().map(|item| ScheduledDanmaku {
-                item,
-                live: false,
-            }));
-        self.pending[self.next_pending..].sort_unstable_by_key(|entry| timeline_order(&entry.item));
-        self.pending_needs_sort |= self.next_pending > 0
-            && self.pending.get(self.next_pending).is_some_and(|entry| {
-                timeline_order(&self.pending[self.next_pending - 1].item)
-                    > timeline_order(&entry.item)
-            });
-        self.next_prewarm = self.next_pending;
-        self.prewarm_at(self.now_ms);
+        self.append_batch(items, false);
     }
 
-    pub fn append_live(&mut self, item: Danmaku) {
-        if self.live_count == MAX_LIVE_ITEMS {
-            self.dropped_due_to_capacity += 1;
+    pub fn append_live_batch(&mut self, items: impl IntoIterator<Item = Danmaku>) {
+        self.append_batch(items, true);
+    }
+
+    fn append_batch(&mut self, items: impl IntoIterator<Item = Danmaku>, live: bool) {
+        let start_len = self.pending.len();
+        let mut last_order = self.pending.last().map(|entry| timeline_order(&entry.item));
+        let mut in_order = true;
+        for item in items {
+            if live {
+                if self.live_count == MAX_LIVE_ITEMS {
+                    self.dropped_due_to_capacity += 1;
+                    continue;
+                }
+                if effective_end_ms(&self.config, &item) <= self.now_ms {
+                    continue;
+                }
+                if self.live_count == 0 {
+                    self.next_live_prune_ms = self.now_ms.saturating_add(LIVE_PRUNE_INTERVAL_MS);
+                }
+                self.live_count += 1;
+            }
+            self.longest_duration_ms = self.longest_duration_ms.max(item.timeline.duration_ms);
+            let order = timeline_order(&item);
+            in_order &= last_order.is_none_or(|prev| order >= prev);
+            last_order = Some(order);
+            self.pending.push(ScheduledDanmaku { item, live });
+        }
+        if self.pending.len() == start_len {
             return;
         }
-        if effective_end_ms(&self.config, &item) <= self.now_ms {
-            return;
+        if !in_order {
+            self.pending[self.next_pending..]
+                .sort_unstable_by_key(|entry| timeline_order(&entry.item));
+            self.pending_needs_sort |= self.next_pending > 0
+                && self.pending.get(self.next_pending).is_some_and(|entry| {
+                    timeline_order(&self.pending[self.next_pending - 1].item)
+                        > timeline_order(&entry.item)
+                });
+            self.next_prewarm = self.next_pending;
         }
-        if self.live_count == 0 {
-            self.next_live_prune_ms = self.now_ms.saturating_add(LIVE_PRUNE_INTERVAL_MS);
-        }
-        self.live_count += 1;
-        self.enqueue_scheduled(ScheduledDanmaku { item, live: true });
+        self.prewarm_at(self.now_ms);
     }
 
     pub(super) fn prune_live(&mut self, now_ms: u64) {

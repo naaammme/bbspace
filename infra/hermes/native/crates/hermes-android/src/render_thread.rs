@@ -26,7 +26,7 @@ pub(crate) enum RenderCommand {
         items: Vec<Danmaku>,
         preserve_active: bool,
     },
-    AppendLive(Danmaku, bool),
+    AppendLiveBatch(Vec<Danmaku>),
     SeekUs(u64),
     UpdateConfig(Box<dyn FnOnce(&mut EngineConfig) + Send>),
     SetFilters(DanmakuFilters),

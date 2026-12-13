@@ -11,16 +11,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import com.naaammme.bbspace.core.model.DanmakuConfig
 import com.naaammme.bbspace.core.model.DanmakuSessionState
+import com.naaammme.bbspace.core.model.LiveRoomSessionState
 import com.naaammme.bbspace.core.model.toDanmakuWindowId
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
-fun rememberHermesOverlay(host: FrameLayout): HermesSurfaceView? {
+private fun rememberHermesOverlay(host: FrameLayout): HermesSurfaceView? {
     val context = LocalContext.current
     val view = remember(context, host) {
         if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION)) {
@@ -43,7 +46,7 @@ fun rememberHermesOverlay(host: FrameLayout): HermesSurfaceView? {
 }
 
 @Composable
-fun HermesVodOverlay(
+fun VodDanmakuOverlay(
     host: FrameLayout,
     player: Player?,
     session: DanmakuSessionState,
@@ -90,10 +93,37 @@ fun HermesVodOverlay(
 }
 
 @Composable
-fun HermesLivePlayback(view: HermesSurfaceView, config: DanmakuConfig, playing: Boolean) {
+fun LiveDanmakuOverlay(
+    host: FrameLayout,
+    config: DanmakuConfig,
+    playing: Boolean,
+    roomId: Long,
+    session: StateFlow<LiveRoomSessionState>
+) {
+    if (!config.enabled || roomId <= 0L) return
+    val view = rememberHermesOverlay(host) ?: return
     SideEffect { view.applyConfig(config) }
     LaunchedEffect(view, playing) {
         view.syncPlayback(positionMs = -1L, playing = playing, speed = 1f)
+    }
+    val isPlaying by rememberUpdatedState(playing)
+    LaunchedEffect(view, roomId, session) {
+        view.clear()
+        var cursor: Long? = null
+        session.collect { state ->
+            if (state.roomId != roomId) {
+                cursor = null
+                return@collect
+            }
+            val messages = state.messages
+            val last = messages.lastOrNull()?.localId ?: 0L
+            val previous = cursor
+            if (isPlaying && previous != null && last > previous) {
+                val first = messages.indexOfLast { it.localId <= previous } + 1
+                view.appendLive(messages.subList(first, messages.size))
+            }
+            cursor = last
+        }
     }
 }
 

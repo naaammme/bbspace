@@ -54,7 +54,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.naaammme.bbspace.infra.player.PlayerViewTargetBinder
 import com.naaammme.bbspace.infra.player.VideoZoomState
-import com.naaammme.bbspace.infra.player.danmaku.HermesVodOverlay
+import com.naaammme.bbspace.infra.player.danmaku.VodDanmakuOverlay
 import com.naaammme.bbspace.infra.player.rememberVideoContentFrame
 import com.naaammme.bbspace.infra.player.rememberVideoZoomState
 import com.naaammme.bbspace.infra.player.resetVideoZoomOnSizeChanged
@@ -386,7 +386,7 @@ private fun VideoDanmakuLayer(
     val danmakuState by viewModel.danmakuState.collectAsStateWithLifecycle()
     val progress by viewModel.playbackProgress.collectAsStateWithLifecycle()
 
-    HermesVodOverlay(
+    VodDanmakuOverlay(
         host = playerView.overlayFrameLayout ?: playerView,
         session = danmakuState,
         config = danmakuConfig,

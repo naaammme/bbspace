@@ -49,7 +49,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.naaammme.bbspace.core.designsystem.component.DanmakuSettingsSection
 import com.naaammme.bbspace.core.designsystem.component.SettingSwitchCard
-import com.naaammme.bbspace.infra.player.danmaku.HermesVodOverlay
+import com.naaammme.bbspace.infra.player.danmaku.VodDanmakuOverlay
 import com.naaammme.bbspace.infra.player.pinchVideoZoom
 import com.naaammme.bbspace.infra.player.rememberVideoContentFrame
 import com.naaammme.bbspace.infra.player.rememberVideoZoomState
@@ -126,7 +126,7 @@ internal fun DownloadPlayerPane(
         )
 
         if (state.taskId != null) {
-            HermesVodOverlay(
+            VodDanmakuOverlay(
                 host = playerView.overlayFrameLayout ?: playerView,
                 session = danmakuState,
                 config = danmakuConfig,
