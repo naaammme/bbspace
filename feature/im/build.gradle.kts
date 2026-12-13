@@ -29,6 +29,7 @@ dependencies {
     implementation(project(":core:navigation"))
     implementation(project(":feature:comment"))
     implementation(project(":core:auth"))
+    implementation(project(":core:emote"))
     implementation(project(":core:im"))
     implementation(project(":core:model"))
     implementation(project(":core:common"))

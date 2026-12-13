@@ -45,14 +45,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaammme.bbspace.core.designsystem.component.AvatarImage
 import com.naaammme.bbspace.core.designsystem.component.BiliAsyncImage
 import com.naaammme.bbspace.core.designsystem.component.BiliImageVariant
+import com.naaammme.bbspace.core.designsystem.component.BiliRichText
 import com.naaammme.bbspace.core.designsystem.component.CoverImage
 import com.naaammme.bbspace.core.designsystem.component.copyTextOnLongPress
 import com.naaammme.bbspace.core.model.ImMessage
 import com.naaammme.bbspace.core.model.ImMsgType
+import com.naaammme.bbspace.core.model.RichText
+import com.naaammme.bbspace.core.model.RichTextContent
 import com.naaammme.bbspace.core.model.SpaceRoute
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.model.VideoTargetTool
+import com.naaammme.bbspace.core.model.resolveRichText
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
+import com.naaammme.bbspace.core.navigation.openRichTextLink
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -65,6 +70,7 @@ fun ImConversationScreen(
 ) {
     val navigator = LocalContentNavigator.current
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val replyEmotes by vm.replyEmotes.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val messageItems = remember(state.messages) { state.messages.toConversationMessageItems() }
     val shouldLoadMore by remember(
@@ -156,6 +162,7 @@ fun ImConversationScreen(
                                 item = item,
                                 avatar = state.avatar,
                                 title = state.title,
+                                replyEmotes = replyEmotes,
                                 onOpenSpace = navigator::openSpace,
                                 onOpenVideo = navigator::openVideo
                             )
@@ -172,6 +179,7 @@ private fun ImMessageBubble(
     item: ConversationMessageItem,
     avatar: String?,
     title: String?,
+    replyEmotes: Map<String, RichTextContent.Emote>,
     onOpenSpace: (SpaceRoute) -> Unit,
     onOpenVideo: (VideoTarget) -> Unit
 ) {
@@ -190,7 +198,7 @@ private fun ImMessageBubble(
         horizontalAlignment = if (message.isSelf) Alignment.End else Alignment.Start
     ) {
         if (message.isSelf) {
-            MessageContent(item = item, onOpenVideo = onOpenVideo)
+            MessageContent(item = item, replyEmotes = replyEmotes, onOpenVideo = onOpenVideo)
         } else {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -214,7 +222,7 @@ private fun ImMessageBubble(
                         )
                     }
                 }
-                MessageContent(item = item, onOpenVideo = onOpenVideo)
+                MessageContent(item = item, replyEmotes = replyEmotes, onOpenVideo = onOpenVideo)
             }
         }
     }
@@ -223,6 +231,7 @@ private fun ImMessageBubble(
 @Composable
 private fun MessageContent(
     item: ConversationMessageItem,
+    replyEmotes: Map<String, RichTextContent.Emote>,
     onOpenVideo: (VideoTarget) -> Unit
 ) {
     val message = item.message
@@ -413,9 +422,8 @@ private fun MessageContent(
                     shape = MaterialTheme.shapes.medium
                 ) {
                     val timeFontSize = MaterialTheme.typography.labelSmall.fontSize
-                    val text = remember(item.displayText, item.timeText, timeColor, timeFontSize) {
+                    val text = remember(item.timeText, timeColor, timeFontSize) {
                         buildAnnotatedString {
-                            append(item.displayText)
                             append(" ")
                             withStyle(
                                 SpanStyle(
@@ -427,8 +435,21 @@ private fun MessageContent(
                             }
                         }
                     }
-                    Text(
-                        text = text,
+                    val navigator = LocalContentNavigator.current
+                    val hasContent = message.content.isNotBlank()
+                    val emotes = if (hasContent && '[' in item.displayText && ']' in item.displayText) {
+                        replyEmotes
+                    } else {
+                        emptyMap()
+                    }
+                    val richContent = remember(item.displayText, hasContent, emotes) {
+                        if (hasContent) resolveRichText(RichText(item.displayText), emotes)
+                        else RichText(item.displayText)
+                    }
+                    BiliRichText(
+                        content = richContent,
+                        suffix = text,
+                        onLink = navigator::openRichTextLink,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                             .copyTextOnLongPress(item.displayText, "消息"),

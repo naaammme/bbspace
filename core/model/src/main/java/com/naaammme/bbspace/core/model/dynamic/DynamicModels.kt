@@ -44,10 +44,10 @@ data class DynamicItem(
     val id: String,
     val type: String,
     val author: DynamicAuthor?,
+    val text: RichText?,
     val body: DynamicBody,
     val stats: DynamicStats?,
     val publishedText: String?,
-    val desc: String?,
     val title: String?,
     val cover: String?,
     val badge: String?,
@@ -77,19 +77,15 @@ data class DynamicStats(
 
 sealed interface DynamicBody {
     @Immutable
-    data class Text(
-        val text: String
-    ) : DynamicBody
+    data object Text : DynamicBody
 
     @Immutable
     data class Draw(
-        val text: String?,
         val images: List<DynamicImage>
     ) : DynamicBody
 
     @Immutable
     data class Archive(
-        val text: String?,
         val title: String,
         val cover: String?,
         val subTitle: String?,
@@ -98,7 +94,6 @@ sealed interface DynamicBody {
 
     @Immutable
     data class Article(
-        val text: String?,
         val title: String,
         val cover: String?,
         val subTitle: String?
@@ -106,7 +101,6 @@ sealed interface DynamicBody {
 
     @Immutable
     data class Live(
-        val text: String?,
         val title: String,
         val cover: String?,
         val subTitle: String?,
@@ -115,20 +109,17 @@ sealed interface DynamicBody {
 
     @Immutable
     data class Forward(
-        val text: String?,
         val origin: DynamicForwardItem?
     ) : DynamicBody
 
     @Immutable
-    data class Unknown(
-        val text: String?
-    ) : DynamicBody
+    data object Unknown : DynamicBody
 }
 
 @Immutable
 data class DynamicForwardItem(
     val authorName: String?,
-    val bodyText: String?,
+    val bodyText: RichText?,
     val title: String?,
     val cover: String?,
     val badge: String?
@@ -163,7 +154,7 @@ data class DynamicDetailAuthor(
 @Immutable
 data class DynamicDetailParagraph(
     val type: String,
-    val text: String?,
+    val text: RichText?,
     val images: List<DynamicImage>
 ) {
     companion object {

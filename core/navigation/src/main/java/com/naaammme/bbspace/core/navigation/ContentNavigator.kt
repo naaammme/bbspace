@@ -6,6 +6,7 @@ import com.naaammme.bbspace.core.model.DynamicItem
 import com.naaammme.bbspace.core.model.FavoriteContentTarget
 import com.naaammme.bbspace.core.model.HistoryTarget
 import com.naaammme.bbspace.core.model.LiveRoute
+import com.naaammme.bbspace.core.model.RichTextTarget
 import com.naaammme.bbspace.core.model.SpaceRoute
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.model.listen.ListenItem
@@ -47,5 +48,13 @@ fun ContentNavigator.open(target: FavoriteContentTarget) {
     when (target) {
         is FavoriteContentTarget.Video -> openVideo(target.target)
         is FavoriteContentTarget.DynamicDetail -> openDynamic(target.opusId)
+    }
+}
+
+fun ContentNavigator.openRichTextLink(target: RichTextTarget) {
+    when (target) {
+        is RichTextTarget.Url -> openWeb(target.url)
+        is RichTextTarget.User -> openSpace(SpaceRoute(mid = target.mid, name = target.name))
+        is RichTextTarget.Timestamp -> Unit
     }
 }

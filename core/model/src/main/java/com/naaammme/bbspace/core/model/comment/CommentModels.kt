@@ -84,7 +84,7 @@ data class CommentReplyDetailPage(
 @Immutable
 data class CommentReply(
     val rpid: Long,
-    val message: String = "",
+    val content: RichText = RichText(""),
     val translatedMessage: String? = null,
     val likeCount: Long = 0L,
     val isLiked: Boolean = false,
@@ -95,16 +95,7 @@ data class CommentReply(
     val replyEntryText: String? = null,
     val parentUser: CommentUser? = null,
     val user: CommentUser,
-    val emotes: List<CommentEmote> = emptyList(),
-    val pictures: List<CommentPicture> = emptyList(),
-    val mentions: Map<String, Long> = emptyMap(),
-    val webLinks: Map<String, CommentWebLink> = emptyMap()
-)
-
-@Immutable
-data class CommentWebLink(
-    val url: String,
-    val title: String = ""
+    val pictures: List<CommentPicture> = emptyList()
 )
 
 @Immutable
@@ -128,11 +119,4 @@ data class CommentPicture(
     val url: String,
     val width: Float = 0f,
     val height: Float = 0f
-)
-
-@Immutable
-data class CommentEmote(
-    val text: String,
-    val url: String,
-    val size: Long = 1L
 )

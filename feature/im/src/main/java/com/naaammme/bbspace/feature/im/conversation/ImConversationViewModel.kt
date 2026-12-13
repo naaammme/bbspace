@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.naaammme.bbspace.core.common.log.Logger
+import com.naaammme.bbspace.core.emote.EmoteRepository
 import com.naaammme.bbspace.core.im.ImRepository
 import com.naaammme.bbspace.core.model.ImConversationPage
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,8 +18,10 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class ImConversationViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val imRepo: ImRepository
+    private val imRepo: ImRepository,
+    emoteRepository: EmoteRepository
 ) : ViewModel() {
+    val replyEmotes = emoteRepository.replyEmotes
 
     private val talkerId = savedStateHandle.get<Long>("talkerId") ?: 0L
     private val sessionType = savedStateHandle.get<Int>("sessionType") ?: 0

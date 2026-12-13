@@ -1,18 +1,18 @@
 package com.naaammme.bbspace.feature.im.conversation
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Icon
@@ -25,14 +25,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
@@ -44,19 +45,30 @@ internal fun ImConversationComposer(
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
-    val density = LocalDensity.current
-    var isFocused by remember { mutableStateOf(false) }
-    var imeWasVisible by remember { mutableStateOf(false) }
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
-    // TODO 改成 TextFieldState，后面和输入态清理逻辑一起收敛，避免先在这里引入额外状态同步代码
     var text by rememberSaveable { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(imeVisible) {
-        if (imeWasVisible && !imeVisible && isFocused) {
+    var isFocused by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime
+    LaunchedEffect(ime, density) {
+        var imeWasVisible = false
+        snapshotFlow { ime.getBottom(density) > 0 }.collect { imeVisible ->
+            if (imeWasVisible && !imeVisible && isFocused) {
+                focusManager.clearFocus(force = true)
+            }
+            imeWasVisible = imeVisible
+        }
+    }
+    val onSubmit: () -> Unit = {
+        val trimmed = text.trimEnd()
+        if (trimmed.isEmpty()) {
+            localError = "消息不能为空"
+        } else {
+            onSend(trimmed)
+            text = ""
+            localError = null
             focusManager.clearFocus(force = true)
         }
-        imeWasVisible = imeVisible
     }
 
     Surface(
@@ -100,16 +112,7 @@ internal fun ImConversationComposer(
                             color = MaterialTheme.colorScheme.onSurface
                         ),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(
-                            onSend = {
-                                val trimmed = text.trimEnd()
-                                if (trimmed.isNotEmpty()) {
-                                    onSend(trimmed)
-                                    text = ""
-                                }
-                                focusManager.clearFocus(force = true)
-                            }
-                        ),
+                        keyboardActions = KeyboardActions(onSend = { onSubmit() }),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         decorationBox = { innerTextField ->
                             Box(
@@ -129,17 +132,7 @@ internal fun ImConversationComposer(
                     )
                 }
                 IconButton(
-                    onClick = {
-                        val trimmed = text.trimEnd()
-                        if (trimmed.isEmpty()) {
-                            localError = "消息不能为空"
-                        } else {
-                            onSend(trimmed)
-                            text = ""
-                            localError = null
-                            focusManager.clearFocus(force = true)
-                        }
-                    }
+                    onClick = onSubmit
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,

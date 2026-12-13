@@ -39,6 +39,8 @@ import com.naaammme.bbspace.core.model.DynamicUpItem
 import com.naaammme.bbspace.core.model.DynamicUpList
 import com.naaammme.bbspace.core.model.LiveRoute
 import com.naaammme.bbspace.core.model.LiveRouteTool
+import com.naaammme.bbspace.core.model.RichText
+import com.naaammme.bbspace.core.model.resolveRichText
 import com.naaammme.bbspace.core.model.SpaceRoute
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.model.VideoTargetTool
@@ -156,7 +158,7 @@ class DynamicRepository @Inject constructor(
             val p = module.moduleParagraph.paragraph
             when (p.paraType.number) {
                 1 -> { // TEXT
-                    val text = p.text.nodesList.joinToString("") { it.rawText }.blankToNull()
+                    val text = p.text.nodesList.toRichText()
                     DynamicDetailParagraph(
                         type = DynamicDetailParagraph.TYPE_TEXT,
                         text = text,
@@ -200,7 +202,7 @@ class DynamicRepository @Inject constructor(
         val forwardOrigin = if (isRepost) {
             DynamicForwardItem(
                 authorName = extend.origName.blankToNull(),
-                bodyText = extend.origDescList.joinToString("") { it.text }.blankToNull(),
+                bodyText = extend.origDescList.toRichDescription(),
                 title = null,
                 cover = extend.origImgUrl.blankToNull()?.httpsImageUrlOrNull(),
                 badge = null
@@ -298,7 +300,8 @@ class DynamicRepository @Inject constructor(
                 else -> null
             }
         }
-        val desc = mapPrimaryText(item) ?: mapExtendDesc(item)
+        val opusSummary = findOpusSummary(item)?.let(::mapOpusSummary)
+        val primaryText = mapPrimaryText(item, opusSummary?.text) ?: mapExtendDesc(item)
         val stat = item.modulesList.firstNotNullOfOrNull { module ->
             when {
                 module.hasModuleStat() -> mapStats(module.moduleStat)
@@ -306,7 +309,12 @@ class DynamicRepository @Inject constructor(
                 else -> null
             }
         }
-        val summary = mapDynamicSummary(item)
+        val summary = mapDynamicSummary(item, opusSummary, primaryText)
+        val text = if (summary.body == DynamicBody.Text && opusSummary != null) {
+            opusSummary.text
+        } else {
+            primaryText
+        }
         val spaceRoute = author?.mid?.takeIf { it > 0L }?.let { mid ->
             SpaceRoute(mid = mid, name = author.name)
         }
@@ -314,10 +322,10 @@ class DynamicRepository @Inject constructor(
             id = id,
             type = item.cardType.name,
             author = author,
+            text = text,
             body = summary.body,
             stats = stat,
             publishedText = author?.pubAction,
-            desc = desc,
             title = summary.title,
             cover = summary.cover,
             badge = summary.badge,
@@ -342,34 +350,45 @@ class DynamicRepository @Inject constructor(
         )
     }
 
-    private fun mapDescText(desc: ModuleDesc): String? {
-        val text = desc.text.blankToNull()
-        if (text != null) return text
-        return desc.descList.joinToString("") { it.text }.blankToNull()
+    private fun mapDescText(desc: ModuleDesc): RichText? {
+        val richText = desc.descList.toRichDescription()
+        return richText?.takeIf { it.spans.isNotEmpty() }
+            ?: desc.text.blankToNull()?.let { resolveRichText(RichText(it)) }
+            ?: richText
     }
 
-    private fun mapExtendDesc(item: DynamicItem): String? {
-        return item.extend.descList.joinToString("") { it.text }.blankToNull()
+    private fun mapExtendDesc(item: DynamicItem): RichText? = item.extend.descList.toRichDescription()
+
+    private fun findOpusSummary(item: DynamicItem): ModuleOpusSummary? {
+        return item.modulesList.firstOrNull { it.hasModuleOpusSummary() }?.moduleOpusSummary
+            ?: item.extend.takeIf { it.hasOpusSummary() }?.opusSummary
     }
 
-    private fun mapOpusSummaryTitle(summary: ModuleOpusSummary): String? {
-        return summary.title.text.nodesList.joinToString("") { it.rawText }.blankToNull()
+    private fun mapOpusSummary(summary: ModuleOpusSummary): OpusSummaryText {
+        val title = summary.title.text.nodesList.toRichText()
+        val body = summary.summary.text.nodesList.toRichText()
+        val text = when {
+            title == null -> body
+            body == null -> title
+            else -> {
+                val offset = title.text.length + 1
+                RichText(
+                    text = title.text + "\n" + body.text,
+                    spans = title.spans + body.spans.map {
+                        it.copy(start = it.start + offset, end = it.end + offset)
+                    }
+                )
+            }
+        }
+        return OpusSummaryText(title = title?.text, text = text)
     }
 
-    private fun mapOpusSummaryText(summary: ModuleOpusSummary): String? {
-        val title = mapOpusSummaryTitle(summary)
-        val text = summary.summary.text.nodesList.joinToString("") { it.rawText }.blankToNull()
-        return listOfNotNull(title, text).joinToString("\n").blankToNull()
-    }
-
-    private fun mapPrimaryText(item: DynamicItem): String? {
+    private fun mapPrimaryText(item: DynamicItem, opusSummaryText: RichText? = null): RichText? {
         return item.modulesList.firstNotNullOfOrNull { module ->
             when {
                 module.hasModuleDesc() -> mapDescText(module.moduleDesc)
-                module.hasModuleParagraph() -> module.moduleParagraph.paragraph.text.nodesList
-                    .joinToString("") { it.rawText }
-                    .blankToNull()
-                module.hasModuleOpusSummary() -> mapOpusSummaryText(module.moduleOpusSummary)
+                module.hasModuleParagraph() -> module.moduleParagraph.paragraph.text.nodesList.toRichText()
+                module.hasModuleOpusSummary() -> opusSummaryText ?: mapOpusSummary(module.moduleOpusSummary).text
                 else -> null
             }
         }
@@ -383,34 +402,34 @@ class DynamicRepository @Inject constructor(
         )
     }
 
-    private fun mapDynamicSummary(item: DynamicItem): DynamicSummary {
+    private fun mapDynamicSummary(
+        item: DynamicItem,
+        opusSummary: OpusSummaryText?,
+        text: RichText?
+    ): DynamicSummary {
         val dynamicModule = item.modulesList.firstOrNull { it.hasModuleDynamic() }?.moduleDynamic
         if (dynamicModule == null) {
-            val opusSummary = item.modulesList.firstOrNull { it.hasModuleOpusSummary() }?.moduleOpusSummary
-                ?: item.extend.takeIf { it.hasOpusSummary() }?.opusSummary
             if (opusSummary != null) {
-                val title = mapOpusSummaryTitle(opusSummary)
-                val summary = mapOpusSummaryText(opusSummary)
                 return DynamicSummary(
-                    body = DynamicBody.Text(summary.orEmpty()),
-                    title = title
+                    body = DynamicBody.Text,
+                    title = opusSummary.title
                 )
             }
             return DynamicSummary(
-                body = DynamicBody.Unknown(mapExtendDesc(item))
+                body = DynamicBody.Unknown
             )
         }
         return when {
             dynamicModule.hasDynArchive() -> mapArchive(dynamicModule.dynArchive, item)
-            dynamicModule.hasDynDraw() -> mapDraw(dynamicModule.dynDraw, item)
-            dynamicModule.hasDynArticle() -> mapArticle(dynamicModule.dynArticle, item)
-            dynamicModule.hasDynForward() -> mapForward(dynamicModule.dynForward, item)
+            dynamicModule.hasDynDraw() -> mapDraw(dynamicModule.dynDraw, opusSummary, text)
+            dynamicModule.hasDynArticle() -> mapArticle(dynamicModule.dynArticle)
+            dynamicModule.hasDynForward() -> mapForward(dynamicModule.dynForward)
             dynamicModule.hasDynCommonLive() -> mapLive(dynamicModule.dynCommonLive, item)
             dynamicModule.hasDynLiveRcmd() -> mapLiveRcmd(dynamicModule.dynLiveRcmd, item)
             dynamicModule.hasDynUgcSeason() -> mapUgcSeason(dynamicModule.dynUgcSeason, item)
             dynamicModule.hasDynChargingArchive() -> mapArchive(dynamicModule.dynChargingArchive.archiveInfo, item)
             else -> DynamicSummary(
-                body = DynamicBody.Unknown(mapExtendDesc(item))
+                body = DynamicBody.Unknown
             )
         }
     }
@@ -424,7 +443,6 @@ class DynamicRepository @Inject constructor(
             ?: archive.badgeList.firstNotNullOfOrNull { it.text.blankToNull() }
         return DynamicSummary(
             body = DynamicBody.Archive(
-                text = mapExtendDesc(item),
                 title = archive.title.ifBlank { "视频动态" },
                 cover = cover,
                 subTitle = archive.coverLeftText1.blankToNull()
@@ -442,7 +460,8 @@ class DynamicRepository @Inject constructor(
 
     private fun mapDraw(
         draw: MdlDynDraw,
-        item: DynamicItem
+        opusSummary: OpusSummaryText?,
+        text: RichText?
     ): DynamicSummary {
         val images = draw.itemsList.mapNotNull { image ->
             image.src.blankToNull().httpsImageUrlOrNull()?.let { url ->
@@ -454,27 +473,21 @@ class DynamicRepository @Inject constructor(
             }
         }
         val cover = images.firstOrNull()?.url
-        val opusSummary = item.modulesList.firstOrNull { it.hasModuleOpusSummary() }?.moduleOpusSummary
-            ?: item.extend.takeIf { it.hasOpusSummary() }?.opusSummary
-        val text = mapPrimaryText(item) ?: mapExtendDesc(item)
         return DynamicSummary(
             body = DynamicBody.Draw(
-                text = text,
                 images = images
             ),
-            title = opusSummary?.let(::mapOpusSummaryTitle) ?: text,
+            title = opusSummary?.title ?: text?.text,
             cover = cover
         )
     }
 
     private fun mapArticle(
-        article: MdlDynArticle,
-        item: DynamicItem
+        article: MdlDynArticle
     ): DynamicSummary {
         val cover = article.coversList.firstOrNull().blankToNull().httpsImageUrlOrNull()
         return DynamicSummary(
             body = DynamicBody.Article(
-                text = mapExtendDesc(item),
                 title = article.title.ifBlank { "专栏动态" },
                 cover = cover,
                 subTitle = article.desc.blankToNull()
@@ -493,7 +506,6 @@ class DynamicRepository @Inject constructor(
         val badge = season.badgeList.firstNotNullOfOrNull { it.text.blankToNull() }
         return DynamicSummary(
             body = DynamicBody.Archive(
-                text = mapExtendDesc(item),
                 title = season.title.ifBlank { "视频合集" },
                 cover = cover,
                 subTitle = season.coverLeftText1.blankToNull()
@@ -525,7 +537,6 @@ class DynamicRepository @Inject constructor(
         }
         return DynamicSummary(
             body = DynamicBody.Live(
-                text = mapExtendDesc(item),
                 title = live.title.ifBlank { "直播动态" },
                 cover = live.cover.blankToNull().httpsImageUrlOrNull(),
                 subTitle = live.coverLabel.blankToNull() ?: live.coverLabel2.blankToNull(),
@@ -543,12 +554,12 @@ class DynamicRepository @Inject constructor(
         item: DynamicItem
     ): DynamicSummary {
         val content = live.content.blankToNull() ?: return DynamicSummary(
-            body = DynamicBody.Unknown(mapExtendDesc(item))
+            body = DynamicBody.Unknown
         )
         val info = runCatching {
             JSONObject(content).optJSONObject("live_play_info")
         }.getOrNull() ?: return DynamicSummary(
-            body = DynamicBody.Unknown(mapExtendDesc(item))
+            body = DynamicBody.Unknown
         )
         val roomId = info.optLong("room_id").takeIf { it > 0L }
         val title = info.optString("title").blankToNull()
@@ -560,7 +571,6 @@ class DynamicRepository @Inject constructor(
         val ownerName = item.extend.upName.blankToNull()
         return DynamicSummary(
             body = DynamicBody.Live(
-                text = mapExtendDesc(item),
                 title = title ?: "直播动态",
                 cover = cover,
                 subTitle = info.optString("area_name").blankToNull(),
@@ -583,8 +593,7 @@ class DynamicRepository @Inject constructor(
     }
 
     private fun mapForward(
-        forward: MdlDynForward,
-        item: DynamicItem
+        forward: MdlDynForward
     ): DynamicSummary {
         val origin = forward.item
         val originAuthor = origin.modulesList.firstNotNullOfOrNull { module ->
@@ -596,13 +605,7 @@ class DynamicRepository @Inject constructor(
                 else -> null
             }
         }
-        val originDesc = origin.modulesList.firstNotNullOfOrNull { module ->
-            when {
-                module.hasModuleDesc() -> mapDescText(module.moduleDesc)
-                module.hasModuleOpusSummary() -> mapOpusSummaryText(module.moduleOpusSummary)
-                else -> null
-            }
-        } ?: mapExtendDesc(origin)
+        val originDesc = mapPrimaryText(origin) ?: mapExtendDesc(origin)
         val originDynamic = origin.modulesList.firstOrNull { it.hasModuleDynamic() }?.moduleDynamic
         val originTitle = when {
             originDynamic?.hasDynArchive() == true -> originDynamic.dynArchive.title.blankToNull()
@@ -626,7 +629,6 @@ class DynamicRepository @Inject constructor(
         }
         return DynamicSummary(
             body = DynamicBody.Forward(
-                text = mapPrimaryText(item) ?: mapExtendDesc(item),
                 origin = DynamicForwardItem(
                     authorName = originAuthor,
                     bodyText = originDesc,
@@ -727,6 +729,11 @@ class DynamicRepository @Inject constructor(
     private fun String?.blankToNull(): String? {
         return this?.takeIf { it.isNotBlank() }
     }
+
+    private data class OpusSummaryText(
+        val title: String?,
+        val text: RichText?
+    )
 
     private data class DynamicSummary(
         val body: DynamicBody,

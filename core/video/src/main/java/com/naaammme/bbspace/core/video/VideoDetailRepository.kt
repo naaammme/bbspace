@@ -2,6 +2,8 @@ package com.naaammme.bbspace.core.video
 
 import com.bapis.bilibili.app.archive.middleware.v1.PlayerArgs
 import com.bapis.bilibili.app.archive.middleware.v1.QnPolicy
+import com.bapis.bilibili.app.viewunite.common.DescType
+import com.bapis.bilibili.app.viewunite.common.DescV2
 import com.bapis.bilibili.app.viewunite.common.Module
 import com.bapis.bilibili.app.viewunite.common.RelateCard
 import com.bapis.bilibili.app.viewunite.common.ViewEpisode
@@ -18,6 +20,11 @@ import com.bapis.bilibili.pagination.Pagination
 import com.naaammme.bbspace.core.common.media.httpsImageUrl
 import com.naaammme.bbspace.core.model.PlayBiz
 import com.naaammme.bbspace.core.model.ResolvedVideoIds
+import com.naaammme.bbspace.core.model.RichText
+import com.naaammme.bbspace.core.model.RichTextContent
+import com.naaammme.bbspace.core.model.RichTextSpan
+import com.naaammme.bbspace.core.model.RichTextTarget
+import com.naaammme.bbspace.core.model.resolveRichText
 import com.naaammme.bbspace.core.model.VideoDetail
 import com.naaammme.bbspace.core.model.VideoDetailResult
 import com.naaammme.bbspace.core.model.VideoOwner
@@ -111,7 +118,7 @@ class VideoDetailRepository @Inject constructor(
         val biz = resolveBiz(requestIds, reply)
         var title = reply.arc.title
         var pubTs: Long? = null
-        var desc = ""
+        var desc = RichText("")
         val tags = mutableListOf<String>()
         val staffs = mutableListOf<VideoStaff>()
         val relates = mutableListOf<VideoRelate>()
@@ -133,7 +140,7 @@ class VideoDetailRepository @Inject constructor(
                         val ugc = mod.ugcIntroduction
                         tags += ugc.tagsList.mapNotNull { it.name.takeIf(String::isNotBlank) }
                         pubTs = ugc.pubdate.takeIf { it > 0L }
-                        desc = ugc.descList.joinToString("\n") { it.text.trim() }.trim()
+                        desc = mapDesc(ugc.descList)
                     }
 
                     Module.DataCase.STAFFS -> {
@@ -501,6 +508,39 @@ class VideoDetailRepository @Inject constructor(
         } else {
             String.format(Locale.ROOT, "%d:%02d", minute, second)
         }
+    }
+
+    private fun mapDesc(nodes: List<DescV2>): RichText {
+        val text = StringBuilder()
+        val spans = mutableListOf<RichTextSpan>()
+        for (node in nodes) {
+            val raw = node.text
+            if (raw.isEmpty()) continue
+            if (node.type == DescType.DescTypeAt) {
+                val label = if (raw.startsWith('@')) raw else "@$raw"
+                val start = text.length
+                text.append(label)
+                if (node.rid > 0L) {
+                    spans += RichTextSpan(
+                        start,
+                        text.length,
+                        RichTextContent.Link(RichTextTarget.User(node.rid, raw.removePrefix("@")))
+                    )
+                }
+                text.append(' ')
+            } else {
+                text.append(raw)
+            }
+        }
+        val trimmed = text.toString().trim()
+        if (trimmed.isEmpty()) return RichText("")
+        val lead = text.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
+        val adjusted = spans.mapNotNull { span ->
+            val start = (span.start - lead).coerceIn(0, trimmed.length)
+            val end = (span.end - lead).coerceIn(start, trimmed.length)
+            if (start < end) span.copy(start = start, end = end) else null
+        }
+        return resolveRichText(RichText(trimmed, adjusted))
     }
 
     private companion object {

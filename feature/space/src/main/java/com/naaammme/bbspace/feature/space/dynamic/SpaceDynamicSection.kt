@@ -20,12 +20,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.naaammme.bbspace.core.designsystem.component.BiliRichText
 import com.naaammme.bbspace.core.designsystem.component.CoverImage
 import com.naaammme.bbspace.core.designsystem.component.StateMessageCard
 import com.naaammme.bbspace.core.model.DynamicBody
 import com.naaammme.bbspace.core.model.DynamicItem
+import com.naaammme.bbspace.core.model.RichText
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.core.navigation.open
+import com.naaammme.bbspace.core.navigation.openRichTextLink
 import com.naaammme.bbspace.feature.space.SpaceDynamicUiState
 
 internal fun LazyListScope.spaceDynamicSection(
@@ -111,7 +114,7 @@ private fun SpaceDynamicCard(
         ) {
             CoverImage(
                 url = preview.cover,
-                contentDescription = preview.title,
+                contentDescription = preview.title.text,
                 modifier = Modifier
                     .weight(0.38f)
                     .aspectRatio(16f / 10f),
@@ -145,8 +148,9 @@ private fun SpaceDynamicCard(
                 modifier = Modifier.weight(0.62f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = preview.title,
+                BiliRichText(
+                    content = preview.title,
+                    onLink = navigator::openRichTextLink,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -175,14 +179,14 @@ private fun SpaceDynamicCard(
 private fun DynamicItem.toPreview(): SpaceDynamicPreview {
     val body = body
     val previewTitle = when (body) {
-        is DynamicBody.Text -> title ?: body.text.lineSequence().firstOrNull()
-        is DynamicBody.Draw -> title ?: body.text?.lineSequence()?.firstOrNull()
-        is DynamicBody.Archive -> body.title
-        is DynamicBody.Article -> body.title
-        is DynamicBody.Live -> body.title
-        is DynamicBody.Forward -> body.origin?.title ?: title ?: "转发动态"
-        is DynamicBody.Unknown -> title ?: body.text?.lineSequence()?.firstOrNull()
-    }?.takeIf(String::isNotBlank) ?: "动态"
+        DynamicBody.Text,
+        is DynamicBody.Draw,
+        DynamicBody.Unknown -> text
+        is DynamicBody.Archive -> RichText(body.title)
+        is DynamicBody.Article -> RichText(body.title)
+        is DynamicBody.Live -> RichText(body.title)
+        is DynamicBody.Forward -> RichText(body.origin?.title ?: title ?: "转发动态")
+    }?.takeIf { it.text.isNotBlank() } ?: RichText(title?.takeIf(String::isNotBlank) ?: "动态")
     val meta = when (body) {
         is DynamicBody.Archive -> listOfNotNull(body.subTitle).joinToString(" · ")
         is DynamicBody.Article -> listOfNotNull(body.subTitle).joinToString(" · ")
@@ -210,7 +214,7 @@ private fun DynamicItem.toPreview(): SpaceDynamicPreview {
 
 private data class SpaceDynamicPreview(
     val type: String,
-    val title: String,
+    val title: RichText,
     val meta: String,
     val cover: String?
 )

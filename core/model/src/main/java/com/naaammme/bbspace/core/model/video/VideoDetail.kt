@@ -10,7 +10,7 @@ data class VideoDetail(
     val stat: VideoStat? = null,
     val pubTs: Long? = null,
     val tags: List<String> = emptyList(),
-    val desc: String = "",
+    val desc: RichText = RichText(""),
     val staffs: List<VideoStaff> = emptyList(),
     val season: VideoSeason? = null,
     val pages: List<VideoPagePart> = emptyList(),

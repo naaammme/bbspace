@@ -13,6 +13,7 @@ import com.naaammme.bbspace.core.model.CommentSort
 import com.naaammme.bbspace.core.model.CommentSubject
 import com.naaammme.bbspace.core.model.CommentUser
 import com.naaammme.bbspace.core.model.PublishedRecord
+import com.naaammme.bbspace.core.model.RichText
 import com.naaammme.bbspace.feature.comment.editor.COMMENT_EDITOR_MAX_IMAGE_COUNT
 import com.naaammme.bbspace.feature.comment.editor.CommentEditorState
 import com.naaammme.bbspace.feature.comment.editor.CommentEditorTarget
@@ -102,7 +103,7 @@ class CommentViewModel @Inject constructor(
                 rootRpid = rootRpid,
                 root = CommentReply(
                     rpid = record.itemId,
-                    message = record.content,
+                    content = RichText(record.content),
                     timeText = "",
                     user = CommentUser(
                         mid = record.senderMid,

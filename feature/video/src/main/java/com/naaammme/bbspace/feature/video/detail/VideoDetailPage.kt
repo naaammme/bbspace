@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.naaammme.bbspace.core.designsystem.component.BiliAsyncImage
+import com.naaammme.bbspace.core.designsystem.component.BiliRichText
 import com.naaammme.bbspace.core.designsystem.component.StateMessageCard
 import com.naaammme.bbspace.core.designsystem.component.VideoDetailInfoSkeleton
 import com.naaammme.bbspace.core.designsystem.component.VideoRelateCardSkeleton
@@ -74,6 +75,7 @@ import com.naaammme.bbspace.core.model.VideoSeason
 import com.naaammme.bbspace.core.model.VideoSrc
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
+import com.naaammme.bbspace.core.navigation.openRichTextLink
 import com.naaammme.bbspace.core.video.VideoInteractionTarget
 import com.naaammme.bbspace.feature.comment.CommentPanel
 import com.naaammme.bbspace.feature.comment.component.LocalCommentVideoSeek
@@ -570,7 +572,7 @@ private fun InfoCapsule(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (detail.desc.isNotBlank()) {
+            if (detail.desc.text.isNotBlank()) {
                 ToggleChip(
                     text = if (descOn) "收起简介" else "展开简介",
                     onClick = onToggleDesc
@@ -584,13 +586,15 @@ private fun InfoCapsule(
             }
         }
 
-        if (descOn && detail.desc.isNotBlank()) {
-            Text(
-                text = detail.desc,
+        if (descOn && detail.desc.text.isNotBlank()) {
+            val navigator = LocalContentNavigator.current
+            BiliRichText(
+                content = detail.desc,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
                     .padding(top = 12.dp)
-                    .copyTextOnLongPress(detail.desc, "简介")
+                    .copyTextOnLongPress(detail.desc.text, "简介"),
+                onLink = navigator::openRichTextLink
             )
         }
 

@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,11 +48,17 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.naaammme.bbspace.core.designsystem.component.AvatarImage
+import com.naaammme.bbspace.core.designsystem.component.BiliRichText
 import com.naaammme.bbspace.core.designsystem.component.PreviewImage
 import com.naaammme.bbspace.core.designsystem.component.PreviewImageGrid
+import com.naaammme.bbspace.core.designsystem.component.copyTextOnLongPress
 import com.naaammme.bbspace.core.designsystem.icon.AppIcons
 import com.naaammme.bbspace.core.model.CommentReply
 import com.naaammme.bbspace.core.model.CommentUser
+import com.naaammme.bbspace.core.model.RichTextTarget
+import com.naaammme.bbspace.core.model.resolveRichText
+
+val LocalCommentVideoSeek = compositionLocalOf<((Long) -> Unit)?> { null }
 
 internal sealed interface CommentReplyAction {
     data class Check(val rpid: Long) : CommentReplyAction
@@ -304,9 +311,9 @@ private fun ReplyBody(
 
 @Composable
 private fun ReplyMessage(reply: CommentReply, onAction: (CommentReplyAction) -> Unit) {
-    val message = reply.message.takeIf(String::isNotBlank)
+    val hasMessage = reply.content.text.isNotBlank()
     val translated = reply.translatedMessage?.takeIf(String::isNotBlank)
-    if (message == null && translated == null) return
+    if (!hasMessage && translated == null) return
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -339,14 +346,8 @@ private fun ReplyMessage(reply: CommentReply, onAction: (CommentReplyAction) -> 
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        message?.let {
-            CommentRichText(
-                text = it,
-                emotes = reply.emotes,
-                mentions = reply.mentions,
-                webLinks = reply.webLinks,
-                onAction = onAction
-            )
+        if (hasMessage) {
+            ReplyRichText(reply = reply, onAction = onAction)
         }
         translated?.let {
             Text(
@@ -356,6 +357,29 @@ private fun ReplyMessage(reply: CommentReply, onAction: (CommentReplyAction) -> 
             )
         }
     }
+}
+
+@Composable
+private fun ReplyRichText(
+    reply: CommentReply,
+    onAction: (CommentReplyAction) -> Unit
+) {
+    val onSeek = LocalCommentVideoSeek.current
+    val content = remember(reply.content, onSeek != null) {
+        if (onSeek != null) resolveRichText(reply.content, recognizeTimestamps = true)
+        else reply.content
+    }
+    BiliRichText(
+        content = content,
+        modifier = Modifier.copyTextOnLongPress(content.text, "评论"),
+        onLink = { target ->
+            when (target) {
+                is RichTextTarget.Url -> onAction(CommentReplyAction.OpenWeb(target.url))
+                is RichTextTarget.User -> onAction(CommentReplyAction.OpenUser(CommentUser(target.mid, target.name)))
+                is RichTextTarget.Timestamp -> onSeek?.invoke(target.positionMs)
+            }
+        }
+    )
 }
 
 @Composable

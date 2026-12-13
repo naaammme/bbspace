@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -40,10 +41,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaammme.bbspace.core.designsystem.component.AvatarImage
+import com.naaammme.bbspace.core.designsystem.component.BiliRichText
 import com.naaammme.bbspace.core.designsystem.component.CoverImage
 import com.naaammme.bbspace.core.designsystem.component.PreviewImage
 import com.naaammme.bbspace.core.designsystem.component.PreviewImageGrid
-import com.naaammme.bbspace.core.designsystem.component.SelectableText
 import com.naaammme.bbspace.core.designsystem.component.StateMessageCard
 import com.naaammme.bbspace.core.model.CommentSubject
 import com.naaammme.bbspace.core.model.DynamicDetail
@@ -52,6 +53,8 @@ import com.naaammme.bbspace.core.model.DynamicDetailParagraph
 import com.naaammme.bbspace.core.model.DynamicForwardItem
 import com.naaammme.bbspace.core.model.DynamicImage
 import com.naaammme.bbspace.core.model.DynamicStats
+import com.naaammme.bbspace.core.navigation.LocalContentNavigator
+import com.naaammme.bbspace.core.navigation.openRichTextLink
 import com.naaammme.bbspace.feature.comment.CommentPanel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -227,12 +230,15 @@ private fun DynamicDetailParagraphItem(paragraph: DynamicDetailParagraph) {
     when (paragraph.type) {
         DynamicDetailParagraph.TYPE_TEXT -> {
             paragraph.text?.let { text ->
-                SelectableText(
-                    text = text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                )
+                val navigator = LocalContentNavigator.current
+                SelectionContainer(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    BiliRichText(
+                        content = text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        onLink = navigator::openRichTextLink
+                    )
+                }
             }
         }
         DynamicDetailParagraph.TYPE_PICTURES -> {
@@ -279,7 +285,15 @@ private fun DynamicForwardOriginCard(
             Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         origin.bodyText?.let {
-            SelectableText(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val navigator = LocalContentNavigator.current
+            SelectionContainer {
+                BiliRichText(
+                    content = it,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    onLink = navigator::openRichTextLink
+                )
+            }
         }
         if (!origin.title.isNullOrBlank() || !origin.cover.isNullOrBlank()) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

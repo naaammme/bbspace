@@ -155,7 +155,7 @@ class ImRepository @Inject constructor(
                     .setReceiverId(talkerId)
                     .setCliMsgId(cliMsgId)
                     .setMsgType(ImMsgType.TEXT)
-                    .setContent("""{"content":"$text"}""")
+                    .setContent(JSONObject().put("content", text).toString())
                     .setNewFaceVersion(1)
                     .build()
             )

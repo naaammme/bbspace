@@ -1,7 +1,6 @@
 package com.naaammme.bbspace.core.comment
 
 import android.text.format.DateFormat
-import com.bapis.bilibili.main.community.reply.v1.Emote as ReplyEmote
 import com.bapis.bilibili.main.community.reply.v1.DetailListReply
 import com.bapis.bilibili.main.community.reply.v1.DetailListReq
 import com.bapis.bilibili.main.community.reply.v1.MainListReply
@@ -22,7 +21,6 @@ import com.naaammme.bbspace.core.common.media.httpsImageUrl
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.published.PublishedRecordRepository
 import com.naaammme.bbspace.core.model.COMMENT_FILTER_ALL
-import com.naaammme.bbspace.core.model.CommentEmote
 import com.naaammme.bbspace.core.model.CommentFilterTag
 import com.naaammme.bbspace.core.model.CommentMedal
 import com.naaammme.bbspace.core.model.CommentPage
@@ -32,10 +30,13 @@ import com.naaammme.bbspace.core.model.CommentReplyDetailPage
 import com.naaammme.bbspace.core.model.CommentSort
 import com.naaammme.bbspace.core.model.CommentSubject
 import com.naaammme.bbspace.core.model.CommentUser
-import com.naaammme.bbspace.core.model.CommentWebLink
 import com.naaammme.bbspace.core.model.PUBLISHED_RECORD_KIND_COMMENT
 import com.naaammme.bbspace.core.model.PublishedRecord
 import com.naaammme.bbspace.core.model.PublishedRecordKeyTool
+import com.naaammme.bbspace.core.model.RichText
+import com.naaammme.bbspace.core.model.RichTextContent
+import com.naaammme.bbspace.core.model.RichTextTarget
+import com.naaammme.bbspace.core.model.resolveRichText
 import com.naaammme.bbspace.infra.grpc.BiliGrpcClient
 import com.naaammme.bbspace.infra.grpc.GrpcFrameCodec
 import com.naaammme.bbspace.infra.grpc.GrpcHeaderBuilder
@@ -440,12 +441,28 @@ class CommentRepository @Inject constructor(
         }
         val content = info.content
         val parent = info.parentReplyMember
-        val emotes = content.emotesMap.entries.mapNotNull { (token, emote) ->
-            emote.toModel(token)
+        val emotes = buildMap {
+            content.emotesMap.forEach { (token, emote) ->
+                replyEmote(emote.webpUrl, emote.gifUrl, emote.url, emote.size)
+                    ?.let { put(emote.text.ifBlank { token }, it) }
+            }
         }
+        val links = buildMap {
+            content.urlsMap.forEach { (token, link) ->
+                if (!link.extra.isWordSearch) {
+                    put(token, replyLink(token, link.appUrlSchema, link.pcUrl, link.title))
+                }
+            }
+        }
+        val richContent = resolveRichText(
+            content = RichText(content.message.trim()),
+            emotes = emotes,
+            links = links,
+            mentions = content.atNameToMidMap
+        )
         return CommentReply(
             rpid = info.id,
-            message = content.message.trim(),
+            content = richContent,
             likeCount = info.like,
             isLiked = info.replyControl.action == 1L,
             replyCount = info.count,
@@ -462,16 +479,7 @@ class CommentRepository @Inject constructor(
                 vipLabel = user.vipLabelText.ifBlank { null },
                 medal = medal
             ),
-            emotes = emotes,
-            pictures = pictures,
-            mentions = content.atNameToMidMap,
-            webLinks = content.urlsMap.mapNotNull { (token, link) ->
-                if (link.extra.isWordSearch) return@mapNotNull null
-                val url = link.appUrlSchema.ifBlank { link.pcUrl }.ifBlank {
-                    if (BV_AV_REGEX.matches(token)) "https://www.bilibili.com/video/$token" else token
-                }
-                token to CommentWebLink(url = url, title = link.title)
-            }.toMap()
+            pictures = pictures
         )
     }
 
@@ -482,6 +490,27 @@ class CommentRepository @Inject constructor(
         val replyControl = reply.optJSONObject("reply_control")
         val vip = member?.optJSONObject("vip")
         val emotes = mapReplyEmotes(content?.optJSONObject("emotes"))
+        val mentions = content?.optJSONObject("at_name_to_mid")?.let { atMap ->
+            buildMap {
+                atMap.keys().forEach { atName ->
+                    atMap.optString(atName).toLongOrNull()?.let { put(atName, it) }
+                }
+            }
+        }.orEmpty()
+        val links = content?.optJSONObject("jump_url")?.let { jumpMap ->
+            buildMap {
+                jumpMap.keys().forEach { token ->
+                    val link = jumpMap.optJSONObject(token) ?: return@forEach
+                    put(token, replyLink(token, link.optString("app_url_schema"), link.optString("pc_url"), link.optString("title")))
+                }
+            }
+        }.orEmpty()
+        val richContent = resolveRichText(
+            content = RichText(content?.optString("message").orEmpty().trim()),
+            emotes = emotes,
+            links = links,
+            mentions = mentions
+        )
         val mid = reply.optLong("mid").takeIf { it > 0L }
             ?: member?.optString("mid")?.toLongOrNull()
             ?: 0L
@@ -494,7 +523,7 @@ class CommentRepository @Inject constructor(
         }
         return CommentReply(
             rpid = reply.optLong("rpid"),
-            message = content?.optString("message").orEmpty().trim(),
+            content = richContent,
             likeCount = reply.optLong("like"),
             isLiked = reply.optInt("action") == 1,
             replyCount = reply.optLong("count"),
@@ -515,25 +544,7 @@ class CommentRepository @Inject constructor(
                 vipLabel = vip?.optJSONObject("label")
                     ?.optString("text")
                     ?.takeIf(String::isNotBlank)
-            ),
-            emotes = emotes,
-            mentions = content?.optJSONObject("at_name_to_mid")?.let { atMap ->
-                buildMap {
-                    atMap.keys().forEach { atName ->
-                        atMap.optString(atName).toLongOrNull()?.let { put(atName, it) }
-                    }
-                }
-            }.orEmpty(),
-            webLinks = content?.optJSONObject("jump_url")?.let { jumpMap ->
-                buildMap {
-                    jumpMap.keys().forEach { token ->
-                        val link = jumpMap.optJSONObject(token) ?: return@forEach
-                        val url = link.optString("app_url_schema").ifBlank { link.optString("pc_url") }
-                            .ifBlank { if (BV_AV_REGEX.matches(token)) "https://www.bilibili.com/video/$token" else token }
-                        put(token, CommentWebLink(url, link.optString("title")))
-                    }
-                }
-            }.orEmpty()
+            )
         )
     }
 
@@ -653,39 +664,24 @@ class CommentRepository @Inject constructor(
             .trim()
     }
 
-    private fun mapReplyEmotes(emotes: JSONObject?): List<CommentEmote> {
-        if (emotes == null) return emptyList()
-        val items = mutableListOf<CommentEmote>()
-        val keys = emotes.keys()
-        while (keys.hasNext()) {
-            val token = keys.next()
-            val emote = emotes.optJSONObject(token) ?: continue
-            mapReplyEmote(token, emote)?.let(items::add)
+    private fun mapReplyEmotes(emotes: JSONObject?): Map<String, RichTextContent.Emote> =
+        if (emotes == null) emptyMap() else buildMap {
+            emotes.keys().forEach { token ->
+                val emote = emotes.optJSONObject(token) ?: return@forEach
+                replyEmote(emote.optString("webp_url"), emote.optString("gif_url"), emote.optString("url"), emote.optLong("size"))
+                    ?.let { put(emote.optString("text").ifBlank { token }, it) }
+            }
         }
-        return items
-    }
 
-    private fun mapReplyEmote(
-        token: String,
-        emote: JSONObject
-    ): CommentEmote? {
-        val url = emote.optString("url")
-            .httpsImageUrl()
-            .ifBlank { return null }
-        return CommentEmote(
-            text = emote.optString("text").ifBlank { token },
-            url = url,
-            size = emote.optLong("size").coerceAtLeast(1L)
-        )
-    }
+    private fun replyEmote(webp: String, gif: String, url: String, size: Long): RichTextContent.Emote? =
+        webp.ifBlank { gif }.ifBlank { url }.httpsImageUrl().ifBlank { null }
+            ?.let { RichTextContent.Emote(it, if (size > 1L) 1.5f else 1f) }
 
-    private fun ReplyEmote.toModel(token: String): CommentEmote? {
-        val url = url.httpsImageUrl().ifBlank { return null }
-        return CommentEmote(
-            text = text.ifBlank { token },
-            url = url,
-            size = size.coerceAtLeast(1L)
-        )
+    private fun replyLink(token: String, schema: String, pcUrl: String, title: String): RichTextContent.Link {
+        val url = schema.ifBlank { pcUrl }.ifBlank {
+            if (BV_AV_REGEX.matches(token)) "https://www.bilibili.com/video/$token" else token
+        }
+        return RichTextContent.Link(RichTextTarget.Url(url), title.takeIf(String::isNotBlank))
     }
 
     private fun dayDiff(

@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.naaammme.bbspace.core.designsystem.component.AvatarImage
+import com.naaammme.bbspace.core.designsystem.component.BiliRichText
 import com.naaammme.bbspace.core.designsystem.component.CoverImage
 import com.naaammme.bbspace.core.designsystem.component.StateMessageCard
 import com.naaammme.bbspace.core.designsystem.component.UpListRow
@@ -35,9 +36,11 @@ import com.naaammme.bbspace.core.model.DynamicBody
 import com.naaammme.bbspace.core.model.DynamicImage
 import com.naaammme.bbspace.core.model.DynamicItem
 import com.naaammme.bbspace.core.model.DynamicUpList
+import com.naaammme.bbspace.core.model.RichText
 import com.naaammme.bbspace.core.model.SpaceRoute
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.core.navigation.open
+import com.naaammme.bbspace.core.navigation.openRichTextLink
 
 @Composable
 fun DynamicFeed(
@@ -211,24 +214,20 @@ private fun DynamicHeader(
 
 @Composable
 private fun DynamicBodyContent(item: DynamicItem) {
+    item.text?.let { text ->
+        DynamicText(text)
+    }
     when (val body = item.body) {
-        is DynamicBody.Text -> {
-            DynamicText(body.text)
-        }
+        DynamicBody.Text,
+        DynamicBody.Unknown -> Unit
 
         is DynamicBody.Draw -> {
-            body.text?.let { text ->
-                DynamicText(text)
-            }
             if (body.images.isNotEmpty()) {
                 DynamicImageRow(body.images)
             }
         }
 
         is DynamicBody.Archive -> {
-            body.text?.let { text ->
-                DynamicText(text)
-            }
             DynamicMediaCard(
                 title = body.title,
                 subTitle = body.subTitle,
@@ -238,9 +237,6 @@ private fun DynamicBodyContent(item: DynamicItem) {
         }
 
         is DynamicBody.Article -> {
-            body.text?.let { text ->
-                DynamicText(text)
-            }
             DynamicMediaCard(
                 title = body.title,
                 subTitle = body.subTitle,
@@ -250,9 +246,6 @@ private fun DynamicBodyContent(item: DynamicItem) {
         }
 
         is DynamicBody.Live -> {
-            body.text?.let { text ->
-                DynamicText(text)
-            }
             DynamicMediaCard(
                 title = body.title,
                 subTitle = body.subTitle,
@@ -262,9 +255,6 @@ private fun DynamicBodyContent(item: DynamicItem) {
         }
 
         is DynamicBody.Forward -> {
-            body.text?.let { text ->
-                DynamicText(text)
-            }
             body.origin?.let { origin ->
                 val forwardBgColor = MaterialTheme.colorScheme.surface
                 val forwardBgShape = MaterialTheme.shapes.medium
@@ -294,12 +284,6 @@ private fun DynamicBodyContent(item: DynamicItem) {
                         )
                     }
                 }
-            }
-        }
-
-        is DynamicBody.Unknown -> {
-            body.text?.let { text ->
-                DynamicText(text)
             }
         }
     }
@@ -379,10 +363,12 @@ private fun DynamicImageRow(images: List<DynamicImage>) {
 }
 
 @Composable
-private fun DynamicText(text: String) {
-    if (text.isBlank()) return
-    Text(
-        text = text,
+private fun DynamicText(text: RichText) {
+    if (text.text.isBlank()) return
+    val navigator = LocalContentNavigator.current
+    BiliRichText(
+        content = text,
+        onLink = navigator::openRichTextLink,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurface,
         maxLines = 8,
