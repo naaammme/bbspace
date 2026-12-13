@@ -34,7 +34,7 @@ class HermesTextRasterizer : HermesDrawingCacheFiller {
         strokeWidthPx: Float,
         strokeColorArgb: Int
     ): Bitmap? {
-        if (text.isBlank() || !fontSizePx.isFinite() || fontSizePx <= 0f) return null
+        if (!fontSizePx.isFinite() || fontSizePx <= 0f) return null
         val state = scratch.get() ?: return null
         return state.rasterize(text, fontSizePx, colorRgb, strokeWidthPx, strokeColorArgb)
     }

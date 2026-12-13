@@ -103,6 +103,9 @@ pub(super) fn decode_items(
     for index in 0..count {
         let len = usize::try_from(text_length_values[index])
             .map_err(|_| format!("negative text length at index {index}"))?;
+        if len == 0 {
+            continue;
+        }
         let end = cursor
             .checked_add(len)
             .filter(|&end| end <= text_byte_values.len())
@@ -118,7 +121,7 @@ pub(super) fn decode_items(
             ),
             None => (0, timeline_values[index].max(1) as u64, 0),
         };
-        if let Some(item) = build_host_danmaku(
+        items.push(build_host_danmaku(
             text,
             start_ms,
             duration_ms,
@@ -126,9 +129,7 @@ pub(super) fn decode_items(
             font_size_values[index],
             color_values[index],
             priority,
-        ) {
-            items.push(item);
-        }
+        ));
     }
     Ok(items)
 }

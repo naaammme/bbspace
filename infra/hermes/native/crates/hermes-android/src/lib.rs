@@ -65,27 +65,22 @@ pub(crate) fn build_host_danmaku(
     font_size_px: f32,
     color: i32,
     priority: i32,
-) -> Option<Danmaku> {
-    if text.trim().is_empty() {
-        return None;
-    }
+) -> Danmaku {
     let clamped_size = font_size_px.max(1.0);
     let fill = unpack_android_color(color);
     let stroke_width = (clamped_size * 0.032).clamp(1.0, 2.5);
     let mut style = TextStyle::new(clamped_size);
     style.stroke = Some(StrokeStyle::new(stroke_width, Rgba8::BLACK));
     style.fill = fill;
-    Some(
-        Danmaku::new(
-            text,
-            start_time_ms,
-            duration_ms.max(1),
-            TextMeasurement::new(0.0, 0.0),
-            style,
-        )
-        .with_kind(map_host_kind(mode))
-        .with_priority(priority.clamp(0, u8::MAX as i32) as u8),
+    Danmaku::new(
+        text,
+        start_time_ms,
+        duration_ms.max(1),
+        TextMeasurement::new(0.0, 0.0),
+        style,
     )
+    .with_kind(map_host_kind(mode))
+    .with_priority(priority.clamp(0, u8::MAX as i32) as u8)
 }
 
 #[cfg(target_os = "android")]
@@ -102,18 +97,12 @@ mod tests {
 
     #[test]
     fn host_item_maps_bilibili_mode_and_android_color() {
-        let danmaku =
-            build_host_danmaku("top", 10, 0, 5, 32.0, 0x00FF8040, 300).expect("host danmaku");
+        let danmaku = build_host_danmaku("top", 10, 0, 5, 32.0, 0x00FF8040, 300);
 
         assert_eq!(danmaku.kind, DanmakuKind::Top);
         assert_eq!(danmaku.timeline.duration_ms, 1);
         assert_eq!(danmaku.style.fill, Rgba8::new(255, 128, 64, 255));
         assert!(danmaku.style.stroke.is_some());
         assert_eq!(danmaku.priority, u8::MAX);
-    }
-
-    #[test]
-    fn host_item_rejects_blank_text() {
-        assert!(build_host_danmaku("   ", 0, 4_000, 1, 25.0, 0x00FFFFFF, 0).is_none());
     }
 }

@@ -3,12 +3,9 @@
 //! 负责时间推进、轨道分配、整条弹幕预热缓存与单 Quad 实例帧生成。
 
 mod config;
-mod filter;
-#[path = "engine/mod.rs"]
 mod engine;
-#[path = "frame/mod.rs"]
+mod filter;
 mod frame;
-#[path = "model/mod.rs"]
 mod model;
 
 pub use config::{EngineConfig, TextWorkerConfig};

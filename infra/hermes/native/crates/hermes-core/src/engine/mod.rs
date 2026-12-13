@@ -222,7 +222,7 @@ impl HermesEngine {
         self.min_active_end_ms = u64::MAX;
         self.rewind_pending(timestamp_ms, include_history);
         self.topology_dirty = true;
-        self.prewarm_at(self.now_ms);
+        self.enqueue_prewarm(self.now_ms);
     }
 
     pub fn clear(&mut self) {
@@ -309,7 +309,7 @@ impl HermesEngine {
             self.prune_live(effective_now_ms);
         }
         self.advance_calls = self.advance_calls.saturating_add(1);
-        self.prewarm_at(self.now_ms);
+        self.enqueue_prewarm(self.now_ms);
     }
 
     fn prune_finished_active(&mut self, timestamp_ms: u64) -> bool {

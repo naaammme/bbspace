@@ -11,12 +11,12 @@ pub struct DanmakuFilters {
 impl DanmakuFilters {
     pub fn allows(&self, item: &Danmaku) -> bool {
         let fill = item.style.fill;
-        !item.text.trim().is_empty()
-            && !self.blocked_kinds.contains(&item.kind)
+        !self.blocked_kinds.contains(&item.kind)
             && (!self.hide_colored || [fill.r, fill.g, fill.b] == [255; 3])
-            && !self.blocked_keywords.iter().any(|keyword| {
-                !keyword.is_empty() && item.text.contains(keyword.as_str())
-            })
+            && !self
+                .blocked_keywords
+                .iter()
+                .any(|keyword| !keyword.is_empty() && item.text.contains(keyword.as_str()))
     }
 
     pub(crate) fn relaxed_from(&self, previous: &Self) -> bool {

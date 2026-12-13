@@ -59,7 +59,7 @@ impl VulkanBackend {
 
     /// 按错误级别分级恢复：
     /// - `ERROR_SURFACE_LOST_KHR`：仅重建 surface + swapchain，保留 VkDevice 与 GPU 图集。
-    /// - 临时 acquire 超时 / swapchain 异常：仅销毁 swapchain 等待下次重建，保留 VkDevice 与图集。
+    /// - swapchain 及其图像资源异常时仅销毁 swapchain，保留 VkDevice 与图集。
     /// - `ERROR_DEVICE_LOST` / OOM / 初始化错误：重建整套设备上下文并标记重置图集缓存。
     fn recover_from_error(&mut self, error: &VulkanInitError) {
         match error {
@@ -68,8 +68,7 @@ impl VulkanBackend {
             | VulkanInitError::Surface(vk::Result::ERROR_SURFACE_LOST_KHR) => {
                 self.reset_surface_only();
             }
-            VulkanInitError::Acquire(vk::Result::TIMEOUT)
-            | VulkanInitError::Swapchain(_)
+            VulkanInitError::Swapchain(_)
             | VulkanInitError::ImageView(_)
             | VulkanInitError::Framebuffer(_)
                 if self.device_ctx.is_some() =>

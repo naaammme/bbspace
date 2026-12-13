@@ -188,9 +188,7 @@ pub(super) fn render_loop(
                             skipped_vsyncs = 0;
                         }
                         if handle.vulkan.has_swapchain()
-                            && (changed
-                                || handle.engine.needs_redraw()
-                                || (playing && handle.engine.has_moving_danmaku()))
+                            && (changed || handle.engine.needs_redraw())
                         {
                             request_redraw = true;
                         } else if handle.vulkan.has_swapchain() && playing {
@@ -499,20 +497,19 @@ fn render_frame(
     }
 
     handle.engine.render_packet_into(packet);
-    match handle
+    let outcome = handle
         .vulkan
         .render_frame_with_present_time(packet, content_changed, desired_present_time_ns)
-    {
-        Ok(outcome) => {
-            if outcome == VulkanRenderOutcome::PresentQueued {
-                // 两阶段提交第 2 步：仅在 GPU 实际提交成功后清除拓扑脏标记与图集脏队列。
-                handle.engine.commit_presented(&packet.atlas_pages);
-                sync_engine_viewport_to_swapchain(handle);
-            }
-            Some(outcome)
+        .ok()?;
+    match outcome {
+        VulkanRenderOutcome::PresentQueued => {
+            handle.engine.commit_presented(&packet.atlas_pages);
+            sync_engine_viewport_to_swapchain(handle);
         }
-        Err(_) => None,
+        VulkanRenderOutcome::SkippedIdle => handle.engine.acknowledge_empty_frame(),
+        VulkanRenderOutcome::FrameDeferred | VulkanRenderOutcome::SwapchainRebuilt => {}
     }
+    Some(outcome)
 }
 
 fn unbind_surface(handle: &mut AndroidEngineHandle) {

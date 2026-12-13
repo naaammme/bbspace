@@ -110,7 +110,7 @@ internal class OfflineDanmakuSession(
 
     private fun List<DanmakuItem>.toWindows(): Map<Long, DanmakuWindow> {
         val grouped = linkedMapOf<Long, MutableList<DanmakuItem>>()
-        sortedBy { it.progressMs }.forEach { item ->
+        forEach { item ->
             val windowId = item.progressMs.coerceAtLeast(0).toLong().toDanmakuWindowId()
             grouped.getOrPut(windowId) { mutableListOf() }.add(item)
         }

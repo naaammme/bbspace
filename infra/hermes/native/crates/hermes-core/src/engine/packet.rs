@@ -82,6 +82,13 @@ impl HermesEngine {
         }
     }
 
+    /// 后端确认画面已为空，无需提交，也不确认任何图集上传。
+    pub fn acknowledge_empty_frame(&mut self) {
+        if self.active.is_empty() {
+            self.topology_dirty = false;
+        }
+    }
+
     /// 两阶段提交第 2 步：仅在 GPU 实际呈现成功后清除拓扑脏标记与已上传的图集脏队列。
     pub fn commit_presented(&mut self, pages: &[AtlasPageSnapshot]) {
         self.topology_dirty = false;

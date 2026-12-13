@@ -84,11 +84,12 @@ impl HermesEngine {
             self.lane_conflicts = 0;
         }
 
-        self.pending
-            .extend(items.into_iter().map(|item| ScheduledDanmaku {
-                item,
-                live: false,
-            }));
+        self.pending.extend(
+            items
+                .into_iter()
+                .filter(has_text)
+                .map(|item| ScheduledDanmaku { item, live: false }),
+        );
         self.longest_duration_ms = self
             .pending
             .iter()
@@ -117,7 +118,7 @@ impl HermesEngine {
         let start_len = self.pending.len();
         let mut last_order = self.pending.last().map(|entry| timeline_order(&entry.item));
         let mut in_order = true;
-        for item in items {
+        for item in items.into_iter().filter(has_text) {
             if live {
                 if self.live_count == MAX_LIVE_ITEMS {
                     self.dropped_due_to_capacity += 1;
@@ -175,6 +176,10 @@ impl HermesEngine {
 
     pub fn prewarm_at(&mut self, timestamp_ms: u64) {
         self.prewarm.drain_results();
+        self.enqueue_prewarm(timestamp_ms);
+    }
+
+    pub(super) fn enqueue_prewarm(&mut self, timestamp_ms: u64) {
         self.next_prewarm = self.next_prewarm.max(self.next_pending);
         self.prewarm.enqueue_window(
             &self.pending,
@@ -185,6 +190,10 @@ impl HermesEngine {
             &self.filters,
         );
     }
+}
+
+fn has_text(item: &Danmaku) -> bool {
+    !item.text.trim().is_empty()
 }
 
 pub(super) fn timeline_order(item: &Danmaku) -> (u64, std::cmp::Reverse<u8>, u64) {

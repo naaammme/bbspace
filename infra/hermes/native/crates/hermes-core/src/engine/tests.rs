@@ -931,6 +931,35 @@ fn prevent_overlap_drop_does_not_pollute_atlas_or_dirty_uploads() {
 }
 
 #[test]
+fn blank_items_never_enter_window_or_live_queues() {
+    let mut engine = HermesEngine::new(EngineConfig::new(960.0, 240.0));
+    engine.replace_window(vec![sample(" \t", 0), sample("vod", 100)], false);
+    engine.append_live_batch([sample("", 0), sample("\u{3000}", 0), sample("live", 50)]);
+    assert_eq!(engine.live_count, 1);
+    assert_eq!(engine.stats().queued, 2);
+    assert_eq!(engine.next_event_timestamp_ms(), Some(50));
+}
+
+#[test]
+fn empty_seek_stops_requesting_redraw_when_surface_is_already_empty() {
+    let mut engine = HermesEngine::new(EngineConfig::new(960.0, 240.0));
+    engine.replace_window(vec![sample("later", 5_000)], false);
+    engine.seek_forward_us(1_000_000);
+    engine.advance(1_000);
+    let mut packet = RenderPacket::default();
+    engine.render_packet_into(&mut packet);
+    assert!(packet.instances.is_empty());
+    assert!(packet.atlas_pages.is_empty());
+    assert!(engine.needs_redraw());
+
+    engine.acknowledge_empty_frame();
+    assert!(!engine.needs_redraw());
+    assert_eq!(engine.next_event_timestamp_ms(), Some(5_000));
+    engine.advance(5_000);
+    assert!(engine.needs_redraw());
+}
+
+#[test]
 fn deferred_present_keeps_topology_dirty_until_commit_presented() {
     let mut engine = HermesEngine::new(EngineConfig::new(960.0, 240.0));
     engine.enqueue(sample("static-top", 0).with_kind(DanmakuKind::Top));
@@ -940,6 +969,8 @@ fn deferred_present_keeps_topology_dirty_until_commit_presented() {
     engine.render_packet_into(&mut packet);
     // 模拟 Vulkan FrameDeferred：尚未 commit_presented 前，静态画面仍需重绘。
     assert!(!engine.has_moving_danmaku());
+    assert!(engine.needs_redraw());
+    engine.acknowledge_empty_frame();
     assert!(engine.needs_redraw());
 
     engine.commit_presented(&packet.atlas_pages);
@@ -1079,9 +1110,9 @@ fn prewarm_at_warms_upcoming_items_during_idle_gap_and_skips_expired() {
     engine.advance(0);
     assert_eq!(engine.stats().prewarmed_text_bitmaps, 0);
 
-    engine.prewarm_at(37_000);
     for _ in 0..80 {
-        if engine.drain_prewarm() > 0 {
+        engine.prewarm_at(37_000);
+        if engine.stats().prewarmed_text_bitmaps > 0 {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
