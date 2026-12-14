@@ -1,6 +1,5 @@
 use super::{
-    effective_end_ms, ActivationStats, HermesEngine, ScheduledDanmaku, LIVE_PRUNE_INTERVAL_MS,
-    MAX_LIVE_ITEMS,
+    effective_end_ms, HermesEngine, ScheduledDanmaku, LIVE_PRUNE_INTERVAL_MS, MAX_LIVE_ITEMS,
 };
 use crate::model::Danmaku;
 
@@ -42,18 +41,17 @@ impl HermesEngine {
         self.append_batch([danmaku], false);
     }
 
-    pub fn replace_window(&mut self, items: Vec<Danmaku>, preserve_live: bool) {
-        self.replace_window_internal(items, preserve_live, false, self.now_us);
+    pub fn replace_window(&mut self, items: Vec<Danmaku>) {
+        self.replace_window_internal(items, false, self.now_us);
     }
 
     pub fn replace_window_preserving_active(&mut self, items: Vec<Danmaku>, now_us: u64) {
-        self.replace_window_internal(items, false, true, now_us.max(self.now_us));
+        self.replace_window_internal(items, true, now_us.max(self.now_us));
     }
 
     fn replace_window_internal(
         &mut self,
         items: Vec<Danmaku>,
-        preserve_live: bool,
         preserve_active: bool,
         now_us: u64,
     ) {
@@ -67,21 +65,12 @@ impl HermesEngine {
             self.now_ms
                 .saturating_add(self.config.text_worker.prewarm_lookahead_ms),
         );
-        if preserve_live && self.live_count != 0 {
-            self.prune_live(self.now_ms);
-            self.pending.retain(|entry| entry.live);
-        } else {
-            self.pending.clear();
-            self.live_count = 0;
-        }
+        self.pending.clear();
+        self.live_count = 0;
         if !preserve_active {
             self.active.clear();
             self.min_active_end_ms = u64::MAX;
-            self.dropped_due_to_capacity = 0;
-            self.dropped_due_to_text = 0;
-            self.activation_stats = ActivationStats::default();
-            self.filtered = 0;
-            self.lane_conflicts = 0;
+            test_stat!(self.metrics.reset_window());
         }
 
         self.pending.extend(
@@ -121,7 +110,7 @@ impl HermesEngine {
         for item in items.into_iter().filter(has_text) {
             if live {
                 if self.live_count == MAX_LIVE_ITEMS {
-                    self.dropped_due_to_capacity += 1;
+                    test_stat!(self.metrics.dropped_due_to_capacity += 1);
                     continue;
                 }
                 if effective_end_ms(&self.config, &item) <= self.now_ms {

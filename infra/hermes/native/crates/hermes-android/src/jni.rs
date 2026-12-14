@@ -1,12 +1,12 @@
 #![cfg(target_os = "android")]
 
-use jni::objects::{JByteArray, JClass, JFloatArray, JIntArray, JLongArray, JObjectArray, JString};
+use jni::objects::{JByteArray, JClass, JFloatArray, JIntArray, JLongArray};
 use jni::sys::{jboolean, jfloat, jint, jlong, jobject};
 use jni::JNIEnv;
 
 mod input;
 use crate::rasterizer::AndroidTextRasterizer;
-use crate::render_thread::{AndroidRenderThread, RenderCommand};
+use crate::render_thread::{AndroidRenderThread, RenderCommand, RenderSettings};
 use input::decode_items;
 use std::sync::Arc;
 use std::time::Instant;
@@ -20,8 +20,6 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
     mut env: JNIEnv,
     _class: JClass,
     rasterizer: jobject,
-    viewport_width_px: jfloat,
-    viewport_height_px: jfloat,
 ) -> jlong {
     let text_rasterizer: Arc<dyn hermes_core::TextRasterizer> = if rasterizer.is_null() {
         Arc::new(hermes_core::FallbackRasterizer)
@@ -36,9 +34,7 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
             }
         }
     };
-    let Ok(render_thread) =
-        AndroidRenderThread::new(viewport_width_px, viewport_height_px, text_rasterizer)
-    else {
+    let Ok(render_thread) = AndroidRenderThread::new(text_rasterizer) else {
         return 0;
     };
     Box::into_raw(Box::new(render_thread)) as jlong
@@ -63,24 +59,17 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
     _class: JClass,
     engine_handle: jlong,
     surface: jobject,
-) -> jboolean {
+) {
     let Some(render_thread) = render_thread(engine_handle) else {
-        return jni::sys::JNI_FALSE;
+        return;
     };
-
     if surface.is_null() {
-        return jni::sys::JNI_FALSE;
+        return;
     }
-
     let window_ptr =
         ndk_sys::ANativeWindow_fromSurface(env.get_native_interface() as *mut _, surface);
-    if window_ptr.is_null() {
-        return jni::sys::JNI_FALSE;
-    }
-    if render_thread.bind_surface(window_ptr.cast()) {
-        jni::sys::JNI_TRUE
-    } else {
-        jni::sys::JNI_FALSE
+    if !window_ptr.is_null() {
+        render_thread.bind_surface(window_ptr.cast());
     }
 }
 
@@ -89,14 +78,9 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
     _env: JNIEnv,
     _class: JClass,
     engine_handle: jlong,
-) -> jboolean {
-    let Some(render_thread) = render_thread(engine_handle) else {
-        return jni::sys::JNI_FALSE;
-    };
-    if render_thread.unbind_surface() {
-        jni::sys::JNI_TRUE
-    } else {
-        jni::sys::JNI_FALSE
+) {
+    if let Some(render_thread) = render_thread(engine_handle) {
+        render_thread.unbind_surface();
     }
 }
 
@@ -192,9 +176,9 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
     modes: JIntArray,
     font_sizes_px: JFloatArray,
     colors: JIntArray,
-) -> jboolean {
+) {
     let Some(render_thread) = render_thread(engine_handle) else {
-        return jni::sys::JNI_FALSE;
+        return;
     };
     let Ok(items) = decode_items(
         &env,
@@ -206,12 +190,10 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
         &colors,
         None,
     ) else {
-        return jni::sys::JNI_FALSE;
+        return;
     };
-    if items.is_empty() || render_thread.send(RenderCommand::AppendLiveBatch(items)) {
-        jni::sys::JNI_TRUE
-    } else {
-        jni::sys::JNI_FALSE
+    if !items.is_empty() {
+        render_thread.send(RenderCommand::AppendLiveBatch(items));
     }
 }
 
@@ -221,14 +203,9 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
     _class: JClass,
     engine_handle: jlong,
     timestamp_us: jlong,
-) -> jint {
-    let Some(render_thread) = render_thread(engine_handle) else {
-        return 0;
-    };
-    if render_thread.send(RenderCommand::SeekUs(timestamp_us.max(0) as u64)) {
-        1
-    } else {
-        0
+) {
+    if let Some(render_thread) = render_thread(engine_handle) {
+        render_thread.send(RenderCommand::SeekUs(timestamp_us.max(0) as u64));
     }
 }
 
@@ -238,8 +215,7 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
     _class: JClass,
     engine_handle: jlong,
     track_height_px: jfloat,
-    top_padding_px: jfloat,
-    bottom_padding_px: jfloat,
+    bottom_padding_ratio: jfloat,
     horizontal_gap_px: jfloat,
     max_active_danmaku: jint,
     prevent_overlap: jboolean,
@@ -247,83 +223,40 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
     text_scale: jfloat,
     stroke_scale: jfloat,
     scroll_speed: jfloat,
-) -> jboolean {
+) {
     let Some(render_thread) = render_thread(engine_handle) else {
-        return jni::sys::JNI_FALSE;
+        return;
     };
-    let command = RenderCommand::UpdateConfig(Box::new(move |config| {
-        config.track_height_px = track_height_px;
-        config.top_padding_px = top_padding_px;
-        config.bottom_padding_px = bottom_padding_px;
-        config.horizontal_gap_px = horizontal_gap_px;
-        config.max_active_danmaku = max_active_danmaku.max(0) as usize;
-        config.prevent_overlap = prevent_overlap != jni::sys::JNI_FALSE;
-        config.opacity = opacity;
-        config.text_scale = text_scale;
-        config.stroke_scale = stroke_scale;
-        config.scroll_speed = scroll_speed;
+    render_thread.send(RenderCommand::UpdateSettings(RenderSettings {
+        track_height_px,
+        bottom_padding_ratio,
+        horizontal_gap_px,
+        max_active_danmaku: max_active_danmaku.max(0) as usize,
+        prevent_overlap: prevent_overlap != jni::sys::JNI_FALSE,
+        opacity,
+        text_scale,
+        stroke_scale,
+        scroll_speed,
     }));
-    if render_thread.send(command) {
-        jni::sys::JNI_TRUE
-    } else {
-        jni::sys::JNI_FALSE
-    }
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBridge_nativeSetFilters(
-    mut env: JNIEnv,
+    _env: JNIEnv,
     _class: JClass,
     engine_handle: jlong,
     blocked_kind_bits: jint,
-    keywords: JObjectArray,
-    hide_colored: jboolean,
     merge_duplicates: jboolean,
-) -> jboolean {
-    use hermes_core::{DanmakuFilters, DanmakuKind};
-
+) {
     let Some(render_thread) = render_thread(engine_handle) else {
-        return jni::sys::JNI_FALSE;
+        return;
     };
-    let Ok(count) = env.get_array_length(&keywords) else {
-        return jni::sys::JNI_FALSE;
-    };
-    let mut blocked_keywords = Vec::with_capacity(count as usize);
-    for index in 0..count {
-        let Ok(object) = env.get_object_array_element(&keywords, index) else {
-            return jni::sys::JNI_FALSE;
-        };
-        if object.is_null() {
-            return jni::sys::JNI_FALSE;
-        }
-        let keyword = JString::from(object);
-        let decoded = env.get_string(&keyword).map(String::from);
-        if env.delete_local_ref(keyword).is_err() {
-            return jni::sys::JNI_FALSE;
-        }
-        let Ok(decoded) = decoded else {
-            return jni::sys::JNI_FALSE;
-        };
-        if !decoded.is_empty() {
-            blocked_keywords.push(decoded);
-        }
-    }
-    let blocked_kinds = [
-        DanmakuKind::ScrollRl,
-        DanmakuKind::ScrollLr,
-        DanmakuKind::Top,
-        DanmakuKind::Bottom,
-    ]
-    .into_iter()
-    .enumerate()
-    .filter_map(|(index, kind)| (blocked_kind_bits & (1 << index) != 0).then_some(kind))
-    .collect();
-    render_thread.send(RenderCommand::SetFilters(DanmakuFilters {
-        blocked_kinds,
-        blocked_keywords,
-        hide_colored: hide_colored != 0,
-        merge_duplicates: merge_duplicates != 0,
-    })) as jboolean
+    render_thread.send(RenderCommand::SetFilters(
+        hermes_core::DanmakuFilters::from_bits(
+            blocked_kind_bits as u8,
+            merge_duplicates != jni::sys::JNI_FALSE,
+        ),
+    ));
 }
 
 #[no_mangle]

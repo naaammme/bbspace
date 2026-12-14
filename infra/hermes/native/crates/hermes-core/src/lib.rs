@@ -11,9 +11,9 @@ mod model;
 pub use config::{EngineConfig, TextWorkerConfig};
 pub use engine::HermesEngine;
 pub use filter::DanmakuFilters;
-pub use frame::{EngineStats, GlyphInstance, RenderBatch, RenderPacket};
+pub use frame::{GlyphInstance, RenderBatch, RenderPacket};
 #[cfg(test)]
-pub use frame::{FrameDanmaku, FrameSnapshot};
+pub use frame::{EngineStats, FrameDanmaku, FrameSnapshot};
 pub use hermes_text::{
     can_use_mask_stroke, AtlasPageSnapshot, AtlasPixelFormat, AtlasUploadRect, CachedText,
     FallbackRasterizer, RasterizedText, Rgba8, StrokeStyle, TextCacheKey, TextMeasurement,

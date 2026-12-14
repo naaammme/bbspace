@@ -17,6 +17,32 @@ pub(crate) struct AndroidRenderThread {
 unsafe impl Send for AndroidRenderThread {}
 unsafe impl Sync for AndroidRenderThread {}
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct RenderSettings {
+    pub track_height_px: f32,
+    pub bottom_padding_ratio: f32,
+    pub horizontal_gap_px: f32,
+    pub max_active_danmaku: usize,
+    pub prevent_overlap: bool,
+    pub opacity: f32,
+    pub text_scale: f32,
+    pub stroke_scale: f32,
+    pub scroll_speed: f32,
+}
+
+impl RenderSettings {
+    pub(crate) fn apply_to(&self, config: &mut EngineConfig) {
+        config.track_height_px = self.track_height_px;
+        config.horizontal_gap_px = self.horizontal_gap_px;
+        config.max_active_danmaku = self.max_active_danmaku;
+        config.prevent_overlap = self.prevent_overlap;
+        config.opacity = self.opacity;
+        config.text_scale = self.text_scale;
+        config.stroke_scale = self.stroke_scale;
+        config.scroll_speed = self.scroll_speed;
+    }
+}
+
 pub(crate) enum RenderCommand {
     BindSurface(usize),
     UnbindSurface(mpsc::Sender<()>),
@@ -28,30 +54,20 @@ pub(crate) enum RenderCommand {
     },
     AppendLiveBatch(Vec<Danmaku>),
     SeekUs(u64),
-    UpdateConfig(Box<dyn FnOnce(&mut EngineConfig) + Send>),
+    UpdateSettings(RenderSettings),
     SetFilters(DanmakuFilters),
     Clear,
     Shutdown,
 }
 
 impl AndroidRenderThread {
-    pub(crate) fn new(
-        viewport_width_px: f32,
-        viewport_height_px: f32,
-        rasterizer: Arc<dyn TextRasterizer>,
-    ) -> Result<Self, String> {
+    pub(crate) fn new(rasterizer: Arc<dyn TextRasterizer>) -> Result<Self, String> {
         let (commands, receiver) = mpsc::channel();
         let (looper_tx, looper_rx) = mpsc::channel::<usize>();
         let worker = thread::Builder::new()
             .name("HermesRender".to_string())
             .spawn(move || {
-                render_loop::render_loop(
-                    receiver,
-                    looper_tx,
-                    viewport_width_px,
-                    viewport_height_px,
-                    rasterizer,
-                );
+                render_loop::render_loop(receiver, looper_tx, rasterizer);
             })
             .map_err(|error| error.to_string())?;
         let looper = looper_rx
@@ -80,18 +96,17 @@ impl AndroidRenderThread {
         }
     }
 
-    pub(crate) fn bind_surface(&self, native_window: *mut c_void) -> bool {
-        if self.send(RenderCommand::BindSurface(native_window as usize)) {
-            true
-        } else {
+    pub(crate) fn bind_surface(&self, native_window: *mut c_void) {
+        if !self.send(RenderCommand::BindSurface(native_window as usize)) {
             unsafe { ndk_sys::ANativeWindow_release(native_window.cast()) };
-            false
         }
     }
 
-    pub(crate) fn unbind_surface(&self) -> bool {
+    pub(crate) fn unbind_surface(&self) {
         let (done, completion) = mpsc::channel();
-        self.send(RenderCommand::UnbindSurface(done)) && completion.recv().is_ok()
+        if self.send(RenderCommand::UnbindSurface(done)) {
+            let _ = completion.recv();
+        }
     }
 }
 

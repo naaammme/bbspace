@@ -1,12 +1,6 @@
 use super::{effective_duration_ms, lane::assign_lane, HermesEngine};
 use crate::model::ActiveDanmaku;
 
-#[derive(Default)]
-pub(super) struct ActivationStats {
-    pub deferred_batches: u64,
-    pub synchronous_rasterizations: u64,
-}
-
 enum ActivationResult {
     Activated,
     Consumed,
@@ -60,8 +54,10 @@ impl HermesEngine {
             }
             self.next_pending += 1;
         }
-        self.activation_stats.deferred_batches +=
-            u64::from(self.next_pending_start().is_some_and(is_due));
+        test_stat!(
+            self.metrics.deferred_batches +=
+                u64::from(self.next_pending_start().is_some_and(is_due))
+        );
         self.text_engine.end_frame();
         changed
     }
@@ -81,11 +77,11 @@ impl HermesEngine {
                     .iter()
                     .any(|active| active.danmaku.text == item.text))
         {
-            self.filtered += 1;
+            test_stat!(self.metrics.filtered += 1);
             return ActivationResult::Consumed;
         }
         if self.active.len() >= self.config.max_active_danmaku {
-            self.dropped_due_to_capacity += 1;
+            test_stat!(self.metrics.dropped_due_to_capacity += 1);
             return ActivationResult::Consumed;
         }
         let mut danmaku = item.clone();
@@ -115,12 +111,12 @@ impl HermesEngine {
                     return ActivationResult::Deferred;
                 }
                 *sync_left -= 1;
-                self.activation_stats.synchronous_rasterizations += 1;
+                test_stat!(self.metrics.synchronous_rasterizations += 1);
                 self.text_engine
                     .rasterize_only(&danmaku.text, &danmaku.style, &danmaku.cache_key)
             };
             let Some(raster) = raster else {
-                self.dropped_due_to_text += 1;
+                test_stat!(self.metrics.dropped_due_to_text += 1);
                 return ActivationResult::Consumed;
             };
             let size = (
@@ -141,22 +137,19 @@ impl HermesEngine {
             &mut self.blocked_lanes,
         );
         if has_conflict && self.config.prevent_overlap && danmaku.priority == 0 {
-            self.dropped_due_to_capacity += 1;
+            test_stat!(self.metrics.dropped_due_to_capacity += 1);
             return ActivationResult::Consumed;
         }
         let Some(cached) = cached_hit
             .or_else(|| self.text_engine.install_rasterized(pending_raster.expect("rasterized")))
         else {
-            self.dropped_due_to_text += 1;
+            test_stat!(self.metrics.dropped_due_to_text += 1);
             return ActivationResult::Consumed;
         };
-        self.lane_conflicts += usize::from(has_conflict);
-        let spawn_time_ms = danmaku.timeline.start_time_ms;
         self.active.push(ActiveDanmaku::new(
             danmaku,
             lane,
             has_conflict,
-            spawn_time_ms,
             self.config.viewport_width_px,
             cached,
         ));

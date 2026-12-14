@@ -117,8 +117,8 @@ impl Danmaku {
 pub(crate) struct ActiveDanmaku {
     pub danmaku: Danmaku,
     pub lane: usize,
+    #[cfg(test)]
     pub lane_conflict: bool,
-    pub spawn_time_ms: u64,
     pub speed_px_per_sec: f32,
     pub cached_text: CachedText,
 }
@@ -127,8 +127,7 @@ impl ActiveDanmaku {
     pub fn new(
         danmaku: Danmaku,
         lane: usize,
-        lane_conflict: bool,
-        spawn_time_ms: u64,
+        _lane_conflict: bool,
         viewport_width_px: f32,
         cached_text: CachedText,
     ) -> Self {
@@ -136,8 +135,8 @@ impl ActiveDanmaku {
         Self {
             danmaku,
             lane,
-            lane_conflict,
-            spawn_time_ms,
+            #[cfg(test)]
+            lane_conflict: _lane_conflict,
             speed_px_per_sec,
             cached_text,
         }
@@ -150,7 +149,7 @@ impl ActiveDanmaku {
     pub fn left_px_at_us(&self, timestamp_us: u64, viewport_width_px: f32) -> f32 {
         left_px_at_us(
             self.danmaku.kind,
-            self.spawn_time_ms,
+            self.danmaku.timeline.start_time_ms,
             self.speed_px_per_sec,
             self.danmaku.measurement.width_px,
             timestamp_us,

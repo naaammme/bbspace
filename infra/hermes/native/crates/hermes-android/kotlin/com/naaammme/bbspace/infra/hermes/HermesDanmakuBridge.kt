@@ -7,14 +7,10 @@ object HermesDanmakuBridge {
         System.loadLibrary("hermes_android")
     }
 
-    external fun nativeCreate(
-        rasterizer: HermesDrawingCacheFiller,
-        viewportWidthPx: Float,
-        viewportHeightPx: Float
-    ): Long
+    external fun nativeCreate(rasterizer: HermesDrawingCacheFiller): Long
     external fun nativeDestroy(engineHandle: Long)
-    external fun nativeBindSurface(engineHandle: Long, surface: Surface): Boolean
-    external fun nativeUnbindSurface(engineHandle: Long): Boolean
+    external fun nativeBindSurface(engineHandle: Long, surface: Surface)
+    external fun nativeUnbindSurface(engineHandle: Long)
     external fun nativeResize(engineHandle: Long, widthPx: Int, heightPx: Int)
     external fun nativePlayback(engineHandle: Long, positionMs: Long, playing: Boolean, speed: Float)
     external fun nativeReplaceWindow(
@@ -36,13 +32,12 @@ object HermesDanmakuBridge {
         modes: IntArray,
         fontSizesPx: FloatArray,
         colors: IntArray
-    ): Boolean
-    external fun nativeSeekToUs(engineHandle: Long, timestampUs: Long): Int
+    )
+    external fun nativeSeekToUs(engineHandle: Long, timestampUs: Long)
     external fun nativeUpdateSettings(
         engineHandle: Long,
         trackHeightPx: Float,
-        topPaddingPx: Float,
-        bottomPaddingPx: Float,
+        bottomPaddingRatio: Float,
         horizontalGapPx: Float,
         maxActiveDanmaku: Int,
         preventOverlap: Boolean,
@@ -50,13 +45,11 @@ object HermesDanmakuBridge {
         textScale: Float,
         strokeScale: Float,
         scrollSpeed: Float
-    ): Boolean
+    )
     external fun nativeSetFilters(
         engineHandle: Long,
         blockedKindBits: Int,
-        keywords: Array<String>,
-        hideColored: Boolean,
         mergeDuplicates: Boolean
-    ): Boolean
+    )
     external fun nativeClear(engineHandle: Long)
 }

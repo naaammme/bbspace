@@ -18,12 +18,8 @@ pub(crate) struct AndroidEngineHandle {
 
 impl AndroidEngineHandle {
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-    pub(crate) fn new_with_rasterizer(
-        viewport_width_px: f32,
-        viewport_height_px: f32,
-        rasterizer: Arc<dyn TextRasterizer>,
-    ) -> Self {
-        let mut config = EngineConfig::new(viewport_width_px, viewport_height_px);
+    pub(crate) fn new_with_rasterizer(rasterizer: Arc<dyn TextRasterizer>) -> Self {
+        let mut config = EngineConfig::new(1.0, 1.0);
         config.max_candidates_per_advance = 32;
         config.max_synchronous_rasterizations_per_advance = 1;
         Self {

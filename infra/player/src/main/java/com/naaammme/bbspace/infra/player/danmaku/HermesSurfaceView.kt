@@ -37,7 +37,7 @@ internal class HermesSurfaceView(context: Context) :
     }
 
     fun start() {
-        engine = HermesDanmakuBridge.nativeCreate(HermesTextRasterizer(), 1f, 1f)
+        engine = HermesDanmakuBridge.nativeCreate(HermesTextRasterizer())
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -53,7 +53,6 @@ internal class HermesSurfaceView(context: Context) :
         lastWidth = width
         lastHeight = height
         HermesDanmakuBridge.nativeResize(engine, width, height)
-        updateSettings(height)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -79,12 +78,8 @@ internal class HermesSurfaceView(context: Context) :
         HermesDanmakuBridge.nativeSeekToUs(engine, positionMs.coerceAtLeast(0L) * 1_000L)
     }
 
-    fun replaceWindow(next: DanmakuWindow?, preserveActive: Boolean = false) {
+    fun replaceWindow(next: DanmakuWindow, preserveActive: Boolean = false) {
         if (window == next) return
-        if (next == null) {
-            if (!preserveActive) clear()
-            return
-        }
         val count = next.items.size
         val batch = DanmakuBatch(count)
         val timelines = LongArray(count * 2)
@@ -160,15 +155,13 @@ internal class HermesSurfaceView(context: Context) :
     fun applyConfig(next: DanmakuConfig) {
         if (config == next) return
         config = next
-        if (lastHeight > 0) updateSettings(lastHeight)
+        updateSettings(next)
         val blockedKinds = (if (next.showScrollRl) 0 else 1) or
             (if (next.showTop) 0 else 4) or (if (next.showBottom) 0 else 8)
-        HermesDanmakuBridge.nativeSetFilters(engine, blockedKinds, emptyArray(), false, next.mergeDuplicates)
+        HermesDanmakuBridge.nativeSetFilters(engine, blockedKinds, next.mergeDuplicates)
     }
 
-    private fun updateSettings(height: Int) {
-        val current = config ?: return
-        if (height <= 0) return
+    private fun updateSettings(current: DanmakuConfig) {
         val baseFontSizePx = fontSizePx(25)
         textPaint.textSize = baseFontSizePx * current.textScale
         val metrics = textPaint.fontMetrics
@@ -186,8 +179,7 @@ internal class HermesSurfaceView(context: Context) :
         HermesDanmakuBridge.nativeUpdateSettings(
             engine,
             ceil(metrics.descent - metrics.ascent) + 7f + extraStrokePx,
-            0f,
-            height * (1f - current.areaPercent / 100f),
+            1f - current.areaPercent / 100f,
             4f * density,
             maxActive,
             preventOverlap,

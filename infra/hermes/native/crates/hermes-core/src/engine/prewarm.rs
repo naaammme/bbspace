@@ -43,6 +43,7 @@ pub(crate) struct TextPrewarmer {
     submitted: HashSet<TextCacheKey>,
     cache: HashMap<TextCacheKey, RasterizedText>,
     order: VecDeque<(u64, TextCacheKey)>,
+    #[cfg(test)]
     hits: u64,
     jobs_scratch: Vec<PrewarmJob>,
 }
@@ -56,15 +57,18 @@ impl TextPrewarmer {
             submitted: HashSet::new(),
             cache: HashMap::new(),
             order: VecDeque::new(),
+            #[cfg(test)]
             hits: 0,
             jobs_scratch: Vec::new(),
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn cached_len(&self) -> usize {
         self.cache.len()
     }
 
+    #[cfg(test)]
     pub(crate) fn hits(&self) -> u64 {
         self.hits
     }
@@ -79,14 +83,14 @@ impl TextPrewarmer {
         self.cache.clear();
         self.cache_bytes = 0;
         self.order.clear();
-        self.hits = 0;
+        test_stat!(self.hits = 0);
     }
 
     pub(crate) fn take_cached(&mut self, key: &TextCacheKey) -> Option<RasterizedText> {
         let warmed = self.cache.remove(key)?;
         self.cache_bytes = self.cache_bytes.saturating_sub(warmed.pixels.len());
         self.trim_dead_order_head();
-        self.hits = self.hits.saturating_add(1);
+        test_stat!(self.hits = self.hits.saturating_add(1));
         Some(warmed)
     }
 

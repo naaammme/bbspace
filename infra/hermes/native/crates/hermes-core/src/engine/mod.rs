@@ -9,13 +9,26 @@ use hermes_text::FallbackRasterizer;
 use hermes_text::{TextEngine, TextRasterizer};
 use std::sync::Arc;
 
-use self::{activation::ActivationStats, prewarm::TextPrewarmer};
+use self::prewarm::TextPrewarmer;
+#[cfg(test)]
+use self::snapshot::EngineMetrics;
+
+// 测试统计及其参数求值都不进入正式构建。
+macro_rules! test_stat {
+    ($update:expr) => {
+        #[cfg(test)]
+        {
+            $update;
+        }
+    };
+}
 
 mod activation;
 mod lane;
 mod packet;
 mod prewarm;
 mod queue;
+#[cfg(test)]
 mod snapshot;
 
 const MAX_LIVE_ITEMS: usize = 4_096;
@@ -40,17 +53,13 @@ pub struct HermesEngine {
     min_active_end_ms: u64,
     now_ms: u64,
     now_us: u64,
-    dropped_due_to_capacity: usize,
-    dropped_due_to_text: usize,
-    activation_stats: ActivationStats,
-    filtered: usize,
     filters: DanmakuFilters,
-    advance_calls: u64,
-    lane_conflicts: usize,
     live_count: usize,
     next_live_prune_ms: u64,
     topology_dirty: bool,
     instance_buckets: [Vec<GlyphInstance>; 2],
+    #[cfg(test)]
+    metrics: EngineMetrics,
 }
 
 impl HermesEngine {
@@ -83,17 +92,13 @@ impl HermesEngine {
             min_active_end_ms: u64::MAX,
             now_ms: 0,
             now_us: 0,
-            dropped_due_to_capacity: 0,
-            dropped_due_to_text: 0,
-            activation_stats: ActivationStats::default(),
-            filtered: 0,
             filters: DanmakuFilters::default(),
-            advance_calls: 0,
-            lane_conflicts: 0,
             live_count: 0,
             next_live_prune_ms: 0,
             topology_dirty: false,
             instance_buckets: [Vec::new(), Vec::new()],
+            #[cfg(test)]
+            metrics: EngineMetrics::default(),
         }
     }
 
@@ -139,14 +144,16 @@ impl HermesEngine {
         if viewport_only_changed && !self.active.is_empty() {
             let viewport_width = self.config.viewport_width_px;
             self.active.retain_mut(|item| {
-                if item.lane >= self.config.track_count_for_kind(item.danmaku.kind) {
+                let tracks = self.config.track_count_for_kind(item.danmaku.kind);
+                let rows = lane::row_span(&item.danmaku, &self.config).min(tracks);
+                if item.lane + rows > tracks {
                     false
                 } else {
                     item.speed_px_per_sec = item.danmaku.speed_px_per_sec(viewport_width);
                     true
                 }
             });
-            self.sync_active_metrics();
+            self.refresh_min_active_end();
         }
         if text_config_changed || text_style_changed {
             self.prewarm.reset_generation();
@@ -218,7 +225,6 @@ impl HermesEngine {
         self.now_ms = timestamp_ms;
         self.now_us = timestamp_us;
         self.active.clear();
-        self.lane_conflicts = 0;
         self.min_active_end_ms = u64::MAX;
         self.rewind_pending(timestamp_ms, include_history);
         self.topology_dirty = true;
@@ -236,12 +242,7 @@ impl HermesEngine {
         self.pending_needs_sort = false;
         self.now_ms = 0;
         self.now_us = 0;
-        self.dropped_due_to_capacity = 0;
-        self.dropped_due_to_text = 0;
-        self.activation_stats = ActivationStats::default();
-        self.filtered = 0;
-        self.advance_calls = 0;
-        self.lane_conflicts = 0;
+        test_stat!(self.metrics = EngineMetrics::default());
         self.live_count = 0;
         self.topology_dirty = true;
     }
@@ -308,7 +309,7 @@ impl HermesEngine {
         if self.live_count != 0 && (effective_now_ms >= self.next_live_prune_ms || became_idle) {
             self.prune_live(effective_now_ms);
         }
-        self.advance_calls = self.advance_calls.saturating_add(1);
+        test_stat!(self.metrics.advance_calls = self.metrics.advance_calls.saturating_add(1));
         self.enqueue_prewarm(self.now_ms);
     }
 
@@ -320,7 +321,7 @@ impl HermesEngine {
         self.active.retain(|item| !item.finished_at(timestamp_ms));
         let changed = self.active.len() != before;
         if changed {
-            self.sync_active_metrics();
+            self.refresh_min_active_end();
         }
         changed
     }
@@ -330,20 +331,18 @@ impl HermesEngine {
         self.active.retain(|item| self.filters.allows(&item.danmaku));
         let removed = before - self.active.len();
         if removed != 0 {
-            self.filtered += removed;
-            self.sync_active_metrics();
+            test_stat!(self.metrics.filtered += removed);
+            self.refresh_min_active_end();
         }
     }
 
-    fn sync_active_metrics(&mut self) {
-        let mut next_min = u64::MAX;
-        let mut lane_conflicts = 0;
-        for item in &self.active {
-            next_min = next_min.min(item.danmaku.timeline.end_time_ms());
-            lane_conflicts += usize::from(item.lane_conflict);
-        }
-        self.min_active_end_ms = next_min;
-        self.lane_conflicts = lane_conflicts;
+    fn refresh_min_active_end(&mut self) {
+        self.min_active_end_ms = self
+            .active
+            .iter()
+            .map(|item| item.danmaku.timeline.end_time_ms())
+            .min()
+            .unwrap_or(u64::MAX);
     }
 
     /// GPU 设备重建后重置图集与活跃引用（保留后台 prewarm 位图缓存以加速恢复）。

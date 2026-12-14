@@ -86,6 +86,6 @@ pub(crate) fn assign_lane(
     (selected, minimum_collisions > 0)
 }
 
-fn row_span(item: &Danmaku, config: &EngineConfig) -> usize {
+pub(super) fn row_span(item: &Danmaku, config: &EngineConfig) -> usize {
     ((item.measurement.height_px / config.track_height_px).ceil() as usize).max(1)
 }

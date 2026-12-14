@@ -1,10 +1,26 @@
 use super::HermesEngine;
-use crate::frame::EngineStats;
-#[cfg(test)]
-use crate::frame::{FrameDanmaku, FrameSnapshot};
+use crate::frame::{EngineStats, FrameDanmaku, FrameSnapshot};
+
+#[derive(Default)]
+pub(super) struct EngineMetrics {
+    pub(super) dropped_due_to_capacity: usize,
+    pub(super) dropped_due_to_text: usize,
+    pub(super) deferred_batches: u64,
+    pub(super) synchronous_rasterizations: u64,
+    pub(super) filtered: usize,
+    pub(super) advance_calls: u64,
+}
+
+impl EngineMetrics {
+    pub(super) fn reset_window(&mut self) {
+        *self = Self {
+            advance_calls: self.advance_calls,
+            ..Self::default()
+        };
+    }
+}
 
 impl HermesEngine {
-    #[cfg(test)]
     pub fn snapshot(&self) -> FrameSnapshot {
         let mut active = self
             .active
@@ -44,17 +60,17 @@ impl HermesEngine {
         EngineStats {
             queued: self.pending.len().saturating_sub(self.next_pending),
             active: self.active.len(),
-            lane_conflicts: self.lane_conflicts,
-            dropped_due_to_capacity: self.dropped_due_to_capacity,
-            dropped_due_to_text: self.dropped_due_to_text,
-            filtered: self.filtered,
+            lane_conflicts: self.active.iter().filter(|item| item.lane_conflict).count(),
+            dropped_due_to_capacity: self.metrics.dropped_due_to_capacity,
+            dropped_due_to_text: self.metrics.dropped_due_to_text,
+            filtered: self.metrics.filtered,
             cached_text_entries: text_stats.cached_text_entries,
             prewarmed_text_bitmaps: self.prewarm.cached_len(),
             prewarm_hits: self.prewarm.hits(),
             evicted_atlas_pages: text_stats.evicted_atlas_pages,
-            advance_calls: self.advance_calls,
-            activation_budget_deferrals: self.activation_stats.deferred_batches,
-            synchronous_rasterizations: self.activation_stats.synchronous_rasterizations,
+            advance_calls: self.metrics.advance_calls,
+            activation_budget_deferrals: self.metrics.deferred_batches,
+            synchronous_rasterizations: self.metrics.synchronous_rasterizations,
         }
     }
 }

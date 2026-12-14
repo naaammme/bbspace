@@ -84,7 +84,7 @@ fn pruning_live_keeps_window_seek_and_preserves_only_unexpired_live() {
     config.text_worker.worker_threads = 0;
     config.scroll_speed = 0.5;
     let mut engine = HermesEngine::new(config);
-    engine.replace_window(vec![sample("vod", 0)], false);
+    engine.replace_window(vec![sample("vod", 0)]);
     engine.append_live_batch([
         sample("expired", 0).with_kind(DanmakuKind::Top),
         sample("still visible", 0),
@@ -105,14 +105,7 @@ fn pruning_live_keeps_window_seek_and_preserves_only_unexpired_live() {
         .active
         .iter()
         .any(|item| item.text.as_ref() == "expired"));
-    engine.advance(now);
-    engine.replace_window(vec![], true);
-    let replaced = engine.update(now);
-    assert_eq!(replaced.active.len(), 1);
-    assert_eq!(replaced.active[0].text.as_ref(), "still visible");
-    assert_eq!(replaced.stats.queued, 1);
-
-    engine.replace_window(vec![], false);
+    engine.replace_window(vec![]);
     assert_eq!(engine.live_count, 0);
     assert!(engine.pending.is_empty());
 }
@@ -152,6 +145,38 @@ fn preserves_danmaku_when_no_lane_can_avoid_a_collision() {
     assert_eq!(snapshot.active[0].lane, 0);
     assert_eq!(snapshot.active[1].lane, 0);
     assert_eq!(snapshot.stats.lane_conflicts, 1);
+
+    engine.advance(4_000);
+    assert_eq!(engine.stats().lane_conflicts, 0);
+}
+
+#[test]
+fn replacing_a_window_keeps_advance_count_until_clear() {
+    let mut config = EngineConfig::new(960.0, 120.0);
+    config.max_active_danmaku = 1;
+    let mut engine = HermesEngine::new(config);
+    engine.replace_window(vec![sample("a", 0), sample("b", 0)]);
+    engine.advance(0);
+    assert_eq!(engine.stats().dropped_due_to_capacity, 1);
+
+    engine.replace_window(vec![]);
+    let stats = engine.stats();
+    assert_eq!(stats.dropped_due_to_capacity, 0);
+    assert_eq!(stats.advance_calls, 1);
+
+    engine.clear();
+    assert_eq!(engine.stats().advance_calls, 0);
+}
+
+#[test]
+fn bottom_padding_is_normalized_to_the_viewport_on_config_update() {
+    let mut engine = HermesEngine::new(EngineConfig::new(960.0, 120.0));
+    for (padding, expected) in [(150.0, 120.0), (-30.0, 0.0), (60.0, 60.0), (f32::NAN, 0.0)] {
+        let mut config = engine.config().clone();
+        config.bottom_padding_px = padding;
+        engine.update_config(config);
+        assert_eq!(engine.config().bottom_padding_px, expected);
+    }
 }
 
 #[test]
@@ -208,21 +233,15 @@ fn filter_and_density_changes_preserve_unaffected_active_danmaku() {
     let mut config = EngineConfig::new(960.0, 160.0);
     config.track_height_px = 40.0;
     let mut engine = HermesEngine::new(config.clone());
-    engine.replace_window(
-        vec![
-            sample("scroll-a", 0),
-            sample("scroll-b", 0),
-            sample("top", 0).with_kind(DanmakuKind::Top),
-        ],
-        false,
-    );
+    engine.replace_window(vec![
+        sample("scroll-a", 0),
+        sample("scroll-b", 0),
+        sample("top", 0).with_kind(DanmakuKind::Top),
+    ]);
     let before = engine.update(500);
     let top_before = before.active.iter().find(|i| i.kind == DanmakuKind::Top).unwrap().clone();
 
-    engine.set_filters(DanmakuFilters {
-        blocked_kinds: vec![DanmakuKind::ScrollRl],
-        ..DanmakuFilters::default()
-    });
+    engine.set_filters(DanmakuFilters::default().block_kind(DanmakuKind::ScrollRl));
     // 关闭滚动弹幕：滚动弹幕立刻消失，顶部弹幕原地保留且无需重新激活。
     assert_eq!(engine.active_count(), 1);
     let after_hide = engine.snapshot();
@@ -265,17 +284,43 @@ fn tall_fixed_danmaku_reserves_its_full_height() {
 }
 
 #[test]
+fn tall_danmaku_overflowing_after_viewport_shrink_is_pruned() {
+    let mut config = EngineConfig::new(960.0, 160.0);
+    config.track_height_px = 40.0;
+    let mut engine = HermesEngine::new(config.clone());
+    engine.enqueue(sample("lane0", 0));
+    engine.enqueue(sample("lane1", 0));
+    let mut tall = sample("tall-at-lane2", 0);
+    tall.measurement.height_px = 70.0;
+    engine.enqueue(tall);
+
+    let before = engine.update(0);
+    assert_eq!(before.active.len(), 3);
+
+    config.viewport_height_px = 120.0;
+    engine.update_config(config);
+    let after = engine.snapshot();
+    assert!(!after.active.iter().any(|i| i.text.as_ref() == "tall-at-lane2"));
+    assert_eq!(after.active.len(), 2);
+}
+
+#[test]
 fn filter_changes_rebuild_current_items_and_apply_to_new_live_items() {
     use crate::DanmakuFilters;
 
     let mut engine = HermesEngine::new(EngineConfig::new(960.0, 144.0));
-    engine.replace_window(vec![sample("blocked word", 0), sample("keep", 0)], true);
+    engine.replace_window(vec![
+        sample("blocked top", 0).with_kind(DanmakuKind::Top),
+        sample("keep", 0),
+    ]);
     engine.update(500);
-    engine.set_filters(DanmakuFilters {
-        blocked_keywords: vec!["blocked".into()],
-        merge_duplicates: true,
-        ..DanmakuFilters::default()
-    });
+    engine.set_filters(
+        DanmakuFilters {
+            merge_duplicates: true,
+            ..DanmakuFilters::default()
+        }
+        .block_kind(DanmakuKind::Top),
+    );
     engine.append_live_batch([sample("keep", 600)]);
     let filtered = engine.update(600);
     assert_eq!(filtered.active.len(), 1);
@@ -301,7 +346,7 @@ fn removes_finished_danmaku() {
 #[test]
 fn appending_window_preserves_active_danmaku() {
     let mut engine = HermesEngine::new(EngineConfig::new(960.0, 120.0));
-    engine.replace_window(vec![sample("active", 0)], false);
+    engine.replace_window(vec![sample("active", 0)]);
     engine.update(1_000);
 
     engine.append_window(vec![sample("next", 2_000)]);
@@ -326,7 +371,7 @@ fn pending_window_is_not_limited_by_active_capacity() {
         .map(|second| sample("queued", second * 1_000))
         .collect();
 
-    engine.replace_window(items, false);
+    engine.replace_window(items);
 
     assert_eq!(engine.stats().queued, 100);
     assert_eq!(engine.stats().dropped_due_to_capacity, 0);
@@ -338,14 +383,11 @@ fn seek_distributes_active_items_across_lanes_without_overlap() {
     config.track_height_px = 40.0;
     config.horizontal_gap_px = 24.0;
     let mut engine = HermesEngine::new(config);
-    engine.replace_window(
-        vec![
-            sample("first", 1_000),
-            sample("second", 1_050),
-            sample("third", 1_100),
-        ],
-        false,
-    );
+    engine.replace_window(vec![
+        sample("first", 1_000),
+        sample("second", 1_050),
+        sample("third", 1_100),
+    ]);
 
     let snapshot = engine.seek_to(3_000);
     let lanes = snapshot
@@ -540,7 +582,7 @@ fn text_scale_and_speed_apply_to_existing_window_without_resubmitting() {
     let fixed = sample("fixed", 0).with_kind(DanmakuKind::Top);
     let upcoming = sample("upcoming", 3_000);
     let base_size = moving.style.font_size_px;
-    engine.replace_window(vec![moving, fixed, upcoming], false);
+    engine.replace_window(vec![moving, fixed, upcoming]);
     engine.advance(1_000);
     let before = engine.snapshot();
     let moving_before = before
@@ -598,7 +640,7 @@ fn stroke_scale_updates_and_disables_stroke_without_mutating_pending() {
     let mut style = TextStyle::new(30.0);
     style.stroke = Some(StrokeStyle::new(2.0, Rgba8::BLACK));
     let item = Danmaku::new("stroked", 0, 4_000, TextMeasurement::new(160.0, 40.0), style);
-    engine.replace_window(vec![item], false);
+    engine.replace_window(vec![item]);
     engine.advance(500);
 
     config.stroke_scale = 2.0;
@@ -628,16 +670,13 @@ fn prewarm_worker_warms_lookahead_items_before_activation() {
     config.text_worker.prewarm_lookahead_ms = 5_000;
     config.text_scale = 1.5;
     let mut engine = HermesEngine::new(config);
-    engine.replace_window(
-        vec![Danmaku::new(
-            "prewarm me",
-            1_000,
-            4_000,
-            TextMeasurement::new(0.0, 0.0),
-            TextStyle::default(),
-        )],
-        false,
-    );
+    engine.replace_window(vec![Danmaku::new(
+        "prewarm me",
+        1_000,
+        4_000,
+        TextMeasurement::new(0.0, 0.0),
+        TextStyle::default(),
+    )]);
 
     for _ in 0..80 {
         if engine.drain_prewarm() > 0 {
@@ -700,14 +739,11 @@ fn burst_defers_in_timeline_order_and_keeps_same_timestamp_priority() {
     config.text_worker.worker_threads = 0;
     config.max_candidates_per_advance = 2;
     let mut engine = HermesEngine::new(config);
-    engine.replace_window(
-        vec![
-            sample("low", 1_000),
-            sample("high", 1_000).with_priority(2),
-            sample("middle", 1_000).with_priority(1),
-        ],
-        false,
-    );
+    engine.replace_window(vec![
+        sample("low", 1_000),
+        sample("high", 1_000).with_priority(2),
+        sample("middle", 1_000).with_priority(1),
+    ]);
 
     engine.advance(1_000);
     assert_eq!(
@@ -732,7 +768,7 @@ fn paused_seek_drains_cold_text_in_bounded_batches() {
     config.text_worker.worker_threads = 0;
     config.max_synchronous_rasterizations_per_advance = 1;
     let mut engine = HermesEngine::new(config);
-    engine.replace_window(vec![sample("a", 0), sample("b", 0)], false);
+    engine.replace_window(vec![sample("a", 0), sample("b", 0)]);
 
     engine.reposition_us(1_000_000);
     assert_eq!(engine.stats().synchronous_rasterizations, 0);
@@ -779,7 +815,7 @@ fn deferred_text_that_expires_is_not_rasterized() {
     config.text_worker.worker_threads = 0;
     config.max_synchronous_rasterizations_per_advance = 1;
     let mut engine = HermesEngine::new(config);
-    engine.replace_window(vec![sample("a", 0), sample("b", 0)], false);
+    engine.replace_window(vec![sample("a", 0), sample("b", 0)]);
 
     engine.advance(0);
     engine.advance(4_000);
@@ -933,7 +969,7 @@ fn prevent_overlap_drop_does_not_pollute_atlas_or_dirty_uploads() {
 #[test]
 fn blank_items_never_enter_window_or_live_queues() {
     let mut engine = HermesEngine::new(EngineConfig::new(960.0, 240.0));
-    engine.replace_window(vec![sample(" \t", 0), sample("vod", 100)], false);
+    engine.replace_window(vec![sample(" \t", 0), sample("vod", 100)]);
     engine.append_live_batch([sample("", 0), sample("\u{3000}", 0), sample("live", 50)]);
     assert_eq!(engine.live_count, 1);
     assert_eq!(engine.stats().queued, 2);
@@ -943,7 +979,7 @@ fn blank_items_never_enter_window_or_live_queues() {
 #[test]
 fn empty_seek_stops_requesting_redraw_when_surface_is_already_empty() {
     let mut engine = HermesEngine::new(EngineConfig::new(960.0, 240.0));
-    engine.replace_window(vec![sample("later", 5_000)], false);
+    engine.replace_window(vec![sample("later", 5_000)]);
     engine.seek_forward_us(1_000_000);
     engine.advance(1_000);
     let mut packet = RenderPacket::default();
@@ -983,10 +1019,7 @@ fn backward_seek_prunes_stale_prewarm_entries_from_future_window() {
     config.text_worker.worker_threads = 1;
     config.text_worker.prewarm_lookahead_ms = 5_000;
     let mut engine = HermesEngine::new(config);
-    engine.replace_window(
-        vec![sample("early", 12_000), sample("late", 1_802_000)],
-        false,
-    );
+    engine.replace_window(vec![sample("early", 12_000), sample("late", 1_802_000)]);
     engine.seek(1_800_000);
     for _ in 0..80 {
         if engine.drain_prewarm() > 0 {
@@ -1006,7 +1039,7 @@ fn seamless_window_rollover_keeps_active_items_and_skips_past_new_window_items()
     let mut config = EngineConfig::new(960.0, 120.0);
     config.text_worker.worker_threads = 0;
     let mut engine = HermesEngine::new(config);
-    engine.replace_window(vec![sample("tail-of-seg1", 358_000)], false);
+    engine.replace_window(vec![sample("tail-of-seg1", 358_000)]);
     engine.advance(360_400);
     assert_eq!(engine.active_count(), 1);
 
@@ -1057,7 +1090,7 @@ fn expired_backlog_does_not_consume_activation_budget() {
         .collect();
     items.push(sample("live-a", 10_000));
     items.push(sample("live-b", 10_050));
-    engine.replace_window(items, false);
+    engine.replace_window(items);
 
     let snapshot = engine.update(10_100);
     assert_eq!(snapshot.active.len(), 2);
@@ -1103,10 +1136,7 @@ fn prewarm_at_warms_upcoming_items_during_idle_gap_and_skips_expired() {
     config.text_worker.worker_threads = 1;
     config.text_worker.prewarm_lookahead_ms = 4_000;
     let mut engine = HermesEngine::new(config);
-    engine.replace_window(
-        vec![sample("expired-gap", 10_000), sample("upcoming-burst", 40_000)],
-        false,
-    );
+    engine.replace_window(vec![sample("expired-gap", 10_000), sample("upcoming-burst", 40_000)]);
     engine.advance(0);
     assert_eq!(engine.stats().prewarmed_text_bitmaps, 0);
 

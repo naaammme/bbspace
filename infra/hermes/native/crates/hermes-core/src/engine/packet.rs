@@ -73,11 +73,11 @@ impl HermesEngine {
         self.text_engine
             .peek_dirty_atlas_pages(&mut packet.atlas_pages);
 
-        packet.timestamp_ms = self.now_ms;
         packet.viewport_width_px = self.config.viewport_width_px;
         packet.viewport_height_px = self.config.viewport_height_px;
         #[cfg(test)]
         {
+            packet.timestamp_ms = self.now_ms;
             packet.stats = self.stats();
         }
     }

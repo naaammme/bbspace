@@ -198,6 +198,7 @@ impl TextEngine {
         Some(cached)
     }
 
+    #[cfg(test)]
     pub fn prepare_text(
         &mut self,
         text: &str,

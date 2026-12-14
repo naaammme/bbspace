@@ -1,34 +1,39 @@
 use crate::{Danmaku, DanmakuKind};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DanmakuFilters {
-    pub blocked_kinds: Vec<DanmakuKind>,
-    pub blocked_keywords: Vec<String>,
-    pub hide_colored: bool,
+    pub(crate) blocked_kinds: u8,
     pub merge_duplicates: bool,
 }
 
 impl DanmakuFilters {
+    pub const fn from_bits(blocked_kind_bits: u8, merge_duplicates: bool) -> Self {
+        Self {
+            blocked_kinds: blocked_kind_bits & 0x0F,
+            merge_duplicates,
+        }
+    }
+
+    pub const fn block_kind(mut self, kind: DanmakuKind) -> Self {
+        self.blocked_kinds |= kind_bit(kind);
+        self
+    }
+
     pub fn allows(&self, item: &Danmaku) -> bool {
-        let fill = item.style.fill;
-        !self.blocked_kinds.contains(&item.kind)
-            && (!self.hide_colored || [fill.r, fill.g, fill.b] == [255; 3])
-            && !self
-                .blocked_keywords
-                .iter()
-                .any(|keyword| !keyword.is_empty() && item.text.contains(keyword.as_str()))
+        self.blocked_kinds & kind_bit(item.kind) == 0
     }
 
     pub(crate) fn relaxed_from(&self, previous: &Self) -> bool {
-        previous
-            .blocked_kinds
-            .iter()
-            .any(|kind| !self.blocked_kinds.contains(kind))
-            || previous
-                .blocked_keywords
-                .iter()
-                .any(|keyword| !keyword.is_empty() && !self.blocked_keywords.contains(keyword))
-            || (previous.hide_colored && !self.hide_colored)
+        (previous.blocked_kinds & !self.blocked_kinds) != 0
             || (previous.merge_duplicates && !self.merge_duplicates)
+    }
+}
+
+const fn kind_bit(kind: DanmakuKind) -> u8 {
+    match kind {
+        DanmakuKind::ScrollRl => 1 << 0,
+        DanmakuKind::ScrollLr => 1 << 1,
+        DanmakuKind::Top => 1 << 2,
+        DanmakuKind::Bottom => 1 << 3,
     }
 }

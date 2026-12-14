@@ -6,6 +6,7 @@ use hermes_text::{TextCacheKey, TextStyle};
 #[cfg(test)]
 use std::sync::Arc;
 
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct EngineStats {
     pub queued: usize,
@@ -85,6 +86,7 @@ pub struct RenderBatch {
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RenderPacket {
+    #[cfg(test)]
     pub timestamp_ms: u64,
     pub viewport_width_px: f32,
     pub viewport_height_px: f32,
