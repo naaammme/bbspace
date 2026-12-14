@@ -14,6 +14,8 @@ import com.naaammme.bbspace.infra.hermes.HermesDanmakuBridge
 import com.naaammme.bbspace.infra.hermes.HermesTextRasterizer
 import java.io.ByteArrayOutputStream
 import kotlin.math.ceil
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal class HermesSurfaceView(context: Context) :
     SurfaceView(context), SurfaceHolder.Callback {
@@ -65,7 +67,7 @@ internal class HermesSurfaceView(context: Context) :
         lastWidth = 0
         lastHeight = 0
         holder.removeCallback(this)
-        // nativeDestroy 会停止渲染线程并在退出前同步解绑 Surface，无需提前再阻塞一次 unbind。
+        // 调用方先 removeView，已同步触发 surfaceDestroyed 解绑 Surface；nativeDestroy 只异步收尾渲染线程。
         HermesDanmakuBridge.nativeDestroy(engine)
         engine = 0L
     }
@@ -78,8 +80,27 @@ internal class HermesSurfaceView(context: Context) :
         HermesDanmakuBridge.nativeSeekToUs(engine, positionMs.coerceAtLeast(0L) * 1_000L)
     }
 
-    fun replaceWindow(next: DanmakuWindow, preserveActive: Boolean = false) {
+    suspend fun replaceWindow(next: DanmakuWindow, preserveActive: Boolean = false) {
         if (window == next) return
+        if (!preserveActive) clear()
+        val packed = withContext(Dispatchers.Default) { packWindow(next) }
+        if (HermesDanmakuBridge.nativeReplaceWindow(
+                engine,
+                packed.textBytes,
+                packed.batch.textLengths,
+                packed.timelines,
+                packed.batch.modes,
+                packed.batch.sizes,
+                packed.batch.colors,
+                packed.priorities,
+                preserveActive
+            )
+        ) {
+            window = next
+        }
+    }
+
+    private fun packWindow(next: DanmakuWindow): PackedWindow {
         val count = next.items.size
         val batch = DanmakuBatch(count)
         val timelines = LongArray(count * 2)
@@ -90,20 +111,7 @@ internal class HermesSurfaceView(context: Context) :
             timelines[index * 2 + 1] = durationMs(item.mode)
             priorities[index] = if (item.pool == 0) 0 else 1
         }
-        if (HermesDanmakuBridge.nativeReplaceWindow(
-                engine,
-                batch.text.toByteArray(),
-                batch.textLengths,
-                timelines,
-                batch.modes,
-                batch.sizes,
-                batch.colors,
-                priorities,
-                preserveActive
-            )
-        ) {
-            window = next
-        }
+        return PackedWindow(batch, batch.text.toByteArray(), timelines, priorities)
     }
 
     fun appendLive(items: List<LiveRoomMessage>) {
@@ -126,6 +134,13 @@ internal class HermesSurfaceView(context: Context) :
             batch.colors
         )
     }
+
+    private class PackedWindow(
+        val batch: DanmakuBatch,
+        val textBytes: ByteArray,
+        val timelines: LongArray,
+        val priorities: IntArray
+    )
 
     private inner class DanmakuBatch(count: Int) {
         val text = ByteArrayOutputStream(count * 24)

@@ -73,8 +73,6 @@ fun VodDanmakuOverlay(
     LaunchedEffect(view, player, session.sourceKey, session.window, seekEventId) {
         val position = player.currentPosition
         val needSeek = lastSourceKey != session.sourceKey || lastSeekEventId != seekEventId
-        lastSourceKey = session.sourceKey
-        lastSeekEventId = seekEventId
         val matched = session.window?.takeIf { it.id == position.toDanmakuWindowId() }
         if (needSeek) {
             if (matched != null) {
@@ -82,10 +80,12 @@ fun VodDanmakuOverlay(
             } else {
                 view.clear()
             }
-            view.seekTo(position)
+            view.seekTo(player.currentPosition)
         } else if (matched != null) {
             view.replaceWindow(matched, preserveActive = true)
         }
+        lastSourceKey = session.sourceKey
+        lastSeekEventId = seekEventId
     }
     LaunchedEffect(view, player, progressMs) {
         if (player.isPlaying) view.syncPlayback(player)

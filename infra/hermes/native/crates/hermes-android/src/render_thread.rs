@@ -2,7 +2,7 @@ use hermes_core::{Danmaku, DanmakuFilters, EngineConfig, TextRasterizer};
 use std::ffi::c_void;
 use std::ptr;
 use std::sync::{mpsc, Arc};
-use std::thread::{self, JoinHandle};
+use std::thread;
 use std::time::Instant;
 
 mod render_loop;
@@ -10,7 +10,6 @@ mod render_loop;
 pub(crate) struct AndroidRenderThread {
     commands: mpsc::Sender<RenderCommand>,
     looper: *mut ndk_sys::ALooper,
-    worker: Option<JoinHandle<()>>,
 }
 
 // SAFETY: `ALooper_wake` and `ALooper_release` are thread-safe per Android NDK documentation.
@@ -64,7 +63,7 @@ impl AndroidRenderThread {
     pub(crate) fn new(rasterizer: Arc<dyn TextRasterizer>) -> Result<Self, String> {
         let (commands, receiver) = mpsc::channel();
         let (looper_tx, looper_rx) = mpsc::channel::<usize>();
-        let worker = thread::Builder::new()
+        thread::Builder::new()
             .name("HermesRender".to_string())
             .spawn(move || {
                 render_loop::render_loop(receiver, looper_tx, rasterizer);
@@ -74,11 +73,7 @@ impl AndroidRenderThread {
             .recv()
             .map(|addr| addr as *mut ndk_sys::ALooper)
             .unwrap_or(ptr::null_mut());
-        Ok(Self {
-            commands,
-            looper,
-            worker: Some(worker),
-        })
+        Ok(Self { commands, looper })
     }
 
     pub(crate) fn send(&self, command: RenderCommand) -> bool {
@@ -112,11 +107,10 @@ impl AndroidRenderThread {
 
 impl Drop for AndroidRenderThread {
     fn drop(&mut self) {
+        // 依赖 Kotlin 侧在 nativeDestroy 前经 surfaceDestroyed 同步解绑 Surface；此处仅发 Shutdown 并立即返回，
+        // 将 VkDevice 销毁与预热线程回收留在渲染线程后台收尾，避免阻塞主线程。
         let _ = self.commands.send(RenderCommand::Shutdown);
         self.wake_looper();
-        if let Some(worker) = self.worker.take() {
-            let _ = worker.join();
-        }
         if !self.looper.is_null() {
             unsafe { ndk_sys::ALooper_release(self.looper) };
             self.looper = ptr::null_mut();

@@ -62,8 +62,8 @@ impl VulkanBackend {
             .filter(|_| self.surface != vk::SurfaceKHR::null())
         {
             unsafe {
-                let _ = device_ctx.device.device_wait_idle();
                 if let Some(sw) = self.swapchain.take() {
+                    let _ = device_ctx.device.device_wait_idle();
                     swapchain::destroy_swapchain_state(&device_ctx.device, sw);
                 }
                 runtime::destroy_surface(
