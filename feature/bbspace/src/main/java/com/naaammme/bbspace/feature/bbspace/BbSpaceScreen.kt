@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -46,10 +47,12 @@ import com.naaammme.bbspace.core.model.LiveRoute
 import com.naaammme.bbspace.core.model.PUBLISHED_RECORD_KIND_LIVE_DANMAKU
 import com.naaammme.bbspace.core.model.PUBLISHED_RECORD_KIND_VIDEO_DANMAKU
 import com.naaammme.bbspace.core.model.PublishedRecord
+import com.naaammme.bbspace.core.model.SpaceRoute
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.model.VideoTargetTool
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.feature.bbspace.footprint.CommentFootprintPane
+import com.naaammme.bbspace.feature.bbspace.historyname.HistoryNamePane
 import com.naaammme.bbspace.feature.bbspace.playback.PlaybackHistoryPane
 import com.naaammme.bbspace.feature.bbspace.playback.PlaybackHistoryViewModel
 import com.naaammme.bbspace.feature.bbspace.publishedrecord.PublishedRecordPane
@@ -159,6 +162,7 @@ fun BbSpaceScreen(
                                 BbSpacePage.PLAYBACK_HISTORY -> "播放历史(${playbackHistoryState.items.size})"
                                 BbSpacePage.PUBLISHED_RECORD -> "我发布的(${publishedRecordState.totalCount})"
                                 BbSpacePage.COMMENT_FOOTPRINT -> "评论足迹"
+                                BbSpacePage.HISTORY_NAME -> "历史昵称查询"
                                 else -> ""
                             }
                         )
@@ -214,6 +218,7 @@ fun BbSpaceScreen(
                             showFootprintWarning = true
                             pushPage(BbSpacePage.COMMENT_FOOTPRINT)
                         },
+                        onOpenHistoryName = { pushPage(BbSpacePage.HISTORY_NAME) },
                         onOpenToy = { navigator.openWeb(TOY_URL) }
                     )
                 }
@@ -271,6 +276,17 @@ fun BbSpaceScreen(
                         )
                     }
                 }
+                BbSpacePage.HISTORY_NAME -> {
+                    HistoryNamePane(
+                        onOpenSpace = { uid, name ->
+                            navigator.openSpace(SpaceRoute(mid = uid, name = name))
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .padding(horizontal = 16.dp)
+                    )
+                }
             }
         }
     }
@@ -282,6 +298,7 @@ private fun BbSpaceHomePane(
     onOpenPlaybackHistory: () -> Unit,
     onOpenPublishedRecord: () -> Unit,
     onOpenCommentFootprint: () -> Unit,
+    onOpenHistoryName: () -> Unit,
     onOpenToy: () -> Unit
 ) {
     Column(
@@ -308,6 +325,13 @@ private fun BbSpaceHomePane(
             icon = Icons.Default.DateRange,
             modifier = Modifier.fillMaxWidth(),
             onClick = onOpenCommentFootprint
+        )
+        BbSpaceEntryCard(
+            title = "历史昵称查询",
+            subtitle = "通过 UID 查历史昵称或昵称反查 UID",
+            icon = Icons.Default.Search,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onOpenHistoryName
         )
         BbSpaceEntryCard(
             title = "Toy",
@@ -372,5 +396,6 @@ private enum class BbSpacePage {
     PLAYBACK_HISTORY,
     PUBLISHED_RECORD,
     COMMENT_DETAIL,
-    COMMENT_FOOTPRINT
+    COMMENT_FOOTPRINT,
+    HISTORY_NAME
 }
