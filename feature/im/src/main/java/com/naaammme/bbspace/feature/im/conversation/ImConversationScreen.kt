@@ -30,7 +30,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -47,6 +49,8 @@ import com.naaammme.bbspace.core.designsystem.component.BiliAsyncImage
 import com.naaammme.bbspace.core.designsystem.component.BiliImageVariant
 import com.naaammme.bbspace.core.designsystem.component.BiliRichText
 import com.naaammme.bbspace.core.designsystem.component.CoverImage
+import com.naaammme.bbspace.core.designsystem.component.PreviewImage
+import com.naaammme.bbspace.core.designsystem.component.PreviewImageDialog
 import com.naaammme.bbspace.core.designsystem.component.copyTextOnLongPress
 import com.naaammme.bbspace.core.model.ImMessage
 import com.naaammme.bbspace.core.model.ImMsgType
@@ -235,6 +239,7 @@ private fun MessageContent(
     onOpenVideo: (VideoTarget) -> Unit
 ) {
     val message = item.message
+    val imageUrl = message.imageUrl
     Column(
         horizontalAlignment = if (message.isSelf) Alignment.End else Alignment.Start
     ) {
@@ -379,8 +384,10 @@ private fun MessageContent(
                 RecallFlag(message.isRecalled)
             }
 
-            !message.imageUrl.isNullOrBlank() -> {
+            !imageUrl.isNullOrBlank() -> {
+                var showPreview by remember { mutableStateOf(false) }
                 Surface(
+                    onClick = { showPreview = true },
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
@@ -388,7 +395,7 @@ private fun MessageContent(
                 ) {
                     Box(modifier = Modifier.aspectRatio(item.imageRatio)) {
                         BiliAsyncImage(
-                            url = message.imageUrl,
+                            url = imageUrl,
                             contentDescription = "图片消息",
                             modifier = Modifier.fillMaxSize(),
                             variant = BiliImageVariant.PreviewThumb,
@@ -401,6 +408,13 @@ private fun MessageContent(
                                 .padding(end = 6.dp, bottom = 4.dp)
                         )
                     }
+                }
+                if (showPreview) {
+                    PreviewImageDialog(
+                        images = listOf(PreviewImage(imageUrl, message.imageWidth.toFloat(), message.imageHeight.toFloat())),
+                        startIdx = 0,
+                        onDismiss = { showPreview = false }
+                    )
                 }
                 RecallFlag(message.isRecalled)
             }
