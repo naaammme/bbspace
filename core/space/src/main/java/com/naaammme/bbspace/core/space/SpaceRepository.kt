@@ -321,6 +321,11 @@ class SpaceRepository @Inject constructor(
                         title = title,
                         cover = cover,
                         author = item.optString("author").ifBlank { null },
+                        badge = item.optJSONArray("badges")?.let { badges ->
+                            (0 until badges.length()).firstNotNullOfOrNull { index ->
+                                badges.optJSONObject(index)?.optString("text")?.ifBlank { null }
+                            }
+                        },
                         categoryName = item.optString("tname").ifBlank { null },
                         durationSec = item.optLong("duration").coerceAtLeast(0L),
                         viewText = item.optString("view_content").ifBlank {

@@ -205,7 +205,8 @@ internal fun SpaceVideoCard(
                 contentDescription = video.title,
                 modifier = Modifier
                     .weight(0.38f)
-                    .aspectRatio(16f / 10f)
+                    .aspectRatio(16f / 10f),
+                badge = video.badge
             ) {
                 if (durationText != null) {
                     Text(

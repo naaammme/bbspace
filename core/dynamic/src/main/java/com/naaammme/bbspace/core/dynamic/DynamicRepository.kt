@@ -10,6 +10,7 @@ import com.bapis.bilibili.app.dynamic.v2.DynamicItem
 import com.bapis.bilibili.app.dynamic.v2.FeedSortOptionReq
 import com.bapis.bilibili.app.dynamic.v2.ModuleAuthor
 import com.bapis.bilibili.app.dynamic.v2.ModuleDesc
+import com.bapis.bilibili.app.dynamic.v2.ModuleDynamic
 import com.bapis.bilibili.app.dynamic.v2.ModuleOpusSummary
 import com.bapis.bilibili.app.dynamic.v2.ModuleStat
 import com.bapis.bilibili.app.dynamic.v2.MdlDynArchive
@@ -419,15 +420,13 @@ class DynamicRepository @Inject constructor(
                 body = DynamicBody.Unknown
             )
         }
-        return when {
-            dynamicModule.hasDynArchive() -> mapArchive(dynamicModule.dynArchive, item)
+        return mapArchive(dynamicModule, item) ?: when {
             dynamicModule.hasDynDraw() -> mapDraw(dynamicModule.dynDraw, opusSummary, text)
             dynamicModule.hasDynArticle() -> mapArticle(dynamicModule.dynArticle)
             dynamicModule.hasDynForward() -> mapForward(dynamicModule.dynForward)
             dynamicModule.hasDynCommonLive() -> mapLive(dynamicModule.dynCommonLive, item)
             dynamicModule.hasDynLiveRcmd() -> mapLiveRcmd(dynamicModule.dynLiveRcmd, item)
             dynamicModule.hasDynUgcSeason() -> mapUgcSeason(dynamicModule.dynUgcSeason, item)
-            dynamicModule.hasDynChargingArchive() -> mapArchive(dynamicModule.dynChargingArchive.archiveInfo, item)
             else -> DynamicSummary(
                 body = DynamicBody.Unknown
             )
@@ -435,12 +434,17 @@ class DynamicRepository @Inject constructor(
     }
 
     private fun mapArchive(
-        archive: MdlDynArchive,
+        module: ModuleDynamic,
         item: DynamicItem
-    ): DynamicSummary {
+    ): DynamicSummary? {
+        val archive = when {
+            module.hasDynChargingArchive() -> module.dynChargingArchive.archiveInfo
+            module.hasDynArchive() -> module.dynArchive
+            else -> return null
+        }
         val cover = archive.cover.blankToNull().httpsImageUrlOrNull()
-        val badge = archive.badgeCategoryList.firstNotNullOfOrNull { it.text.blankToNull() }
-            ?: archive.badgeList.firstNotNullOfOrNull { it.text.blankToNull() }
+        val badge = archive.badgeList.firstNotNullOfOrNull { it.text.blankToNull() }
+            ?: archive.badgeCategoryList.firstNotNullOfOrNull { it.text.blankToNull() }
         return DynamicSummary(
             body = DynamicBody.Archive(
                 title = archive.title.ifBlank { "视频动态" },
@@ -607,22 +611,19 @@ class DynamicRepository @Inject constructor(
         }
         val originDesc = mapPrimaryText(origin) ?: mapExtendDesc(origin)
         val originDynamic = origin.modulesList.firstOrNull { it.hasModuleDynamic() }?.moduleDynamic
-        val originTitle = when {
-            originDynamic?.hasDynArchive() == true -> originDynamic.dynArchive.title.blankToNull()
+        val archive = originDynamic?.let { mapArchive(it, origin) }
+        val originTitle = archive?.title ?: when {
             originDynamic?.hasDynArticle() == true -> originDynamic.dynArticle.title.blankToNull()
             originDynamic?.hasDynCommonLive() == true -> originDynamic.dynCommonLive.title.blankToNull()
             else -> null
         }
-        val originCover = when {
-            originDynamic?.hasDynArchive() == true -> originDynamic.dynArchive.cover.blankToNull().httpsImageUrlOrNull()
+        val originCover = archive?.cover ?: when {
             originDynamic?.hasDynArticle() == true -> originDynamic.dynArticle.coversList.firstOrNull().blankToNull().httpsImageUrlOrNull()
             originDynamic?.hasDynDraw() == true -> originDynamic.dynDraw.itemsList.firstOrNull()?.src.blankToNull().httpsImageUrlOrNull()
             originDynamic?.hasDynCommonLive() == true -> originDynamic.dynCommonLive.cover.blankToNull().httpsImageUrlOrNull()
             else -> null
         }
-        val originBadge = when {
-            originDynamic?.hasDynArchive() == true -> originDynamic.dynArchive.badgeCategoryList
-                .firstNotNullOfOrNull { it.text.blankToNull() }
+        val originBadge = archive?.badge ?: when {
             originDynamic?.hasDynArticle() == true -> originDynamic.dynArticle.label.blankToNull()
             originDynamic?.hasDynCommonLive() == true -> originDynamic.dynCommonLive.badge.text.blankToNull()
             else -> null
@@ -640,11 +641,7 @@ class DynamicRepository @Inject constructor(
             title = originTitle,
             cover = originCover,
             badge = originBadge,
-            videoTarget = if (originDynamic?.hasDynArchive() == true) {
-                resolveArchiveTarget(originDynamic.dynArchive, origin)
-            } else {
-                null
-            },
+            videoTarget = archive?.videoTarget,
             liveRoute = if (originDynamic?.hasDynCommonLive() == true) {
                 val live = originDynamic.dynCommonLive
                 live.id.takeIf { it > 0L }?.let { roomId ->

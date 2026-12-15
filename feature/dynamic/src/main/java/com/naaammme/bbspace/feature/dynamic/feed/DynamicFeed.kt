@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.naaammme.bbspace.core.designsystem.component.AvatarImage
+import com.naaammme.bbspace.core.designsystem.component.BadgeTag
 import com.naaammme.bbspace.core.designsystem.component.BiliRichText
 import com.naaammme.bbspace.core.designsystem.component.CoverImage
 import com.naaammme.bbspace.core.designsystem.component.StateMessageCard
@@ -306,7 +307,8 @@ private fun DynamicMediaCard(
                 modifier = Modifier
                     .width(132.dp)
                     .aspectRatio(16f / 10f),
-                shape = MaterialTheme.shapes.small
+                shape = MaterialTheme.shapes.small,
+                badge = badge
             )
         }
         Column(
@@ -328,17 +330,8 @@ private fun DynamicMediaCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            badge?.let {
-                val badgeBgColor = MaterialTheme.colorScheme.secondaryContainer
-                val badgeBgShape = MaterialTheme.shapes.extraSmall
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier
-                        .background(badgeBgColor, badgeBgShape)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                )
+            if (cover == null && badge != null) {
+                BadgeTag(badge)
             }
         }
     }

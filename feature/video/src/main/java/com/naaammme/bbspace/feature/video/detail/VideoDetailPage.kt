@@ -54,8 +54,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.naaammme.bbspace.core.designsystem.component.BadgeTag
 import com.naaammme.bbspace.core.designsystem.component.BiliAsyncImage
 import com.naaammme.bbspace.core.designsystem.component.BiliRichText
+import com.naaammme.bbspace.core.designsystem.component.CoverImage
 import com.naaammme.bbspace.core.designsystem.component.StateMessageCard
 import com.naaammme.bbspace.core.designsystem.component.VideoDetailInfoSkeleton
 import com.naaammme.bbspace.core.designsystem.component.VideoRelateCardSkeleton
@@ -838,7 +840,8 @@ private fun SeasonSheetContent(
                     title = ep.title,
                     subTitle = ep.subTitle,
                     selected = ep.cid == curCid,
-                    coverUrl = ep.cover
+                    coverUrl = ep.cover,
+                    badge = ep.badge
                 ) {
                     onOpenEpisode(ep.target)
                 }
@@ -897,6 +900,7 @@ private fun EpisodeRow(
     subTitle: String?,
     selected: Boolean,
     coverUrl: String? = null,
+    badge: String? = null,
     onClick: () -> Unit
 ) {
     val rowMod = if (selected) {
@@ -912,15 +916,16 @@ private fun EpisodeRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top
     ) {
-        coverUrl?.takeIf(String::isNotBlank)?.let { cover ->
-            BiliAsyncImage(
-                url = cover,
+        val hasCover = !coverUrl.isNullOrBlank()
+        if (hasCover) {
+            CoverImage(
+                url = coverUrl,
                 contentDescription = title,
                 modifier = Modifier
                     .width(112.dp)
-                    .aspectRatio(16f / 10f)
-                    .clip(MaterialTheme.shapes.large),
-                contentScale = ContentScale.Crop
+                    .aspectRatio(16f / 10f),
+                shape = MaterialTheme.shapes.large,
+                badge = badge
             )
         }
 
@@ -938,6 +943,9 @@ private fun EpisodeRow(
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f)
                 )
+                if (!hasCover && badge != null) {
+                    BadgeTag(badge)
+                }
                 if (selected) {
                     CurrentPlaybackBadge()
                 }

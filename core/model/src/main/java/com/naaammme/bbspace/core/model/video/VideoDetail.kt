@@ -73,7 +73,8 @@ data class VideoSeasonEpisode(
     val cid: Long,
     val title: String,
     val subTitle: String?,
-    val cover: String?
+    val cover: String?,
+    val badge: String? = null
 )
 
 @Immutable

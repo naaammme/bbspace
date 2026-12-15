@@ -234,7 +234,8 @@ class VideoDetailRepository @Inject constructor(
                     cid = ids.cid,
                     title = epTitle,
                     subTitle = ep.coverRightText.ifBlank { null },
-                    cover = ep.cover.httpsImageUrl().ifBlank { null }
+                    cover = ep.cover.httpsImageUrl().ifBlank { null },
+                    badge = ep.badge.text.ifBlank { null }
                 )
             }
             if (eps.isEmpty()) {
@@ -276,7 +277,8 @@ class VideoDetailRepository @Inject constructor(
                 cid = ep.cid,
                 title = title,
                 subTitle = ep.subtitle.ifBlank { null },
-                cover = ep.cover.httpsImageUrl().ifBlank { null }
+                cover = ep.cover.httpsImageUrl().ifBlank { null },
+                badge = ep.badgeInfo.text.ifBlank { ep.badge }.ifBlank { null }
             )
         }
         if (eps.isEmpty()) return null

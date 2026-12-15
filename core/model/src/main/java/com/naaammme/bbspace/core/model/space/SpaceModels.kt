@@ -56,7 +56,8 @@ data class SpaceVideo(
     val durationSec: Long,
     val viewText: String,
     val danmakuText: String?,
-    val publishTimeText: String?
+    val publishTimeText: String?,
+    val badge: String? = null
 )
 
 @Immutable

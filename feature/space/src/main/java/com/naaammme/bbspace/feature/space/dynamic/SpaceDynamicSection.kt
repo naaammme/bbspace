@@ -1,6 +1,5 @@
 package com.naaammme.bbspace.feature.space.dynamic
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,9 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.naaammme.bbspace.core.designsystem.component.BiliRichText
@@ -91,14 +88,6 @@ private fun SpaceDynamicCard(
 ) {
     val navigator = LocalContentNavigator.current
     val preview = remember(item) { item.toPreview() }
-    val badge = remember(item) {
-        when (val body = item.body) {
-            is DynamicBody.Archive -> body.badge
-            is DynamicBody.Live -> body.badge
-            is DynamicBody.Forward -> body.origin?.badge
-            else -> item.badge
-        }
-    }
     Card(
         onClick = { navigator.open(item) },
         modifier = Modifier.fillMaxWidth(),
@@ -118,6 +107,7 @@ private fun SpaceDynamicCard(
                 modifier = Modifier
                     .weight(0.38f)
                     .aspectRatio(16f / 10f),
+                badge = item.badge,
                 fallbackContent = {
                     Text(
                         text = preview.type,
@@ -125,25 +115,7 @@ private fun SpaceDynamicCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            ) {
-                badge?.let {
-                    Text(
-                        text = it,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(6.dp)
-                            .background(
-                                color = Color.Black.copy(alpha = 0.56f),
-                                shape = MaterialTheme.shapes.extraSmall
-                            )
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            )
             Column(
                 modifier = Modifier.weight(0.62f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)

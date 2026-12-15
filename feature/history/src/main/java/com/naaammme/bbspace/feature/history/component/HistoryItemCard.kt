@@ -51,6 +51,7 @@ fun HistoryItemCard(
                 modifier = Modifier
                     .weight(0.38f)
                     .aspectRatio(16f / 10f),
+                badge = item.badge?.takeIf { it != item.typeLabel },
                 fallbackContent = {
                     Text(
                         text = item.typeLabel,
@@ -153,7 +154,7 @@ private fun progressText(item: HistoryItem): String? {
 }
 
 private fun buildInfoLine(item: HistoryItem): String {
-    return listOfNotNull(item.ownerName, item.badge, item.subtitle)
+    return listOfNotNull(item.ownerName, item.subtitle)
         .joinToString(" · ")
         .ifBlank { item.typeLabel }
 }

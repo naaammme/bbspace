@@ -142,7 +142,7 @@ class HistoryRepository @Inject constructor(
                     title = item.title,
                     cover = card.cover.blankToNull()?.httpsImageUrl(),
                     ownerName = card.name.blankToNull(),
-                    badge = card.badge.blankToNull(),
+                    badge = card.badgeV2.text.blankToNull() ?: card.badge.blankToNull(),
                     subtitle = card.shareSubtitle.blankToNull(),
                     deviceLabel = item.dt.type.toDeviceLabel(),
                     viewedAtSec = item.viewAt,
