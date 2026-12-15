@@ -18,6 +18,9 @@ interface PublishedRecordDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<PublishedRecordEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnoreAll(items: List<PublishedRecordEntity>): List<Long>
+
     @RawQuery
     suspend fun getPage(query: SupportSQLiteQuery): List<PublishedRecordEntity>
 

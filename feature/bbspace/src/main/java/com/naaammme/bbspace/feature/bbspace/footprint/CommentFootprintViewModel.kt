@@ -45,7 +45,7 @@ internal class CommentFootprintViewModel @Inject constructor(
 
     fun sync() {
         val mid = currentMid.value
-        if (mid <= 0L) return
+        if (mid <= 0L || _syncState.value.isImporting) return
         if (syncJob?.isActive == true && _syncState.value.mid == mid) return
         syncJob?.cancel()
         _syncState.value = FootprintSyncState(mid = mid, isSyncing = true)
@@ -75,11 +75,31 @@ internal class CommentFootprintViewModel @Inject constructor(
         syncJob?.cancel()
         _syncState.value = _syncState.value.copy(isSyncing = false, message = "同步已暂停")
     }
+
+    fun importToPublished() {
+        val mid = currentMid.value
+        val state = _syncState.value
+        if (mid <= 0L || state.isSyncing || state.isImporting) return
+        _syncState.value = state.copy(mid = mid, isImporting = true, message = "正在导入到我发布的")
+        viewModelScope.launch {
+            try {
+                val count = repository.importToPublished(mid)
+                val msg = if (count > 0) "已补充 $count 条记录到我发布的" else "没有可补充的新记录"
+                _syncState.value = _syncState.value.copy(isImporting = false, message = msg)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e("CommentFootprint", e) { "导入评论足迹失败" }
+                _syncState.value = _syncState.value.copy(isImporting = false, message = "导入失败")
+            }
+        }
+    }
 }
 
 internal data class FootprintSyncState(
     val mid: Long = 0L,
     val isSyncing: Boolean = false,
+    val isImporting: Boolean = false,
     val tab: MsgFeedTab = MsgFeedTab.COMMENTS,
     val replyPages: Int = 0,
     val likePages: Int = 0,

@@ -25,7 +25,6 @@ class PublishedRecordViewModel @Inject constructor(
     val uiState: StateFlow<PublishedRecordUiState> = _uiState.asStateFlow()
 
     private var lastItem: PublishedRecord? = null
-    private var queryKeyword = ""
     private var queryVersion = 0
 
     fun load() {
@@ -72,29 +71,26 @@ class PublishedRecordViewModel @Inject constructor(
     fun updateKeywordInput(value: String) {
         if (value == uiState.value.keywordInput) return
         _uiState.update { it.copy(keywordInput = value) }
-        if (value.isEmpty() && queryKeyword.isNotEmpty()) {
-            search()
+        if (value.isEmpty() && uiState.value.queryKeyword.isNotEmpty()) {
+            submitQuery()
         }
     }
 
     fun selectKind(kind: Int?) {
         if (kind == uiState.value.selectedKind) return
         _uiState.update { it.copy(selectedKind = kind) }
-        viewModelScope.launch {
-            refresh(reloadCount = false)
-        }
+        submitQuery()
     }
 
-    fun search() {
-        queryKeyword = uiState.value.keywordInput.trim()
-        _uiState.update { it.copy(hasQuery = queryKeyword.isNotEmpty()) }
-        viewModelScope.launch {
-            refresh(reloadCount = false)
-        }
-    }
+    fun search() = submitQuery()
 
     fun toggleSort() {
         _uiState.update { it.copy(sortDesc = !it.sortDesc) }
+        submitQuery()
+    }
+
+    private fun submitQuery() {
+        _uiState.update { it.copy(queryKeyword = it.keywordInput.trim()) }
         viewModelScope.launch {
             refresh(reloadCount = false)
         }
@@ -107,6 +103,7 @@ class PublishedRecordViewModel @Inject constructor(
         val requestVersion = queryVersion
         val sortDesc = state.sortDesc
         val selectedKind = state.selectedKind
+        val queryKeyword = state.queryKeyword
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -152,6 +149,7 @@ class PublishedRecordViewModel @Inject constructor(
         val state = uiState.value
         val sortDesc = state.sortDesc
         val selectedKind = state.selectedKind
+        val queryKeyword = state.queryKeyword
         val limit = if (keepLoadedItems) maxOf(PAGE_SIZE, state.items.size) else PAGE_SIZE
         _uiState.update {
             it.copy(

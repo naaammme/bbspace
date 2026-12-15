@@ -53,6 +53,7 @@ internal fun CommentFootprintPane(
     var selectedSender by rememberSaveable(mid) { mutableStateOf<Long?>(null) }
     val saveableState = rememberSaveableStateHolder()
     val isSyncing = syncState.mid == mid && syncState.isSyncing
+    val isImporting = syncState.isImporting
     val checkpoint = savedCheckpoint?.takeIf { it.ownerMid == mid && it.tab.isNotEmpty() }
     val status = when {
         isSyncing && syncState.tab == MsgFeedTab.COMMENTS -> "正在同步回复通知"
@@ -78,11 +79,17 @@ internal fun CommentFootprintPane(
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall
             )
-            TextButton(onClick = { if (isSyncing) vm.stopSync() else vm.sync() }) {
+            if (!isSyncing && !isImporting) {
+                TextButton(onClick = { vm.importToPublished() }) { Text("导入至我发布的页面") }
+            }
+            TextButton(
+                onClick = { if (isSyncing) vm.stopSync() else vm.sync() },
+                enabled = !isImporting
+            ) {
                 Text(if (isSyncing) "暂停" else if (checkpoint != null) "继续同步" else "同步通知")
             }
         }
-        if (isSyncing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        if (isSyncing || isImporting) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 
         FilledTabRow(tabs = footprintTabs, selectedIndex = tab, onSelect = { selectedTab = it })
         val sender = selectedSender.takeIf { tab == 1 }

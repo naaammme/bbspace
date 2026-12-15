@@ -142,6 +142,12 @@ internal abstract class CommentFootprintDao {
     )
     abstract fun observeDanmaku(mid: Long, limit: Int): Flow<List<FootprintDanmaku>>
 
+    @Query("SELECT * FROM footprint_comment WHERE ownerMid = :mid")
+    abstract suspend fun getAllComments(mid: Long): List<FootprintComment>
+
+    @Query("SELECT * FROM footprint_danmaku WHERE ownerMid = :mid")
+    abstract suspend fun getAllDanmaku(mid: Long): List<FootprintDanmaku>
+
     @Query("SELECT * FROM footprint_checkpoint WHERE ownerMid = :mid")
     abstract fun observeCheckpoint(mid: Long): Flow<FootprintCheckpoint?>
 

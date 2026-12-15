@@ -1,6 +1,10 @@
 package com.naaammme.bbspace.feature.bbspace.footprint
 
 import com.naaammme.bbspace.core.model.MsgFeedTab
+import com.naaammme.bbspace.core.model.PUBLISHED_RECORD_KIND_COMMENT
+import com.naaammme.bbspace.core.model.PUBLISHED_RECORD_KIND_VIDEO_DANMAKU
+import com.naaammme.bbspace.core.model.PublishedRecord
+import com.naaammme.bbspace.core.model.PublishedRecordKeyTool
 import com.naaammme.bbspace.core.model.im.MsgFeedItem
 
 internal fun mapFootprintPage(mid: Long, items: List<MsgFeedItem>, tab: MsgFeedTab): CommentFootprint {
@@ -54,3 +58,42 @@ private fun MsgFeedItem.toFootprintComment(mid: Long, commentId: Long, content: 
         content = content.trim(),
         notificationTime = msgTime
     )
+
+private val videoAidRegex = Regex("""bilibili://video/(\d+)""")
+private val videoCidRegex = Regex("""[?&]cid=(\d+)""")
+
+internal fun FootprintComment.toPublishedRecord(): PublishedRecord? {
+    if (subjectId <= 0L || subjectType <= 0L) return null
+    return PublishedRecord(
+        key = PublishedRecordKeyTool.comment(commentId),
+        kind = PUBLISHED_RECORD_KIND_COMMENT,
+        itemId = commentId,
+        targetId = subjectId,
+        targetType = subjectType,
+        senderMid = ownerMid,
+        senderName = "我",
+        senderAvatar = "",
+        content = content,
+        ctime = notificationTime,
+        rootId = rootId
+    )
+}
+
+internal fun FootprintDanmaku.toPublishedRecord(): PublishedRecord? {
+    val aid = videoAidRegex.find(nativeUri)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0L }
+        ?: return null
+    val cid = videoCidRegex.find(nativeUri)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0L }
+        ?: return null
+    return PublishedRecord(
+        key = PublishedRecordKeyTool.videoDanmaku(cid, aid, danmakuId),
+        kind = PUBLISHED_RECORD_KIND_VIDEO_DANMAKU,
+        itemId = danmakuId,
+        targetId = aid,
+        targetType = cid,
+        senderMid = ownerMid,
+        senderName = "我",
+        senderAvatar = "",
+        content = content,
+        ctime = notificationTime
+    )
+}

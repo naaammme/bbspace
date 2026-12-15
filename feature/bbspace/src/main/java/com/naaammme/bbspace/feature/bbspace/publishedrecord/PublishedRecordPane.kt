@@ -110,7 +110,7 @@ fun PublishedRecordPane(
                 state.items.isEmpty() && !state.isLoading -> {
                     item {
                         StateMessageCard(
-                            text = if (state.hasQuery || state.selectedKind != null) {
+                            text = if (state.queryKeyword.isNotEmpty() || state.selectedKind != null) {
                                 "没有匹配的记录"
                             } else {
                                 "还没有本地发布记录"

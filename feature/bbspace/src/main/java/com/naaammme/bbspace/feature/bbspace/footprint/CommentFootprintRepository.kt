@@ -4,6 +4,7 @@ import com.naaammme.bbspace.core.common.AuthProvider
 import com.naaammme.bbspace.core.im.ImRepository
 import com.naaammme.bbspace.core.model.MsgFeedTab
 import com.naaammme.bbspace.core.model.im.MsgFeedCursor
+import com.naaammme.bbspace.core.published.PublishedRecordRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -32,11 +33,22 @@ internal sealed interface FootprintSection {
 internal class CommentFootprintRepository @Inject constructor(
     private val dao: CommentFootprintDao,
     private val imRepository: ImRepository,
-    private val authProvider: AuthProvider
+    private val authProvider: AuthProvider,
+    private val publishedRecordRepository: PublishedRecordRepository
 ) {
     private val syncMutex = Mutex()
 
     fun observeCheckpoint(mid: Long) = dao.observeCheckpoint(mid)
+
+    suspend fun importToPublished(mid: Long): Int = syncMutex.withLock {
+        val comments = dao.getAllComments(mid)
+        val danmaku = dao.getAllDanmaku(mid)
+        val records = withContext(Dispatchers.Default) {
+            comments.mapNotNull(FootprintComment::toPublishedRecord) +
+                danmaku.mapNotNull(FootprintDanmaku::toPublishedRecord)
+        }
+        publishedRecordRepository.insertMissing(records)
+    }
 
     fun observeRows(mid: Long, section: FootprintSection, limit: Int): Flow<List<FootprintRow>> =
         when (section) {

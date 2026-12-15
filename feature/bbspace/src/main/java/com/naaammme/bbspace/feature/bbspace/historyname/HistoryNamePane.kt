@@ -23,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -50,25 +49,19 @@ internal fun HistoryNamePane(
     val state by vm.uiState.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
-    val triggerSearch = remember(focusManager, vm) {
-        {
-            focusManager.clearFocus()
-            vm.search()
-        }
+    val triggerSearch = {
+        focusManager.clearFocus()
+        vm.search()
     }
-    val keyboardOptions = remember(state.tab) {
-        KeyboardOptions(
-            keyboardType = if (state.tab == HistoryNameTab.UID_TO_NAME) {
-                KeyboardType.Number
-            } else {
-                KeyboardType.Text
-            },
-            imeAction = ImeAction.Search
-        )
-    }
-    val keyboardActions = remember(triggerSearch) {
-        KeyboardActions(onSearch = { triggerSearch() })
-    }
+    val keyboardOptions = KeyboardOptions(
+        keyboardType = if (state.tab == HistoryNameTab.UID_TO_NAME) {
+            KeyboardType.Number
+        } else {
+            KeyboardType.Text
+        },
+        imeAction = ImeAction.Search
+    )
+    val keyboardActions = KeyboardActions(onSearch = { triggerSearch() })
 
     Column(
         modifier = modifier.fillMaxSize(),

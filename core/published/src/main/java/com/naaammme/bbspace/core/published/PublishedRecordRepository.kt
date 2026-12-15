@@ -25,6 +25,14 @@ class PublishedRecordRepository @Inject constructor(
         dao.upsert(record.toEntity())
     }
 
+    suspend fun insertMissing(records: List<PublishedRecord>): Int {
+        if (records.isEmpty()) return 0
+        val entities = withContext(Dispatchers.Default) {
+            records.map(PublishedRecord::toEntity)
+        }
+        return dao.insertIgnoreAll(entities).count { it != -1L }
+    }
+
     suspend fun setCommentBanStatus(rpid: Long, isBanned: Boolean) {
         dao.setCommentBanStatus(PublishedRecordKeyTool.comment(rpid), isBanned)
     }

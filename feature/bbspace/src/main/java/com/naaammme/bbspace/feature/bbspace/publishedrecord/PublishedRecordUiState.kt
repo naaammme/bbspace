@@ -6,7 +6,7 @@ import com.naaammme.bbspace.core.model.PublishedRecord
 @Immutable
 data class PublishedRecordUiState(
     val keywordInput: String = "",
-    val hasQuery: Boolean = false,
+    val queryKeyword: String = "",
     val selectedKind: Int? = null,
     val sortDesc: Boolean = true,
     val items: List<PublishedRecord> = emptyList(),
