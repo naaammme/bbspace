@@ -2,6 +2,7 @@ package com.naaammme.bbspace.feature.bbspace.publishedrecord
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +41,7 @@ import com.naaammme.bbspace.core.model.PUBLISHED_RECORD_KIND_COMMENT
 import com.naaammme.bbspace.core.model.PUBLISHED_RECORD_KIND_LIVE_DANMAKU
 import com.naaammme.bbspace.core.model.PUBLISHED_RECORD_KIND_VIDEO_DANMAKU
 import com.naaammme.bbspace.core.model.PublishedRecord
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -79,9 +83,11 @@ fun PublishedRecordPane(
     ) {
         PublishedRecordFilterBar(
             keyword = state.keywordInput,
+            selectedKind = state.selectedKind,
             sortDesc = state.sortDesc,
             onKeywordChange = vm::updateKeywordInput,
             onSearch = vm::search,
+            onSelectKind = vm::selectKind,
             onToggleSort = vm::toggleSort
         )
 
@@ -104,7 +110,7 @@ fun PublishedRecordPane(
                 state.items.isEmpty() && !state.isLoading -> {
                     item {
                         StateMessageCard(
-                            text = if (state.hasQuery) {
+                            text = if (state.hasQuery || state.selectedKind != null) {
                                 "没有匹配的记录"
                             } else {
                                 "还没有本地发布记录"
@@ -165,18 +171,35 @@ fun PublishedRecordPane(
     }
 }
 
+private val recordKindOptions = listOf(
+    null to "全部",
+    PUBLISHED_RECORD_KIND_COMMENT to "评论",
+    PUBLISHED_RECORD_KIND_VIDEO_DANMAKU to "视频弹幕",
+    PUBLISHED_RECORD_KIND_LIVE_DANMAKU to "直播弹幕"
+)
+
 @Composable
 private fun PublishedRecordFilterBar(
     keyword: String,
+    selectedKind: Int?,
     sortDesc: Boolean,
     onKeywordChange: (String) -> Unit,
     onSearch: () -> Unit,
+    onSelectKind: (Int?) -> Unit,
     onToggleSort: () -> Unit
 ) {
     val focusManager = LocalFocusManager.current
+    var filterExpanded by remember { mutableStateOf(false) }
+    val filterLabel = when (selectedKind) {
+        PUBLISHED_RECORD_KIND_COMMENT -> "评论"
+        PUBLISHED_RECORD_KIND_VIDEO_DANMAKU -> "视频弹幕"
+        PUBLISHED_RECORD_KIND_LIVE_DANMAKU -> "直播弹幕"
+        else -> "筛选"
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         SearchCapsuleField(
             value = keyword,
@@ -191,13 +214,33 @@ private fun PublishedRecordFilterBar(
                 }
             )
         )
-        TextButton(
-            onClick = {
-                focusManager.clearFocus()
-                onSearch()
+        Box {
+            TextButton(onClick = { filterExpanded = true }) {
+                Text(filterLabel)
             }
-        ) {
-            Text("搜索")
+            DropdownMenu(
+                expanded = filterExpanded,
+                onDismissRequest = { filterExpanded = false }
+            ) {
+                recordKindOptions.forEach { (kind, label) ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = label,
+                                color = if (selectedKind == kind) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        },
+                        onClick = {
+                            filterExpanded = false
+                            onSelectKind(kind)
+                        }
+                    )
+                }
+            }
         }
         TextButton(onClick = onToggleSort) {
             Text(if (sortDesc) "最新" else "最早")

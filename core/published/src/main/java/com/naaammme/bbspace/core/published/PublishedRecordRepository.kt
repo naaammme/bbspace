@@ -33,14 +33,16 @@ class PublishedRecordRepository @Inject constructor(
         keyword: String,
         sortDesc: Boolean,
         limit: Int,
-        lastItem: PublishedRecord? = null
+        lastItem: PublishedRecord? = null,
+        kind: Int? = null
     ): List<PublishedRecord> {
         return dao.getPage(
             buildPublishedRecordPageQuery(
                 keyword = keyword,
                 sortDesc = sortDesc,
                 limit = limit,
-                lastItem = lastItem
+                lastItem = lastItem,
+                kind = kind
             )
         ).map(PublishedRecordEntity::toModel)
     }

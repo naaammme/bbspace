@@ -41,17 +41,24 @@ internal fun buildPublishedRecordPageQuery(
     keyword: String,
     sortDesc: Boolean,
     limit: Int,
-    lastItem: PublishedRecord? = null
+    lastItem: PublishedRecord? = null,
+    kind: Int? = null
 ): SupportSQLiteQuery {
     val normalizedKeyword = keyword.trim()
     val hasKeyword = normalizedKeyword.isNotBlank()
     val order = if (sortDesc) "DESC" else "ASC"
     val comparator = if (sortDesc) "<" else ">"
-    val args = ArrayList<Any>(5)
+    val args = ArrayList<Any>(6)
     val sql = StringBuilder("SELECT * FROM published_record")
     var hasWhere = false
+    if (kind != null) {
+        sql.append(" WHERE kind = ?")
+        args += kind
+        hasWhere = true
+    }
     if (hasKeyword) {
-        sql.append(" WHERE content LIKE '%' || ? || '%' ESCAPE '\\'")
+        sql.append(if (hasWhere) " AND " else " WHERE ")
+        sql.append("content LIKE '%' || ? || '%' ESCAPE '\\'")
         args += escapePublishedRecordLikeKeyword(normalizedKeyword)
         hasWhere = true
     }

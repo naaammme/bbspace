@@ -4,21 +4,24 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,10 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.naaammme.bbspace.core.designsystem.component.CapsuleGroup
+import com.naaammme.bbspace.core.designsystem.component.CapsuleListItem
 import com.naaammme.bbspace.core.designsystem.component.CollapsingTopBarScaffold
 import com.naaammme.bbspace.core.model.LiveRoute
 import com.naaammme.bbspace.core.model.PUBLISHED_RECORD_KIND_LIVE_DANMAKU
@@ -68,13 +74,6 @@ fun BbSpaceScreen(
     onBack: () -> Unit
 ) {
     val navigator = LocalContentNavigator.current
-    val playbackHistoryVm: PlaybackHistoryViewModel = hiltViewModel()
-    val playbackHistoryState by playbackHistoryVm.uiState.collectAsStateWithLifecycle()
-    val publishedRecordVm: PublishedRecordViewModel = hiltViewModel()
-    val publishedRecordState by publishedRecordVm.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val exportJson = rememberExportJson()
     val saveableStateHolder = rememberSaveableStateHolder()
     var backStack by rememberSaveable { mutableStateOf(listOf(BbSpacePage.HOME)) }
     var showFootprintWarning by rememberSaveable { mutableStateOf(false) }
@@ -125,27 +124,6 @@ fun BbSpaceScreen(
             }
         }
     }
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val json = context.contentResolver.openInputStream(uri)?.use { input ->
-                            String(input.readBytes(), Charsets.UTF_8)
-                        } ?: error("导入文件读取失败")
-                        publishedRecordVm.importJson(json)
-                    }
-                }
-                result.onSuccess { count ->
-                    Toast.makeText(context, "已导入 $count 条记录", Toast.LENGTH_SHORT).show()
-                }.onFailure {
-                    Toast.makeText(context, "导入失败", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
 
     BackHandler(enabled = page != BbSpacePage.HOME) {
         handleBack()
@@ -156,16 +134,23 @@ fun BbSpaceScreen(
             if (page != BbSpacePage.COMMENT_DETAIL) {
                 TopAppBar(
                     title = {
-                        Text(
-                            text = when (page) {
-                                BbSpacePage.HOME -> "bb空间"
-                                BbSpacePage.PLAYBACK_HISTORY -> "播放历史(${playbackHistoryState.items.size})"
-                                BbSpacePage.PUBLISHED_RECORD -> "我发布的(${publishedRecordState.totalCount})"
-                                BbSpacePage.COMMENT_FOOTPRINT -> "评论足迹"
-                                BbSpacePage.HISTORY_NAME -> "历史昵称查询"
-                                else -> ""
+                        val title = when (page) {
+                            BbSpacePage.HOME -> "bb空间"
+                            BbSpacePage.PLAYBACK_HISTORY -> {
+                                val state by hiltViewModel<PlaybackHistoryViewModel>()
+                                    .uiState.collectAsStateWithLifecycle()
+                                "播放历史(${state.items.size})"
                             }
-                        )
+                            BbSpacePage.PUBLISHED_RECORD -> {
+                                val state by hiltViewModel<PublishedRecordViewModel>()
+                                    .uiState.collectAsStateWithLifecycle()
+                                "我发布的(${state.totalCount})"
+                            }
+                            BbSpacePage.COMMENT_FOOTPRINT -> "评论足迹"
+                            BbSpacePage.HISTORY_NAME -> "历史昵称查询"
+                            else -> ""
+                        }
+                        Text(text = title)
                     },
                     navigationIcon = {
                         IconButton(onClick = handleBack) {
@@ -174,6 +159,32 @@ fun BbSpaceScreen(
                     },
                     actions = {
                         if (page == BbSpacePage.PUBLISHED_RECORD) {
+                            val vm: PublishedRecordViewModel = hiltViewModel()
+                            val state by vm.uiState.collectAsStateWithLifecycle()
+                            val context = LocalContext.current
+                            val scope = rememberCoroutineScope()
+                            val exportJson = rememberExportJson()
+                            val importLauncher = rememberLauncherForActivityResult(
+                                ActivityResultContracts.OpenDocument()
+                            ) { uri ->
+                                if (uri != null) {
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val json = context.contentResolver.openInputStream(uri)?.use { input ->
+                                                    String(input.readBytes(), Charsets.UTF_8)
+                                                } ?: error("导入文件读取失败")
+                                                vm.importJson(json)
+                                            }
+                                        }
+                                        result.onSuccess { count ->
+                                            Toast.makeText(context, "已导入 $count 条记录", Toast.LENGTH_SHORT).show()
+                                        }.onFailure {
+                                            Toast.makeText(context, "导入失败", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            }
                             TextButton(
                                 onClick = {
                                     importLauncher.launch(arrayOf("application/json", "text/*"))
@@ -183,18 +194,18 @@ fun BbSpaceScreen(
                             }
                             TextButton(
                                 onClick = {
-                                    if (publishedRecordState.totalCount == 0) {
+                                    if (state.totalCount == 0) {
                                         Toast.makeText(context, "暂无发布记录", Toast.LENGTH_SHORT).show()
                                     } else {
                                         scope.launch {
                                             exportJson(
                                                 "bbspace_published_records.json",
-                                                publishedRecordVm.exportJson()
+                                                vm.exportJson()
                                             )
                                         }
                                     }
                                 },
-                                enabled = !publishedRecordState.isLoading
+                                enabled = !state.isLoading
                             ) {
                                 Text("导出")
                             }
@@ -224,7 +235,6 @@ fun BbSpaceScreen(
                 }
                 BbSpacePage.PLAYBACK_HISTORY -> {
                     PlaybackHistoryPane(
-                        vm = playbackHistoryVm,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(padding)
@@ -233,7 +243,6 @@ fun BbSpaceScreen(
                 }
                 BbSpacePage.PUBLISHED_RECORD -> {
                     PublishedRecordPane(
-                        vm = publishedRecordVm,
                         onOpenCommentDetail = openCommentDetail,
                         onOpenTarget = openPublishedRecordTarget,
                         modifier = Modifier
@@ -292,6 +301,13 @@ fun BbSpaceScreen(
     }
 }
 
+private data class BbSpaceHomeItem(
+    val icon: ImageVector,
+    val title: String,
+    val subtitle: String,
+    val onClick: () -> Unit
+)
+
 @Composable
 private fun BbSpaceHomePane(
     modifier: Modifier = Modifier,
@@ -301,89 +317,80 @@ private fun BbSpaceHomePane(
     onOpenHistoryName: () -> Unit,
     onOpenToy: () -> Unit
 ) {
-    Column(
-        modifier = modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    val items = remember(
+        onOpenPlaybackHistory,
+        onOpenPublishedRecord,
+        onOpenCommentFootprint,
+        onOpenHistoryName,
+        onOpenToy
     ) {
-        BbSpaceEntryCard(
-            title = "播放历史",
-            subtitle = "查看本地播放记录",
-            icon = Icons.Default.DateRange,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onOpenPlaybackHistory
-        )
-        BbSpaceEntryCard(
-            title = "我发布的",
-            subtitle = "查看本地发布记录",
-            icon = Icons.Default.DateRange,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onOpenPublishedRecord
-        )
-        BbSpaceEntryCard(
-            title = "评论足迹",
-            subtitle = "查看我的评论、收到的回复和弹幕",
-            icon = Icons.Default.DateRange,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onOpenCommentFootprint
-        )
-        BbSpaceEntryCard(
-            title = "历史昵称查询",
-            subtitle = "通过 UID 查历史昵称或昵称反查 UID",
-            icon = Icons.Default.Search,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onOpenHistoryName
-        )
-        BbSpaceEntryCard(
-            title = "Toy",
-            subtitle = "打开哔哩哔哩 Toy",
-            icon = Icons.Default.Star,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onOpenToy
+        listOf(
+            BbSpaceHomeItem(
+                icon = Icons.Default.PlayArrow,
+                title = "播放历史",
+                subtitle = "查看本地播放记录",
+                onClick = onOpenPlaybackHistory
+            ),
+            BbSpaceHomeItem(
+                icon = Icons.Default.Edit,
+                title = "我发布的",
+                subtitle = "查看本地发布记录",
+                onClick = onOpenPublishedRecord
+            ),
+            BbSpaceHomeItem(
+                icon = Icons.Default.Notifications,
+                title = "评论足迹",
+                subtitle = "查看我的评论、收到的回复和弹幕",
+                onClick = onOpenCommentFootprint
+            ),
+            BbSpaceHomeItem(
+                icon = Icons.Default.Search,
+                title = "历史昵称查询",
+                subtitle = "通过 UID 查历史昵称或昵称反查 UID",
+                onClick = onOpenHistoryName
+            ),
+            BbSpaceHomeItem(
+                icon = Icons.Default.Star,
+                title = "Toy",
+                subtitle = "打开哔哩哔哩 Toy",
+                onClick = onOpenToy
+            )
         )
     }
-}
 
-@Composable
-private fun BbSpaceEntryCard(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = modifier,
-        onClick = onClick
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Text(
-                text = "进入",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        CapsuleGroup(
+            items = items,
+            modifier = Modifier.fillMaxWidth()
+        ) { item, _, shape ->
+            CapsuleListItem(
+                modifier = Modifier.semantics { onClick(label = "进入", action = null) },
+                title = item.title,
+                subtitle = item.subtitle,
+                shape = shape,
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                leadingContent = {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                },
+                onClick = item.onClick
             )
         }
     }

@@ -72,6 +72,17 @@ class PublishedRecordViewModel @Inject constructor(
     fun updateKeywordInput(value: String) {
         if (value == uiState.value.keywordInput) return
         _uiState.update { it.copy(keywordInput = value) }
+        if (value.isEmpty() && queryKeyword.isNotEmpty()) {
+            search()
+        }
+    }
+
+    fun selectKind(kind: Int?) {
+        if (kind == uiState.value.selectedKind) return
+        _uiState.update { it.copy(selectedKind = kind) }
+        viewModelScope.launch {
+            refresh(reloadCount = false)
+        }
     }
 
     fun search() {
@@ -95,6 +106,7 @@ class PublishedRecordViewModel @Inject constructor(
         val currentLastItem = lastItem ?: return
         val requestVersion = queryVersion
         val sortDesc = state.sortDesc
+        val selectedKind = state.selectedKind
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -106,7 +118,8 @@ class PublishedRecordViewModel @Inject constructor(
                     keyword = queryKeyword,
                     sortDesc = sortDesc,
                     limit = PAGE_SIZE + 1,
-                    lastItem = currentLastItem
+                    lastItem = currentLastItem,
+                    kind = selectedKind
                 )
             }.onSuccess { records ->
                 if (requestVersion != queryVersion) return@onSuccess
@@ -120,7 +133,8 @@ class PublishedRecordViewModel @Inject constructor(
                         hasMore = hasMore
                     )
                 }
-            }.onFailure {
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
                 if (requestVersion != queryVersion) return@onFailure
                 _uiState.update {
                     it.copy(
@@ -137,6 +151,7 @@ class PublishedRecordViewModel @Inject constructor(
         val requestVersion = ++queryVersion
         val state = uiState.value
         val sortDesc = state.sortDesc
+        val selectedKind = state.selectedKind
         val limit = if (keepLoadedItems) maxOf(PAGE_SIZE, state.items.size) else PAGE_SIZE
         _uiState.update {
             it.copy(
@@ -155,7 +170,8 @@ class PublishedRecordViewModel @Inject constructor(
             val records = repo.getRecords(
                 keyword = queryKeyword,
                 sortDesc = sortDesc,
-                limit = limit + 1
+                limit = limit + 1,
+                kind = selectedKind
             )
             count to records
         }.onSuccess { (count, records) ->
@@ -173,6 +189,7 @@ class PublishedRecordViewModel @Inject constructor(
                 )
             }
         }.onFailure { err ->
+            if (err is CancellationException) throw err
             if (requestVersion != queryVersion) return@onFailure
             _uiState.update {
                 it.copy(

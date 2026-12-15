@@ -42,8 +42,10 @@ fun rememberExportJson(): (fileName: String, json: String) -> Unit {
         }
     }
 
-    return { fileName, json ->
-        pendingJson = json
-        launcher.launch(fileName)
+    return remember(launcher) {
+        { fileName, json ->
+            pendingJson = json
+            launcher.launch(fileName)
+        }
     }
 }

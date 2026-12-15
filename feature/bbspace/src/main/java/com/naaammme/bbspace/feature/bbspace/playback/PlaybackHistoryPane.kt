@@ -1,6 +1,5 @@
 package com.naaammme.bbspace.feature.bbspace.playback
 
-import android.content.Context
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,6 +36,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaammme.bbspace.core.designsystem.component.StateMessageCard
 import com.naaammme.bbspace.core.model.PlaybackHistory
 import com.naaammme.bbspace.feature.bbspace.rememberExportJson
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun PlaybackHistoryPane(
@@ -45,6 +48,7 @@ fun PlaybackHistoryPane(
     val state by vm.uiState.collectAsStateWithLifecycle()
     val exportJson = rememberExportJson()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<PlaybackHistory?>(null) }
     var showClearDialog by remember { mutableStateOf(false) }
 
@@ -58,17 +62,18 @@ fun PlaybackHistoryPane(
                 count = state.items.size,
                 onExport = {
                     if (state.items.isEmpty()) {
-                        toast(context, "暂无播放历史")
+                        Toast.makeText(context, "暂无播放历史", Toast.LENGTH_SHORT).show()
                     } else {
-                        exportJson(
-                            "bbspace_playback_history.json",
-                            vm.export(state.items)
-                        )
+                        val snapshot = state.items
+                        scope.launch {
+                            val json = withContext(Dispatchers.Default) { vm.export(snapshot) }
+                            exportJson("bbspace_playback_history.json", json)
+                        }
                     }
                 },
                 onClear = {
                     if (state.items.isEmpty()) {
-                        toast(context, "暂无可删除记录")
+                        Toast.makeText(context, "暂无可删除记录", Toast.LENGTH_SHORT).show()
                     } else {
                         showClearDialog = true
                     }
@@ -276,13 +281,6 @@ private fun PlaybackHistoryCard(
             )
         }
     }
-}
-
-private fun toast(
-    context: Context,
-    text: String
-) {
-    Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 }
 
 private fun formatMs(value: Long): String {

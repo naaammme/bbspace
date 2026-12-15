@@ -7,6 +7,7 @@ import com.naaammme.bbspace.core.model.PublishedRecord
 data class PublishedRecordUiState(
     val keywordInput: String = "",
     val hasQuery: Boolean = false,
+    val selectedKind: Int? = null,
     val sortDesc: Boolean = true,
     val items: List<PublishedRecord> = emptyList(),
     val totalCount: Int = 0,
