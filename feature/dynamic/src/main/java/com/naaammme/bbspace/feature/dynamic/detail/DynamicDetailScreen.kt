@@ -1,6 +1,7 @@
 package com.naaammme.bbspace.feature.dynamic.detail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -35,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +56,7 @@ import com.naaammme.bbspace.core.model.DynamicDetailParagraph
 import com.naaammme.bbspace.core.model.DynamicForwardItem
 import com.naaammme.bbspace.core.model.DynamicImage
 import com.naaammme.bbspace.core.model.DynamicStats
+import com.naaammme.bbspace.core.model.SpaceRoute
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.core.navigation.openRichTextLink
 import com.naaammme.bbspace.feature.comment.CommentPanel
@@ -196,6 +200,12 @@ private fun DynamicDetailHeader(
     author: DynamicDetailAuthor,
     modifier: Modifier = Modifier
 ) {
+    val navigator = LocalContentNavigator.current
+    val spaceRoute = remember(author.mid, author.name) {
+        author.mid.takeIf { it > 0L }?.let { mid ->
+            SpaceRoute(mid = mid, name = author.name.takeIf(String::isNotBlank))
+        }
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -205,7 +215,17 @@ private fun DynamicDetailHeader(
             AvatarImage(
                 url = author.face,
                 contentDescription = author.name,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier
+                    .size(44.dp)
+                    .then(
+                        if (spaceRoute != null) {
+                            Modifier
+                                .clip(CircleShape)
+                                .clickable { navigator.openSpace(spaceRoute) }
+                        } else {
+                            Modifier
+                        }
+                    )
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(

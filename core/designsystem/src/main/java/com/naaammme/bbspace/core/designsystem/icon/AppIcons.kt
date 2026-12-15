@@ -2,6 +2,7 @@ package com.naaammme.bbspace.core.designsystem.icon
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
@@ -67,6 +68,70 @@ object AppIcons {
             curveTo(19.28f, 19.38f, 18.5f, 20f, 17.6f, 20f)
             horizontalLineTo(8.5f)
             close()
+        }
+    }
+
+    val DanmakuOn: ImageVector by lazy {
+        icon("DanmakuOn") {
+            path(
+                stroke = blackFill,
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5f, 4f)
+                horizontalLineTo(19f)
+                arcTo(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 22f, y1 = 7f)
+                verticalLineTo(17f)
+                arcTo(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 19f, y1 = 20f)
+                horizontalLineTo(5f)
+                arcTo(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 2f, y1 = 17f)
+                verticalLineTo(7f)
+                arcTo(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 5f, y1 = 4f)
+                close()
+                moveTo(6f, 9f)
+                horizontalLineTo(13f)
+                moveTo(16f, 9f)
+                horizontalLineTo(18f)
+                moveTo(8f, 12f)
+                horizontalLineTo(18f)
+                moveTo(6f, 15f)
+                horizontalLineTo(11f)
+                moveTo(14f, 15f)
+                horizontalLineTo(17f)
+            }
+        }
+    }
+
+    val DanmakuOff: ImageVector by lazy {
+        icon("DanmakuOff") {
+            path(
+                stroke = blackFill,
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(13f, 20f)
+                horizontalLineTo(5f)
+                arcTo(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 2f, y1 = 17f)
+                verticalLineTo(7f)
+                arcTo(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 5f, y1 = 4f)
+                horizontalLineTo(19f)
+                arcTo(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 22f, y1 = 7f)
+                verticalLineTo(13f)
+                moveTo(6f, 9f)
+                horizontalLineTo(12f)
+                moveTo(15f, 9f)
+                horizontalLineTo(18f)
+                moveTo(6f, 12f)
+                horizontalLineTo(18f)
+                moveTo(6f, 15f)
+                horizontalLineTo(10f)
+                moveTo(16f, 15f)
+                lineTo(21f, 20f)
+                moveTo(21f, 15f)
+                lineTo(16f, 20f)
+            }
         }
     }
 

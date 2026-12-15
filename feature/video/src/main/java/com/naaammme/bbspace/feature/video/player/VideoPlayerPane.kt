@@ -52,6 +52,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.naaammme.bbspace.core.designsystem.icon.AppIcons
 import com.naaammme.bbspace.infra.player.PlayerViewTargetBinder
 import com.naaammme.bbspace.infra.player.VideoZoomState
 import com.naaammme.bbspace.infra.player.danmaku.VodDanmakuOverlay
@@ -277,20 +278,21 @@ internal fun VideoPlayerPane(
                     }
                 }
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (danmakuOn) "弹幕" else "弹幕关",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                        modifier = Modifier
-                            .clickable {
-                                showCtrl = true
-                                viewModel.toggleDanmaku()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
+                    IconButton(
+                        onClick = {
+                            showCtrl = true
+                            viewModel.toggleDanmaku()
+                        }
+                    ) {
+                        Icon(
+                            imageVector = if (danmakuOn) AppIcons.DanmakuOn else AppIcons.DanmakuOff,
+                            contentDescription = if (danmakuOn) "关闭弹幕" else "开启弹幕",
+                            tint = Color.White
+                        )
+                    }
                     IconButton(
                         onClick = {
                             showCtrl = true

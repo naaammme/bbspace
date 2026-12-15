@@ -14,15 +14,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.naaammme.bbspace.core.designsystem.component.BadgeTag
 import com.naaammme.bbspace.core.designsystem.component.BiliRichText
 import com.naaammme.bbspace.core.designsystem.component.CoverImage
 import com.naaammme.bbspace.core.designsystem.component.StateMessageCard
 import com.naaammme.bbspace.core.model.DynamicBody
 import com.naaammme.bbspace.core.model.DynamicItem
 import com.naaammme.bbspace.core.model.RichText
+import com.naaammme.bbspace.core.model.RichTextTarget
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.core.navigation.open
 import com.naaammme.bbspace.core.navigation.openRichTextLink
@@ -88,6 +91,7 @@ private fun SpaceDynamicCard(
 ) {
     val navigator = LocalContentNavigator.current
     val preview = remember(item) { item.toPreview() }
+    val hasCover = !preview.cover.isNullOrBlank()
     Card(
         onClick = { navigator.open(item) },
         modifier = Modifier.fillMaxWidth(),
@@ -95,54 +99,84 @@ private fun SpaceDynamicCard(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            CoverImage(
-                url = preview.cover,
-                contentDescription = preview.title.text,
+        if (hasCover) {
+            Row(
                 modifier = Modifier
-                    .weight(0.38f)
-                    .aspectRatio(16f / 10f),
-                badge = item.badge,
-                fallbackContent = {
-                    Text(
-                        text = preview.type,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            )
-            Column(
-                modifier = Modifier.weight(0.62f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                BiliRichText(
-                    content = preview.title,
+                CoverImage(
+                    url = preview.cover,
+                    contentDescription = preview.title.text,
+                    modifier = Modifier
+                        .weight(0.38f)
+                        .aspectRatio(16f / 10f),
+                    badge = item.badge
+                )
+                SpaceDynamicCardText(
+                    preview = preview,
+                    badge = null,
+                    titleMaxLines = 2,
                     onLink = navigator::openRichTextLink,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    modifier = Modifier.weight(0.62f)
                 )
-                if (preview.meta.isNotBlank()) {
-                    Text(
-                        text = preview.meta,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Text(
-                    text = preview.type,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            }
+        } else {
+            SpaceDynamicCardText(
+                preview = preview,
+                badge = item.badge,
+                titleMaxLines = 4,
+                onLink = navigator::openRichTextLink,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpaceDynamicCardText(
+    preview: SpaceDynamicPreview,
+    badge: String?,
+    titleMaxLines: Int,
+    onLink: (RichTextTarget) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        BiliRichText(
+            content = preview.title,
+            onLink = onLink,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = titleMaxLines,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (preview.meta.isNotBlank()) {
+            Text(
+                text = preview.meta,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = preview.type,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            badge?.takeIf(String::isNotBlank)?.let {
+                BadgeTag(text = it)
             }
         }
     }
