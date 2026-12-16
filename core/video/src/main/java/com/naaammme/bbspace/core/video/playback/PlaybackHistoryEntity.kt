@@ -1,10 +1,8 @@
-package com.naaammme.bbspace.core.history
+package com.naaammme.bbspace.core.video.playback
 
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import com.naaammme.bbspace.core.model.PlaybackHistory
-import com.naaammme.bbspace.core.model.PlaybackHistoryKey
 
 @Entity(
     tableName = "playback_history",

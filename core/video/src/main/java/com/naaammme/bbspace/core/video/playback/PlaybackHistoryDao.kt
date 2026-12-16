@@ -1,11 +1,10 @@
-package com.naaammme.bbspace.core.history
+package com.naaammme.bbspace.core.video.playback
 
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
-import kotlinx.coroutines.flow.Flow
 
 @Dao
 abstract class PlaybackHistoryDao {
@@ -14,12 +13,6 @@ abstract class PlaybackHistoryDao {
 
     @Query("SELECT * FROM playback_history WHERE id = :id LIMIT 1")
     abstract suspend fun getById(id: String): PlaybackHistoryEntity?
-
-    @Query("SELECT * FROM playback_history ORDER BY updatedAt DESC, id DESC")
-    abstract fun observeVideos(): Flow<List<PlaybackHistoryEntity>>
-
-    @Query("DELETE FROM playback_history WHERE id = :id")
-    abstract suspend fun deleteById(id: String)
 
     @Query(
         """
@@ -46,7 +39,4 @@ abstract class PlaybackHistoryDao {
         upsert(item)
         trimByUid(item.uid, limit)
     }
-
-    @Query("DELETE FROM playback_history")
-    abstract suspend fun clear()
 }

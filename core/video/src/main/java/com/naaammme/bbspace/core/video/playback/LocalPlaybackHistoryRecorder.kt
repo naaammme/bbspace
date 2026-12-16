@@ -1,8 +1,5 @@
 package com.naaammme.bbspace.core.video.playback
 
-import com.naaammme.bbspace.core.history.PlaybackHistoryRepository
-import com.naaammme.bbspace.core.model.PlaybackHistory
-import com.naaammme.bbspace.core.model.PlaybackHistoryKey
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton

@@ -1,11 +1,11 @@
-package com.naaammme.bbspace.core.history
+package com.naaammme.bbspace.core.video.playback
 
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -37,7 +37,10 @@ class PlaybackHistoryDaoTest {
 
             listOf(oldest, otherAccount, middle, newest).forEach { dao.upsertAndTrim(it, limit = 2) }
 
-            assertEquals(listOf(newest, middle, otherAccount), dao.observeVideos().first())
+            assertNull(dao.getById(oldest.id))
+            assertEquals(otherAccount, dao.getById(otherAccount.id))
+            assertEquals(middle, dao.getById(middle.id))
+            assertEquals(newest, dao.getById(newest.id))
         } finally {
             db.close()
         }

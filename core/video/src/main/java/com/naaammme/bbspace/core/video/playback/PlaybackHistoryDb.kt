@@ -1,4 +1,4 @@
-package com.naaammme.bbspace.core.history
+package com.naaammme.bbspace.core.video.playback
 
 import androidx.room.Database
 import androidx.room.RoomDatabase

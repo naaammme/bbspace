@@ -1,9 +1,9 @@
-package com.naaammme.bbspace.core.model
+package com.naaammme.bbspace.core.video.playback
 
-import androidx.compose.runtime.Immutable
+import com.naaammme.bbspace.core.model.PlayBiz
+import com.naaammme.bbspace.core.model.PlayReportParams
 import java.util.Locale
 
-@Immutable
 data class PlaybackHistory(
     val uid: Long,
     val key: String,
@@ -17,10 +17,7 @@ data class PlaybackHistory(
     val watchMs: Long = 0L,
     val updatedAt: Long = 0L,
     val finished: Boolean = false
-) {
-    val id: String
-        get() = PlaybackHistoryKey.videoId(uid, key)
-}
+)
 
 object PlaybackHistoryKey {
     fun video(report: PlayReportParams): String {

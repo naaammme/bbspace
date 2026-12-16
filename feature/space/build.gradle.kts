@@ -35,9 +35,6 @@ dependencies {
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
-    implementation(libs.room.runtime)
-    implementation(libs.room.ktx)
-    ksp(libs.room.compiler)
 
     implementation(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.material.icons.core)

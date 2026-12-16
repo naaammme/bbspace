@@ -18,7 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
@@ -59,8 +59,8 @@ import com.naaammme.bbspace.core.model.VideoTargetTool
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.feature.bbspace.footprint.CommentFootprintPane
 import com.naaammme.bbspace.feature.bbspace.historyname.HistoryNamePane
-import com.naaammme.bbspace.feature.bbspace.playback.PlaybackHistoryPane
-import com.naaammme.bbspace.feature.bbspace.playback.PlaybackHistoryViewModel
+import com.naaammme.bbspace.feature.bbspace.note.SpaceNoteManagePane
+import com.naaammme.bbspace.feature.bbspace.note.SpaceNoteManageViewModel
 import com.naaammme.bbspace.feature.bbspace.publishedrecord.PublishedRecordPane
 import com.naaammme.bbspace.feature.bbspace.publishedrecord.PublishedRecordViewModel
 import com.naaammme.bbspace.feature.comment.CommentPanel
@@ -136,10 +136,10 @@ fun BbSpaceScreen(
                     title = {
                         val title = when (page) {
                             BbSpacePage.HOME -> "bb空间"
-                            BbSpacePage.PLAYBACK_HISTORY -> {
-                                val state by hiltViewModel<PlaybackHistoryViewModel>()
+                            BbSpacePage.SPACE_NOTE -> {
+                                val state by hiltViewModel<SpaceNoteManageViewModel>()
                                     .uiState.collectAsStateWithLifecycle()
-                                "播放历史(${state.items.size})"
+                                "UP主备注(${state.totalCount})"
                             }
                             BbSpacePage.PUBLISHED_RECORD -> {
                                 val state by hiltViewModel<PublishedRecordViewModel>()
@@ -158,57 +158,35 @@ fun BbSpaceScreen(
                         }
                     },
                     actions = {
-                        if (page == BbSpacePage.PUBLISHED_RECORD) {
-                            val vm: PublishedRecordViewModel = hiltViewModel()
-                            val state by vm.uiState.collectAsStateWithLifecycle()
-                            val context = LocalContext.current
-                            val scope = rememberCoroutineScope()
-                            val exportJson = rememberExportJson()
-                            val importLauncher = rememberLauncherForActivityResult(
-                                ActivityResultContracts.OpenDocument()
-                            ) { uri ->
-                                if (uri != null) {
-                                    scope.launch {
-                                        val result = withContext(Dispatchers.IO) {
-                                            runCatching {
-                                                val json = context.contentResolver.openInputStream(uri)?.use { input ->
-                                                    String(input.readBytes(), Charsets.UTF_8)
-                                                } ?: error("导入文件读取失败")
-                                                vm.importJson(json)
-                                            }
-                                        }
-                                        result.onSuccess { count ->
-                                            Toast.makeText(context, "已导入 $count 条记录", Toast.LENGTH_SHORT).show()
-                                        }.onFailure {
-                                            Toast.makeText(context, "导入失败", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
+                        when (page) {
+                            BbSpacePage.SPACE_NOTE -> {
+                                val vm: SpaceNoteManageViewModel = hiltViewModel()
+                                val state by vm.uiState.collectAsStateWithLifecycle()
+                                JsonImportExportActions(
+                                    exportFileName = "bbspace_space_notes.json",
+                                    emptyExportMessage = "暂无 UP 主备注",
+                                    hasData = state.totalCount > 0,
+                                    onExportJson = vm::exportJson,
+                                    onImportJson = vm::importJson,
+                                    importSuccessMessage = { count -> "已导入 $count 条备注" },
+                                    importErrorMessage = "导入失败: 格式错误或读取异常"
+                                )
                             }
-                            TextButton(
-                                onClick = {
-                                    importLauncher.launch(arrayOf("application/json", "text/*"))
-                                }
-                            ) {
-                                Text("导入")
+                            BbSpacePage.PUBLISHED_RECORD -> {
+                                val vm: PublishedRecordViewModel = hiltViewModel()
+                                val state by vm.uiState.collectAsStateWithLifecycle()
+                                JsonImportExportActions(
+                                    exportFileName = "bbspace_published_records.json",
+                                    emptyExportMessage = "暂无发布记录",
+                                    hasData = state.totalCount > 0,
+                                    exportEnabled = !state.isLoading,
+                                    onExportJson = vm::exportJson,
+                                    onImportJson = vm::importJson,
+                                    importSuccessMessage = { count -> "已导入 $count 条记录" },
+                                    importErrorMessage = "导入失败"
+                                )
                             }
-                            TextButton(
-                                onClick = {
-                                    if (state.totalCount == 0) {
-                                        Toast.makeText(context, "暂无发布记录", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        scope.launch {
-                                            exportJson(
-                                                "bbspace_published_records.json",
-                                                vm.exportJson()
-                                            )
-                                        }
-                                    }
-                                },
-                                enabled = !state.isLoading
-                            ) {
-                                Text("导出")
-                            }
+                            else -> Unit
                         }
                     },
                     scrollBehavior = scrollBehavior
@@ -223,7 +201,7 @@ fun BbSpaceScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(padding),
-                        onOpenPlaybackHistory = { pushPage(BbSpacePage.PLAYBACK_HISTORY) },
+                        onOpenSpaceNote = { pushPage(BbSpacePage.SPACE_NOTE) },
                         onOpenPublishedRecord = { pushPage(BbSpacePage.PUBLISHED_RECORD) },
                         onOpenCommentFootprint = {
                             showFootprintWarning = true
@@ -233,8 +211,11 @@ fun BbSpaceScreen(
                         onOpenToy = { navigator.openWeb(TOY_URL) }
                     )
                 }
-                BbSpacePage.PLAYBACK_HISTORY -> {
-                    PlaybackHistoryPane(
+                BbSpacePage.SPACE_NOTE -> {
+                    SpaceNoteManagePane(
+                        onOpenSpace = { uid, name ->
+                            navigator.openSpace(SpaceRoute(mid = uid, name = name))
+                        },
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(padding)
@@ -311,14 +292,14 @@ private data class BbSpaceHomeItem(
 @Composable
 private fun BbSpaceHomePane(
     modifier: Modifier = Modifier,
-    onOpenPlaybackHistory: () -> Unit,
+    onOpenSpaceNote: () -> Unit,
     onOpenPublishedRecord: () -> Unit,
     onOpenCommentFootprint: () -> Unit,
     onOpenHistoryName: () -> Unit,
     onOpenToy: () -> Unit
 ) {
     val items = remember(
-        onOpenPlaybackHistory,
+        onOpenSpaceNote,
         onOpenPublishedRecord,
         onOpenCommentFootprint,
         onOpenHistoryName,
@@ -326,10 +307,10 @@ private fun BbSpaceHomePane(
     ) {
         listOf(
             BbSpaceHomeItem(
-                icon = Icons.Default.PlayArrow,
-                title = "播放历史",
-                subtitle = "查看本地播放记录",
-                onClick = onOpenPlaybackHistory
+                icon = Icons.Default.Person,
+                title = "UP主备注",
+                subtitle = "管理已备注的 UP 主",
+                onClick = onOpenSpaceNote
             ),
             BbSpaceHomeItem(
                 icon = Icons.Default.Edit,
@@ -398,9 +379,67 @@ private fun BbSpaceHomePane(
 
 private const val TOY_URL = "https://www.bilibili.com/toy/MToy/index.html"
 
+@Composable
+private fun JsonImportExportActions(
+    exportFileName: String,
+    emptyExportMessage: String,
+    hasData: Boolean,
+    exportEnabled: Boolean = true,
+    onExportJson: suspend () -> String,
+    onImportJson: suspend (String) -> Int,
+    importSuccessMessage: (Int) -> String,
+    importErrorMessage: String
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val exportJson = rememberExportJson()
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val json = context.contentResolver.openInputStream(uri)?.use { input ->
+                            String(input.readBytes(), Charsets.UTF_8)
+                        } ?: error("导入文件读取失败")
+                        onImportJson(json)
+                    }
+                }
+                result.onSuccess { count ->
+                    Toast.makeText(context, importSuccessMessage(count), Toast.LENGTH_SHORT).show()
+                }.onFailure {
+                    Toast.makeText(context, importErrorMessage, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+    TextButton(
+        onClick = {
+            importLauncher.launch(arrayOf("application/json", "text/*"))
+        }
+    ) {
+        Text("导入")
+    }
+    TextButton(
+        onClick = {
+            if (!hasData) {
+                Toast.makeText(context, emptyExportMessage, Toast.LENGTH_SHORT).show()
+            } else {
+                scope.launch {
+                    exportJson(exportFileName, onExportJson())
+                }
+            }
+        },
+        enabled = exportEnabled
+    ) {
+        Text("导出")
+    }
+}
+
 private enum class BbSpacePage {
     HOME,
-    PLAYBACK_HISTORY,
+    SPACE_NOTE,
     PUBLISHED_RECORD,
     COMMENT_DETAIL,
     COMMENT_FOOTPRINT,

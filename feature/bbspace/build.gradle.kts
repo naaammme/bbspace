@@ -31,7 +31,7 @@ android {
 
 dependencies {
     implementation(project(":core:navigation"))
-    implementation(project(":core:history"))
+    implementation(project(":core:space"))
     implementation(project(":core:published"))
     implementation(project(":core:comment"))
     implementation(project(":core:auth"))

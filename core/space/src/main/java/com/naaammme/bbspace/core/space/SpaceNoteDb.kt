@@ -1,4 +1,4 @@
-package com.naaammme.bbspace.feature.space.note
+package com.naaammme.bbspace.core.space
 
 import android.content.Context
 import androidx.room.Dao
@@ -32,6 +32,9 @@ interface SpaceNoteDao {
 
     @Query("SELECT content FROM space_note WHERE uid = :uid")
     fun observeContent(uid: Long): Flow<String?>
+
+    @Query("SELECT * FROM space_note WHERE content != '' ORDER BY uid ASC")
+    fun observeAllNonBlank(): Flow<List<SpaceNoteEntity>>
 
     @Query("SELECT * FROM space_note WHERE content != '' ORDER BY uid ASC")
     suspend fun getAllNonBlank(): List<SpaceNoteEntity>

@@ -1,9 +1,7 @@
-package com.naaammme.bbspace.core.history
+package com.naaammme.bbspace.core.video.playback
 
 import android.content.Context
 import androidx.room.Room
-import com.naaammme.bbspace.core.model.PlaybackHistory
-import com.naaammme.bbspace.core.model.PlaybackHistoryKey
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -11,14 +9,11 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 
 @Singleton
 class PlaybackHistoryRepository @Inject constructor(
     private val dao: PlaybackHistoryDao
 ) {
-
     suspend fun upsertVideo(item: PlaybackHistory) {
         dao.upsertAndTrim(item.toEntity(), MAX_VIDEOS_PER_UID)
     }
@@ -28,18 +23,6 @@ class PlaybackHistoryRepository @Inject constructor(
         key: String
     ): PlaybackHistory? {
         return dao.getById(PlaybackHistoryKey.videoId(uid, key))?.toModel()
-    }
-
-    fun observeVideos(): Flow<List<PlaybackHistory>> {
-        return dao.observeVideos().map { list -> list.map(PlaybackHistoryEntity::toModel) }
-    }
-
-    suspend fun deleteVideo(id: String) {
-        dao.deleteById(id)
-    }
-
-    suspend fun clearVideos() {
-        dao.clear()
     }
 
     private companion object {
