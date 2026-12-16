@@ -75,11 +75,14 @@ import java.time.format.DateTimeFormatter
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ImConversationScreen(
-    onBack: () -> Unit,
+    args: ImConversationArgs,
+    onBack: (() -> Unit)? = null,
     vm: ImConversationViewModel = hiltViewModel()
 ) {
+    LaunchedEffect(vm, args.talkerId, args.sessionType) { vm.open(args) }
     val navigator = LocalContentNavigator.current
     val state by vm.uiState.collectAsStateWithLifecycle()
+    if (!args.matches(state.target)) return
     val imPanel by vm.imPanel.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -126,13 +129,15 @@ fun ImConversationScreen(
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
-                title = { Text(state.title.ifBlank { "会话" }) },
+                title = { Text(args.title.ifBlank { "会话" }) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回"
-                        )
+                    onBack?.let { back ->
+                        IconButton(onClick = back) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "返回"
+                            )
+                        }
                     }
                 }
             )
@@ -179,8 +184,8 @@ fun ImConversationScreen(
                         ) { item ->
                             ImMessageBubble(
                                 item = item,
-                                avatar = state.avatar,
-                                title = state.title,
+                                avatar = args.avatar,
+                                title = args.title,
                                 imEmotes = imPanel.emotes,
                                 onOpenSpace = navigator::openSpace,
                                 onOpenVideo = navigator::openVideo

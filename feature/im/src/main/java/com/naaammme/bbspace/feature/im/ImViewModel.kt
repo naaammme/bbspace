@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class ImViewModel @Inject constructor(
-    private val authRepo: AuthRepository,
+    authRepo: AuthRepository,
     private val imRepo: ImRepository
 ) : ViewModel() {
 
@@ -31,21 +31,9 @@ class ImViewModel @Inject constructor(
         viewModelScope.launch {
             authRepo.currentMidFlow.collect { mid ->
                 reqId += 1L
-                if (mid > 0) {
-                    _uiState.update { state ->
-                        state.copy(
-                            isLoggedIn = true,
-                            errorMessage = null,
-                            loadMoreError = null
-                        )
-                    }
-                    val state = _uiState.value
-                    if (state.sessions.isNotEmpty() || cache.isNotEmpty()) return@collect
-                    refresh(forceLoading = true)
-                } else {
-                    cache.clear()
-                    _uiState.value = ImUiState(isLoggedIn = false)
-                }
+                cache.clear()
+                _uiState.value = ImUiState(mid = mid)
+                refresh()
             }
         }
     }
@@ -85,14 +73,14 @@ class ImViewModel @Inject constructor(
         }
     }
 
-    fun refresh(forceLoading: Boolean = false) {
+    fun refresh() {
         val state = _uiState.value
         if (!state.isLoggedIn || state.isLoading || state.isRefreshing || state.isLoadingMore) return
         reqId += 1L
         _uiState.update {
             it.copy(
-                isLoading = forceLoading || it.sessions.isEmpty(),
-                isRefreshing = !forceLoading && it.sessions.isNotEmpty(),
+                isLoading = it.sessions.isEmpty(),
+                isRefreshing = it.sessions.isNotEmpty(),
                 isLoadingMore = false,
                 errorMessage = null,
                 loadMoreError = null
@@ -147,8 +135,7 @@ class ImViewModel @Inject constructor(
                     isRefreshing = false,
                     isLoadingMore = false,
                     errorMessage = null,
-                    loadMoreError = null,
-                    isLoggedIn = true
+                    loadMoreError = null
                 )
             }
         } catch (e: Exception) {

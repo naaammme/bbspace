@@ -16,8 +16,10 @@ data class ImUiState(
     val isLoadingMore: Boolean = false,
     val errorMessage: String? = null,
     val loadMoreError: String? = null,
-    val isLoggedIn: Boolean = true
+    val mid: Long = 0L
 ) {
+    val isLoggedIn: Boolean get() = mid > 0L
+
     val canLoadMore: Boolean
         get() = paginationParams?.hasMore == true &&
             sessions.isNotEmpty() &&

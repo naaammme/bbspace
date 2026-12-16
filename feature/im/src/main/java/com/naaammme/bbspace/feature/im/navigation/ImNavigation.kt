@@ -1,13 +1,16 @@
 package com.naaammme.bbspace.feature.im.navigation
 
 import android.net.Uri
+import androidx.compose.runtime.remember
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.naaammme.bbspace.core.model.ImSessionItem
+import com.naaammme.bbspace.feature.im.conversation.ImConversationArgs
 import com.naaammme.bbspace.feature.im.conversation.ImConversationScreen
+import com.naaammme.bbspace.feature.im.conversation.toConversationArgs
 import com.naaammme.bbspace.feature.im.feed.MsgFeedScreen
 
 const val IM_ROUTE = "im"
@@ -24,10 +27,10 @@ const val IM_MSG_FEED_ROUTE = "im/msg_feed"
 fun NavController.navigateToImConversation(
     item: ImSessionItem
 ) {
-    val talkerId = item.talkerId ?: return
-    val sessionType = item.sessionType ?: return
+    val args = item.toConversationArgs() ?: return
     navigate(
-        "im/conversation/$talkerId/$sessionType?title=${Uri.encode(item.name)}&avatar=${Uri.encode(item.avatar.orEmpty())}"
+        "im/conversation/${args.talkerId}/${args.sessionType}" +
+            "?title=${Uri.encode(args.title)}&avatar=${Uri.encode(args.avatar.orEmpty())}"
     )
 }
 
@@ -48,8 +51,18 @@ fun NavGraphBuilder.imConversationScreen(
                 defaultValue = ""
             }
         )
-    ) {
+    ) { backStackEntry ->
+        val args = remember(backStackEntry) {
+            val arguments = backStackEntry.arguments
+            ImConversationArgs(
+                talkerId = arguments?.getLong(TALKER_ID_ARG) ?: 0L,
+                sessionType = arguments?.getInt(SESSION_TYPE_ARG) ?: 0,
+                title = arguments?.getString(TITLE_ARG).orEmpty(),
+                avatar = arguments?.getString(AVATAR_ARG)?.takeIf(String::isNotBlank)
+            )
+        }
         ImConversationScreen(
+            args = args,
             onBack = onBack
         )
     }
