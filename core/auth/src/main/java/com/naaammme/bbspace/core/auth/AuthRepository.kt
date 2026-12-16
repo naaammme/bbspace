@@ -1,5 +1,6 @@
 package com.naaammme.bbspace.core.auth
 
+import com.naaammme.bbspace.core.common.log.ErrorCollector
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.model.Cookie
 import com.naaammme.bbspace.core.model.HdAccessGrant
@@ -86,15 +87,35 @@ class AuthRepository @Inject constructor(
             credentialRequestMutex.withLock {
                 val saved = authStore.getAccount(account.mid) ?: authStore.getSavedCredential()
                 if (saved != account || account.accessToken.isBlank()) return@withLock
+                val requestCurrentMid = authStore.mid
+                val requestCurrentAccessToken = authStore.accessToken
+                val params = credentialParams(account.accessToken, requestCurrentAccessToken)
                 val info = passportAttempt("校验登录凭据", account.mid) {
                     restClient.getSigned(
                         url = "${BiliConstants.BASE_URL_PASSPORT}$OAUTH_INFO_ENDPOINT",
-                        params = credentialParams(account.accessToken),
+                        params = params,
                         profile = BiliRestProfile.APP
                     ).getJSONObject("data")
                 }
-                if ((info.exceptionOrNull() as? BiliApiException)?.code == TOKEN_INVALID) {
-                    if (clearInvalidAccount(account)) removedAccounts++
+                val invalidTokenError = info.exceptionOrNull() as? BiliApiException
+                if (invalidTokenError?.code == TOKEN_INVALID) {
+                    val responseCurrentMid = authStore.mid
+                    val removed = clearInvalidAccount(account)
+                    val serverMessage = invalidTokenError.message
+                        ?.replace(Regex("\\s+"), " ")
+                        ?.take(256)
+                        .orEmpty()
+                    ErrorCollector.record(
+                        tag = TAG,
+                        message = "启动账号校验返回 code=$TOKEN_INVALID，endpoint=$OAUTH_INFO_ENDPOINT，" +
+                            "checkedMid=${account.mid}，requestCurrentMid=$requestCurrentMid，" +
+                            "responseCurrentMid=$responseCurrentMid，" +
+                            "fromAccessKeyPresent=${requestCurrentAccessToken.isNotBlank()}，" +
+                            "fromAccessKeyMatchesChecked=${requestCurrentAccessToken == account.accessToken}，" +
+                            "removed=$removed，" +
+                            "message=${serverMessage.ifBlank { "<empty>" }}",
+                    )
+                    if (removed) removedAccounts++
                     return@withLock
                 }
                 if (info.getOrNull()?.optBoolean("refresh") == true) {
@@ -167,9 +188,12 @@ class AuthRepository @Inject constructor(
         cookies.firstOrNull { it.name == "SESSDATA" }?.let { put("session", it.value) }
     }
 
-    private fun credentialParams(accessKey: String): Map<String, String> = buildMap {
+    private fun credentialParams(
+        accessKey: String,
+        fromAccessKey: String = authStore.accessToken
+    ): Map<String, String> = buildMap {
         putAll(restParamBuilder.passport(BiliRestProfile.APP, System.currentTimeMillis() / 1000, accessKey))
-        authStore.accessToken.takeIf { it.isNotBlank() }?.let { put("from_access_key", it) }
+        fromAccessKey.takeIf { it.isNotBlank() }?.let { put("from_access_key", it) }
     }
 
     private inline fun <T> passportAttempt(action: String, mid: Long, request: () -> T): Result<T> =

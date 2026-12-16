@@ -13,6 +13,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import coil3.util.DebugLogger
 import okio.Path.Companion.toOkioPath
+import com.naaammme.bbspace.core.common.log.ErrorCollector
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.common.UserAgentBuilder
 import com.naaammme.bbspace.infra.crypto.DeviceIdentity
@@ -37,6 +38,7 @@ class BiliApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         Logger.init(BuildConfig.DEBUG)
+        ErrorCollector.initialize(this)
         setupGlobalExceptionHandler()
         appInitializer.initialize()
     }
