@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -29,10 +30,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,99 +60,70 @@ import com.naaammme.bbspace.feature.settings.navigation.PRIVACY_ROUTE
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
-    onNavigateToAppearance: () -> Unit,
-    onNavigateToPerformance: () -> Unit,
-    onNavigateToFeed: () -> Unit,
-    onNavigateToAudioVideo: () -> Unit,
-    onNavigateToPrivacy: () -> Unit,
-    onNavigateToErrorLog: () -> Unit,
-    onNavigateToAbout: () -> Unit,
+    onNavigateToRoute: (String) -> Unit,
+    detailContent: @Composable (String, () -> Unit) -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
+) {
+    var selectedRoute by rememberSaveable { mutableStateOf<String?>(null) }
+    val isWide = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(840)
+
+    val onSelectRoute = remember(isWide, onNavigateToRoute) {
+        { route: String ->
+            if (isWide) selectedRoute = route else onNavigateToRoute(route)
+        }
+    }
+    Row(Modifier.fillMaxSize()) {
+        SettingsHomePane(
+            modifier = Modifier.weight(if (isWide) 0.38f else 1f).fillMaxSize(),
+            onBack = onBack,
+            onSelectRoute = onSelectRoute,
+            selectedRoute = selectedRoute,
+            viewModel = viewModel
+        )
+        if (isWide) {
+            Box(Modifier.weight(0.62f).fillMaxSize()) {
+                val route = selectedRoute
+                if (route == null) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("选择一个设置分类", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    detailContent(route) { selectedRoute = null }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsHomePane(
+    modifier: Modifier,
+    onBack: () -> Unit,
+    onSelectRoute: (String) -> Unit,
+    selectedRoute: String?,
+    viewModel: SettingsViewModel
 ) {
     var query by remember { mutableStateOf("") }
     var showResetDialog by remember { mutableStateOf(false) }
     val shapes = MaterialTheme.shapes
-
-    val routeNav = remember(
-        onNavigateToAppearance,
-        onNavigateToPerformance,
-        onNavigateToFeed,
-        onNavigateToAudioVideo,
-        onNavigateToPrivacy,
-        onNavigateToErrorLog,
-        onNavigateToAbout
-    ) {
-        mapOf(
-            APPEARANCE_ROUTE to onNavigateToAppearance,
-            PERFORMANCE_ROUTE to onNavigateToPerformance,
-            FEED_SETTINGS_ROUTE to onNavigateToFeed,
-            AUDIO_VIDEO_ROUTE to onNavigateToAudioVideo,
-            PRIVACY_ROUTE to onNavigateToPrivacy,
-            ERROR_LOG_ROUTE to onNavigateToErrorLog,
-            ABOUT_ROUTE to onNavigateToAbout
-        )
-    }
-
     val filtered = remember(query) {
         if (query.isBlank()) emptyList() else SearchEntries.filter { it.matches(query) }
     }
-
-    val homeItems = remember(
-        onNavigateToAppearance,
-        onNavigateToPerformance,
-        onNavigateToAudioVideo,
-        onNavigateToFeed,
-        onNavigateToPrivacy,
-        onNavigateToAbout,
-        onNavigateToErrorLog
-    ) {
+    val homeItems = remember(onSelectRoute) {
         listOf(
-            SettingsHomeItem(
-                icon = Icons.Default.Edit,
-                title = "外观设置",
-                subtitle = "主题 颜色 字体",
-                onClick = onNavigateToAppearance
-            ),
-            SettingsHomeItem(
-                icon = Icons.Default.Settings,
-                title = "性能设置",
-                subtitle = "刷新率和渲染策略",
-                onClick = onNavigateToPerformance
-            ),
-            SettingsHomeItem(
-                icon = Icons.Default.PlayArrow,
-                title = "音视频设置",
-                subtitle = "画质 音质 和编码格式",
-                onClick = onNavigateToAudioVideo
-            ),
-            SettingsHomeItem(
-                icon = Icons.Default.Settings,
-                title = "推荐设置",
-                subtitle = "HD 推荐模式",
-                onClick = onNavigateToFeed
-            ),
-            SettingsHomeItem(
-                icon = Icons.Default.Lock,
-                title = "隐私安全",
-                subtitle = "历史记录和缓存管理",
-                onClick = onNavigateToPrivacy
-            ),
-            SettingsHomeItem(
-                icon = Icons.Default.Info,
-                title = "关于",
-                subtitle = "版本信息和开源许可",
-                onClick = onNavigateToAbout
-            ),
-            SettingsHomeItem(
-                icon = Icons.Default.Warning,
-                title = "错误日志",
-                subtitle = "查看和导出应用错误记录",
-                onClick = onNavigateToErrorLog
-            )
+            SettingsHomeItem(Icons.Default.Edit, "外观设置", "主题 颜色 字体", APPEARANCE_ROUTE),
+            SettingsHomeItem(Icons.Default.Settings, "性能设置", "刷新率和渲染策略", PERFORMANCE_ROUTE),
+            SettingsHomeItem(Icons.Default.PlayArrow, "音视频设置", "画质 音质 和编码格式", AUDIO_VIDEO_ROUTE),
+            SettingsHomeItem(Icons.Default.Settings, "推荐设置", "HD 推荐模式", FEED_SETTINGS_ROUTE),
+            SettingsHomeItem(Icons.Default.Lock, "隐私安全", "历史记录和缓存管理", PRIVACY_ROUTE),
+            SettingsHomeItem(Icons.Default.Info, "关于", "版本信息和开源许可", ABOUT_ROUTE),
+            SettingsHomeItem(Icons.Default.Warning, "错误日志", "查看和导出应用错误记录", ERROR_LOG_ROUTE)
         )
     }
 
     CollapsingTopBarScaffold(
+        modifier = modifier,
         topBar = { scrollBehavior ->
             TopAppBar(
                 title = { Text("设置") },
@@ -195,13 +169,13 @@ fun SettingsScreen(
                         SettingActionCard(
                             title = entry.title,
                             subtitle = entry.subtitle,
-                            onClick = { routeNav[entry.route]?.invoke() }
+                            onClick = { onSelectRoute(entry.route) }
                         )
                     }
                 }
             } else {
                 item(key = "home_group") {
-                    SettingsHomeGroup(items = homeItems)
+                    SettingsHomeGroup(items = homeItems, selectedRoute = selectedRoute, onSelectRoute = onSelectRoute)
                 }
                 item(key = "reset_card") {
                     Card(
@@ -231,31 +205,29 @@ fun SettingsScreen(
                 }
             }
         }
+    }
 
-        if (showResetDialog) {
-            AlertDialog(
-                onDismissRequest = { showResetDialog = false },
-                title = { Text("恢复默认设置") },
-                text = {
-                    Text("这会把当前各项设置恢复到默认值 不会退出登录")
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            viewModel.resetAllSettings()
-                            showResetDialog = false
-                        }
-                    ) {
-                        Text("确定")
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = { Text("恢复默认设置") },
+            text = { Text("这会把当前各项设置恢复到默认值 不会退出登录") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.resetAllSettings()
+                        showResetDialog = false
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showResetDialog = false }) {
-                        Text("取消")
-                    }
+                ) {
+                    Text("确定")
                 }
-            )
-        }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) {
+                    Text("取消")
+                }
+            }
+        )
     }
 }
 
@@ -311,12 +283,14 @@ private data class SettingsHomeItem(
     val icon: ImageVector,
     val title: String,
     val subtitle: String,
-    val onClick: () -> Unit
+    val route: String
 )
 
 @Composable
 private fun SettingsHomeGroup(
-    items: List<SettingsHomeItem>
+    items: List<SettingsHomeItem>,
+    selectedRoute: String?,
+    onSelectRoute: (String) -> Unit
 ) {
     CapsuleGroup(
         items = items,
@@ -327,7 +301,8 @@ private fun SettingsHomeGroup(
             title = item.title,
             subtitle = item.subtitle,
             shape = shape,
-            onClick = item.onClick
+            selected = selectedRoute == item.route,
+            onClick = { onSelectRoute(item.route) }
         )
     }
 }
@@ -338,13 +313,14 @@ private fun SettingCategoryItem(
     title: String,
     subtitle: String,
     shape: Shape,
+    selected: Boolean,
     onClick: () -> Unit
 ) {
     CapsuleListItem(
         title = title,
         subtitle = subtitle,
         shape = shape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         leadingContent = {
             Box(
                 modifier = Modifier

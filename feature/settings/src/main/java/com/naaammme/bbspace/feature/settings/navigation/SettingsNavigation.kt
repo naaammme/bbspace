@@ -1,9 +1,10 @@
-﻿package com.naaammme.bbspace.feature.settings.navigation
+package com.naaammme.bbspace.feature.settings.navigation
 
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import androidx.compose.runtime.Composable
 import com.naaammme.bbspace.core.settings.AppearancePrefs
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
 import com.naaammme.bbspace.core.settings.SystemPrefs
@@ -36,59 +37,78 @@ class SettingsNavigation @Inject constructor(
         composable(SETTINGS_ROUTE) {
             SettingsScreen(
                 onBack = { navController.popBackStack() },
-                onNavigateToAppearance = { navController.navigate(APPEARANCE_ROUTE) },
-                onNavigateToPerformance = { navController.navigate(PERFORMANCE_ROUTE) },
-                onNavigateToFeed = { navController.navigate(FEED_SETTINGS_ROUTE) },
-                onNavigateToAudioVideo = { navController.navigate(AUDIO_VIDEO_ROUTE) },
-                onNavigateToPrivacy = { navController.navigate(PRIVACY_ROUTE) },
-                onNavigateToErrorLog = { navController.navigate(ERROR_LOG_ROUTE) },
-                onNavigateToAbout = { navController.navigate(ABOUT_ROUTE) }
+                onNavigateToRoute = { navController.navigate(it) },
+                detailContent = { route, onBack ->
+                    SettingsDetailScreen(route, onBack, navController)
+                }
             )
         }
 
         composable(APPEARANCE_ROUTE) {
-            AppearanceSettingsScreen(onBack = { navController.popBackStack() }, prefs = appearancePrefs)
+            SettingsDetailScreen(APPEARANCE_ROUTE, { navController.popBackStack() }, navController)
         }
 
         composable(PERFORMANCE_ROUTE) {
-            PerformanceSettingsScreen(
-                onBack = { navController.popBackStack() },
-                useSystemDns = systemPrefs.useSystemDns,
-                preferredFrameRate = appearancePrefs.preferredFrameRate
-            )
+            SettingsDetailScreen(PERFORMANCE_ROUTE, { navController.popBackStack() }, navController)
         }
 
         composable(AUDIO_VIDEO_ROUTE) {
-            AudioVideoSettingsScreen(onBack = { navController.popBackStack() }, prefs = playbackPrefs)
+            SettingsDetailScreen(AUDIO_VIDEO_ROUTE, { navController.popBackStack() }, navController)
         }
 
         composable(PRIVACY_ROUTE) {
-            PrivacySettingsScreen(onBack = { navController.popBackStack() })
+            SettingsDetailScreen(PRIVACY_ROUTE, { navController.popBackStack() }, navController)
         }
 
         composable(FEED_SETTINGS_ROUTE) {
-            FeedSettingsScreen(
-                onBack = { navController.popBackStack() },
-                onNavigateToInterest = { navController.navigate(HOME_INTEREST_ROUTE) }
-            )
+            SettingsDetailScreen(FEED_SETTINGS_ROUTE, { navController.popBackStack() }, navController)
         }
 
         composable(ERROR_LOG_ROUTE) {
-            ErrorLogScreen(onBack = { navController.popBackStack() })
+            SettingsDetailScreen(ERROR_LOG_ROUTE, { navController.popBackStack() }, navController)
         }
 
         composable(ABOUT_ROUTE) {
-            val context = LocalContext.current
-            val pm = context.packageManager
-            val info = pm.getPackageInfo(context.packageName, 0)
-            @Suppress("DEPRECATION")
-            val versionCode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P)
-                info.longVersionCode else info.versionCode.toLong()
-            AboutScreen(
-                onBack = { navController.popBackStack() },
-                versionName = info.versionName ?: "unknown",
-                versionCode = versionCode
+            SettingsDetailScreen(ABOUT_ROUTE, { navController.popBackStack() }, navController)
+        }
+    }
+
+    @Composable
+    private fun SettingsDetailScreen(
+        route: String,
+        onBack: () -> Unit,
+        navController: NavHostController
+    ) {
+        when (route) {
+            APPEARANCE_ROUTE -> AppearanceSettingsScreen(onBack, appearancePrefs)
+            PERFORMANCE_ROUTE -> PerformanceSettingsScreen(
+                onBack = onBack,
+                useSystemDns = systemPrefs.useSystemDns,
+                preferredFrameRate = appearancePrefs.preferredFrameRate
             )
+            AUDIO_VIDEO_ROUTE -> AudioVideoSettingsScreen(onBack, playbackPrefs)
+            PRIVACY_ROUTE -> PrivacySettingsScreen(onBack)
+            FEED_SETTINGS_ROUTE -> FeedSettingsScreen(
+                onBack = onBack,
+                onNavigateToInterest = { navController.navigate(HOME_INTEREST_ROUTE) }
+            )
+            ERROR_LOG_ROUTE -> ErrorLogScreen(onBack)
+            ABOUT_ROUTE -> {
+                val context = LocalContext.current
+                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                @Suppress("DEPRECATION")
+                val versionCode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                    info.longVersionCode
+                } else {
+                    info.versionCode.toLong()
+                }
+                AboutScreen(
+                    onBack = onBack,
+                    versionName = info.versionName ?: "unknown",
+                    versionCode = versionCode
+                )
+            }
+            else -> Unit
         }
     }
 }
