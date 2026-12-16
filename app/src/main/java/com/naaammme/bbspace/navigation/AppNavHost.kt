@@ -55,9 +55,6 @@ import com.naaammme.bbspace.AppShellViewModel
 import com.naaammme.bbspace.core.designsystem.component.roundScreenSafePadding
 import com.naaammme.bbspace.core.designsystem.theme.buildNavTransitions
 import com.naaammme.bbspace.core.model.ImSessionItem
-import com.naaammme.bbspace.core.model.LiveRoute
-import com.naaammme.bbspace.core.model.SpaceRoute
-import com.naaammme.bbspace.core.model.WebLinkTarget
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.feature.auth.navigation.ACCOUNT_ROUTE
 import com.naaammme.bbspace.feature.auth.navigation.LOGIN_ROUTE
@@ -117,8 +114,8 @@ private const val topLevelNavAnimationDurationMillis = 220
 @Composable
 fun AppNavHost(
     settingsNavigation: SettingsNavigation,
-    appLink: WebLinkTarget? = null,
-    onAppLinkConsumed: () -> Unit = {}
+    launchTarget: AppLaunchTarget? = null,
+    onLaunchTargetConsumed: () -> Unit = {}
 ) {
     val rootNavController = rememberNavController()
     val context = LocalContext.current
@@ -198,19 +195,20 @@ fun AppNavHost(
         }
     }
 
-    LaunchedEffect(appLink) {
-        when (val target = appLink ?: return@LaunchedEffect) {
-            is WebLinkTarget.ToVideo -> navigator.openVideo(target.target)
-            is WebLinkTarget.ToSpace -> navigator.openSpace(
-                SpaceRoute(mid = target.mid)
-            )
-            is WebLinkTarget.ToLive -> navigator.openLive(
-                LiveRoute(roomId = target.roomId)
-            )
-            is WebLinkTarget.External,
-            is WebLinkTarget.Stay -> Unit
+    LaunchedEffect(launchTarget) {
+        when (val target = launchTarget ?: return@LaunchedEffect) {
+            is AppLaunchTarget.Video -> navigator.openVideo(target.target)
+            is AppLaunchTarget.Space -> navigator.openSpace(target.route)
+            is AppLaunchTarget.Live -> navigator.openLive(target.route)
+            is AppLaunchTarget.Route -> {
+                currentDismissPlayback()
+                if (rootNavController.currentDestination?.route != target.route) {
+                    rootNavController.popBackStack(MAIN_ROUTE, false)
+                    rootNavController.navigate(target.route)
+                }
+            }
         }
-        onAppLinkConsumed()
+        onLaunchTargetConsumed()
     }
 
     CompositionLocalProvider(LocalContentNavigator provides navigator) {

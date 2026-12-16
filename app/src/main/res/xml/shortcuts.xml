@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:targetApi="n_mr1">
+
+    <shortcut
+        android:shortcutId="download"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_download"
+        android:shortcutShortLabel="@string/shortcut_download">
+        <intent
+            android:action="com.naaammme.bbspace.action.SHORTCUT_DOWNLOAD"
+            android:targetPackage="com.naaammme.bbspace"
+            android:targetClass="com.naaammme.bbspace.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="com.naaammme.bbspace.action.SHORTCUT_SEARCH"
+            android:targetPackage="com.naaammme.bbspace"
+            android:targetClass="com.naaammme.bbspace.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="history"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_history"
+        android:shortcutShortLabel="@string/shortcut_history">
+        <intent
+            android:action="com.naaammme.bbspace.action.SHORTCUT_HISTORY"
+            android:targetPackage="com.naaammme.bbspace"
+            android:targetClass="com.naaammme.bbspace.MainActivity" />
+    </shortcut>
+</shortcuts>

@@ -9,7 +9,7 @@ import com.naaammme.bbspace.feature.download.DownloadScreen
 import com.naaammme.bbspace.feature.download.DownloadViewModel
 import com.naaammme.bbspace.feature.download.player.DownloadPlayerScreen
 
-private const val DOWNLOAD_ROUTE = "download"
+const val DOWNLOAD_ROUTE = "download"
 private const val TASK_ID_ARG = "taskId"
 private const val DOWNLOAD_PLAYER_ROUTE = "download/player/{$TASK_ID_ARG}"
 

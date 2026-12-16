@@ -30,12 +30,12 @@ import com.naaammme.bbspace.core.designsystem.component.toDialogState
 import com.naaammme.bbspace.core.designsystem.theme.BiliTheme
 import com.naaammme.bbspace.core.model.AppUpdateCheckResult
 import com.naaammme.bbspace.core.model.FrameRateMode
-import com.naaammme.bbspace.core.model.WebLinkParser
-import com.naaammme.bbspace.core.model.WebLinkTarget
 import com.naaammme.bbspace.core.settings.SystemPrefs
 import com.naaammme.bbspace.core.settings.update.AppUpdateChecker
 import com.naaammme.bbspace.feature.settings.navigation.SettingsNavigation
+import com.naaammme.bbspace.navigation.AppLaunchTarget
 import com.naaammme.bbspace.navigation.AppNavHost
+import com.naaammme.bbspace.navigation.toAppLaunchTarget
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlin.math.abs
@@ -57,14 +57,14 @@ class MainActivity : ComponentActivity() {
 
     private var cachedDisplayModes: Array<Display.Mode>? = null
 
-    private var pendingAppLink by mutableStateOf<WebLinkTarget?>(null)
+    private var pendingLaunchTarget by mutableStateOf<AppLaunchTarget?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
             autoCheckUpdate()
+            pendingLaunchTarget = intent.toAppLaunchTarget()
         }
-        pendingAppLink = toAppLink(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(
@@ -93,8 +93,8 @@ class MainActivity : ComponentActivity() {
                 ApplySystemBarAppearance()
                 AppNavHost(
                     settingsNavigation = settingsNavigation,
-                    appLink = pendingAppLink,
-                    onAppLinkConsumed = { pendingAppLink = null }
+                    launchTarget = pendingLaunchTarget,
+                    onLaunchTargetConsumed = { pendingLaunchTarget = null }
                 )
                 updateDialog?.let { release ->
                     AppUpdateDialog(
@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        pendingAppLink = toAppLink(intent)
+        intent.toAppLaunchTarget()?.let { pendingLaunchTarget = it }
     }
 
     private fun autoCheckUpdate() {
@@ -155,17 +155,6 @@ class MainActivity : ComponentActivity() {
             .filter { it.physicalWidth == w && it.physicalHeight == h }
             .minByOrNull { abs(it.refreshRate - targetHz) }
             ?.takeIf { abs(it.refreshRate - targetHz) < 5f }
-    }
-
-    private fun toAppLink(intent: Intent?): WebLinkTarget? {
-        val url = intent?.dataString ?: return null
-        return when (val target = WebLinkParser.parse(url)) {
-            is WebLinkTarget.ToVideo,
-            is WebLinkTarget.ToSpace,
-            is WebLinkTarget.ToLive -> target
-            is WebLinkTarget.External,
-            is WebLinkTarget.Stay -> null
-        }
     }
 
     @Composable

@@ -2,4 +2,7 @@
     <string name="app_name">bbspace</string>
     <string name="playback_notification_channel_name">后台播放</string>
     <string name="playback_notification_channel_desc">视频后台播放控制</string>
+    <string name="shortcut_download">离线缓存</string>
+    <string name="shortcut_search">搜索</string>
+    <string name="shortcut_history">播放历史</string>
 </resources>
