@@ -1,5 +1,9 @@
 package com.naaammme.bbspace.feature.video.interaction
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,10 +26,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.unit.dp
 import com.naaammme.bbspace.core.model.PlayBiz
+import com.naaammme.bbspace.core.model.ResolvedVideoIds
 import com.naaammme.bbspace.core.video.VideoInteractionTarget
 
 private const val TRIPLE_HOLD_MILLIS = 3_000L
@@ -35,14 +41,17 @@ private const val TRIPLE_HOLD_MILLIS = 3_000L
 internal fun VideoActions(
     viewModel: VideoInteractionViewModel,
     biz: PlayBiz,
+    ids: ResolvedVideoIds,
     target: VideoInteractionTarget?,
     onDownloadClick: () -> Unit
 ) {
     val state = viewModel.detail ?: return
+    val context = LocalContext.current
     val stat = state.stat
     val reactionTarget = target?.takeIf { biz == PlayBiz.UGC }
     val liked = reactionTarget != null && state.isLiked
     val hasCoin = reactionTarget != null && state.hasCoin
+    val canShare = ids.aid > 0L || !ids.bvid.isNullOrBlank() || ids.epId > 0L || ids.seasonId > 0L
     var showCoinDialog by remember { mutableStateOf(false) }
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -89,7 +98,13 @@ internal fun VideoActions(
                 onClick = { viewModel.openFavorites(biz, target) }
             )
         }
-        stat?.let { ActionChip("分享", it.share) }
+        if (stat != null || canShare) {
+            ActionChip(
+                label = "分享",
+                value = stat?.share,
+                onClick = if (canShare) ({ shareVideo(context, biz, ids, state.title) }) else null
+            )
+        }
         ActionChip(
             label = "下载",
             onClick = onDownloadClick
@@ -166,5 +181,44 @@ private fun ActionChip(
                 )
             }
         }
+    }
+}
+
+private fun shareVideo(
+    context: Context,
+    biz: PlayBiz,
+    ids: ResolvedVideoIds,
+    title: String
+) {
+    val ugcUrl = ids.bvid?.takeIf(String::isNotBlank)?.let { "https://www.bilibili.com/video/$it" }
+        ?: ids.aid.takeIf { it > 0L }?.let { "https://www.bilibili.com/video/av$it" }
+    val url = when (biz) {
+        PlayBiz.PGC -> ids.epId.takeIf { it > 0L }?.let { "https://www.bilibili.com/bangumi/play/ep$it" }
+            ?: ids.seasonId.takeIf { it > 0L }?.let { "https://www.bilibili.com/bangumi/play/ss$it" }
+            ?: ugcUrl
+        PlayBiz.PUGV -> ids.epId.takeIf { it > 0L }?.let { "https://www.bilibili.com/cheese/play/ep$it" }
+            ?: ids.seasonId.takeIf { it > 0L }?.let { "https://www.bilibili.com/cheese/play/ss$it" }
+            ?: ugcUrl
+        PlayBiz.UGC -> ugcUrl
+    } ?: return
+    val cleanTitle = title.trim()
+    val shareText = if (cleanTitle.isNotEmpty()) "$cleanTitle\n$url" else url
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, shareText)
+        if (cleanTitle.isNotEmpty()) {
+            putExtra(Intent.EXTRA_SUBJECT, cleanTitle)
+            putExtra(Intent.EXTRA_TITLE, cleanTitle)
+        }
+    }
+    val chooser = Intent.createChooser(sendIntent, "分享视频").apply {
+        if (context !is Activity) {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+    runCatching {
+        context.startActivity(chooser)
+    }.onFailure {
+        Toast.makeText(context, "无法打开系统分享", Toast.LENGTH_SHORT).show()
     }
 }

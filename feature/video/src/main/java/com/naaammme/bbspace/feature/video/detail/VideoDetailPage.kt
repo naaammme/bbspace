@@ -122,7 +122,7 @@ internal fun VideoDetailPage(
     } else null
     SideEffect { interactionViewModel.bindDetail(detail) }
     val actions: @Composable () -> Unit = {
-        key(detail) { VideoActions(interactionViewModel, biz, interactionTarget, onDownloadClick) }
+        key(detail) { VideoActions(interactionViewModel, biz, ids, interactionTarget, onDownloadClick) }
     }
     val appContext = LocalContext.current.applicationContext
     LaunchedEffect(interactionViewModel, appContext) {
