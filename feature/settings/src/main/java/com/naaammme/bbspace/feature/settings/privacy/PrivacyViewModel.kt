@@ -1,15 +1,19 @@
 package com.naaammme.bbspace.feature.settings.privacy
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.naaammme.bbspace.core.auth.AuthStore
 import com.naaammme.bbspace.core.auth.CacheManager
 import com.naaammme.bbspace.core.model.LoginCredential
 import com.naaammme.bbspace.core.settings.SystemPrefs
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class PrivacyUiState(
     val deviceInfo: Map<String, String> = emptyMap(),
@@ -74,12 +78,22 @@ class PrivacyViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(importResult = null)
     }
 
-    fun clearImageCache() {
-        cacheManager.clearImageCache()
+    fun clearImageCache(onCleared: () -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                cacheManager.clearImageCache()
+            }
+            onCleared()
+        }
     }
 
-    fun clearAllCache() {
-        cacheManager.clearAllCache()
-        refresh()
+    fun clearAllCache(onCleared: () -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                cacheManager.clearAllCache()
+            }
+            refresh()
+            onCleared()
+        }
     }
 }

@@ -210,6 +210,7 @@ class CommentRepository @Inject constructor(
             val root = mapReply(reply.root) ?: error("评论详情缺少根评论")
             CommentReplyDetailPage(
                 root = root,
+                upMid = reply.subjectControl.upMid,
                 count = root.replyCount,
                 sort = sort,
                 canSwitchSort = reply.subjectControl.switcherType > 0L,
@@ -371,6 +372,7 @@ class CommentRepository @Inject constructor(
         val nextOffset = reply.paginationReply.nextOffset.ifBlank { null }
         return CommentPage(
             subject = subject,
+            upMid = reply.subjectControl.upMid,
             title = reply.subjectControl.title.ifBlank { "评论" },
             count = reply.subjectControl.count,
             sort = reqSort,

@@ -11,6 +11,7 @@ import com.naaammme.bbspace.feature.comment.thread.CommentThreadState
 @Immutable
 data class CommentUiState(
     val subject: CommentSubject? = null,
+    val upMid: Long = 0L,
     val currentMid: Long = 0L,
     val loading: Boolean = false,
     val loadingMore: Boolean = false,

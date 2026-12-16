@@ -99,6 +99,11 @@ class CacheManager @Inject constructor(
         clearDnsCache()
         clearColdStartCache()
         clearImageCache()
+        context.cacheDir.listFiles()?.forEach { child ->
+            if (child.name != "image_cache") {
+                child.deleteRecursively()
+            }
+        }
         Logger.d(TAG) { "所有缓存已清除" }
     }
 

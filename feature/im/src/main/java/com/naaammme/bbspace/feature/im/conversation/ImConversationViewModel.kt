@@ -6,22 +6,34 @@ import androidx.lifecycle.viewModelScope
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.emote.EmoteRepository
 import com.naaammme.bbspace.core.im.ImRepository
+import com.naaammme.bbspace.core.model.EmotePackage
 import com.naaammme.bbspace.core.model.ImConversationPage
+import com.naaammme.bbspace.core.model.RichTextContent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+data class ImEmotePanel(
+    val packages: List<EmotePackage> = emptyList(),
+    val emotes: Map<String, RichTextContent.Emote> = emptyMap()
+)
 
 @HiltViewModel
 class ImConversationViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val imRepo: ImRepository,
-    emoteRepository: EmoteRepository
+    private val emoteRepository: EmoteRepository
 ) : ViewModel() {
-    val replyEmotes = emoteRepository.replyEmotes
+    val imPanel: StateFlow<ImEmotePanel> = emoteRepository.imPanelFlow()
+        .map { packages -> ImEmotePanel(packages, packages.toRichTextEmotes()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), ImEmotePanel())
 
     private val talkerId = savedStateHandle.get<Long>("talkerId") ?: 0L
     private val sessionType = savedStateHandle.get<Int>("sessionType") ?: 0
@@ -177,5 +189,15 @@ class ImConversationViewModel @Inject constructor(
 
     private companion object {
         const val TAG = "ImConversationViewModel"
+    }
+}
+
+private fun List<EmotePackage>.toRichTextEmotes(): Map<String, RichTextContent.Emote> = buildMap {
+    for (pkg in this@toRichTextEmotes) {
+        for (emote in pkg.emotes) {
+            if (!emote.isText) {
+                put(emote.text, RichTextContent.Emote(emote.richUrl, if (emote.size > 1) 1.5f else 1f))
+            }
+        }
     }
 }

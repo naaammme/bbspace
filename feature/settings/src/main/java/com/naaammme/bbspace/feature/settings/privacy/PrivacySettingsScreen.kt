@@ -132,8 +132,9 @@ fun PrivacySettingsScreen(
                 ) {
                     OutlinedButton(
                         onClick = {
-                            viewModel.clearImageCache()
-                            Toast.makeText(context, "已清除图片缓存", Toast.LENGTH_SHORT).show()
+                            viewModel.clearImageCache {
+                                Toast.makeText(context, "已清除图片缓存", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         modifier = Modifier.weight(1f)
                     ) {
@@ -141,8 +142,9 @@ fun PrivacySettingsScreen(
                     }
                     Button(
                         onClick = {
-                            viewModel.clearAllCache()
-                            Toast.makeText(context, "已清除所有缓存", Toast.LENGTH_SHORT).show()
+                            viewModel.clearAllCache {
+                                Toast.makeText(context, "已清除所有缓存", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         modifier = Modifier.weight(1f)
                     ) {

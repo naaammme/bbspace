@@ -54,6 +54,7 @@ data class CommentFilterTag(
 @Immutable
 data class CommentPage(
     val subject: CommentSubject,
+    val upMid: Long = 0L,
     val title: String = "评论",
     val count: Long = 0L,
     val sort: CommentSort = CommentSort.HOT,
@@ -71,6 +72,7 @@ data class CommentPage(
 @Immutable
 data class CommentReplyDetailPage(
     val root: CommentReply,
+    val upMid: Long = 0L,
     val count: Long = 0L,
     val sort: CommentSort = CommentSort.HOT,
     val canSwitchSort: Boolean = true,

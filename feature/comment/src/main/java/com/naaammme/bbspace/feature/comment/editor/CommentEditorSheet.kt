@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +28,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -46,17 +49,30 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.naaammme.bbspace.core.designsystem.component.EmotePickerPanel
+import com.naaammme.bbspace.core.designsystem.component.EmoteToggleButton
+import com.naaammme.bbspace.core.designsystem.component.insertEmote
+import com.naaammme.bbspace.core.model.EmotePackage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -88,15 +104,17 @@ internal fun CommentEditorFab(
 @Composable
 internal fun CommentEditorSheet(
     state: CommentEditorState,
+    emotePackages: StateFlow<List<EmotePackage>>,
     onDismiss: () -> Unit,
-    onValueChange: (String) -> Unit,
+    onValueChange: (TextFieldValue) -> Unit,
     onSubmit: () -> Unit,
     onAddImages: (List<Uri>) -> Unit,
     onRemoveImage: (Int) -> Unit
 ) {
-    if (!state.visible) return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val busy = state.loading || state.uploading
+    val focusRequester = remember { FocusRequester() }
+    var showEmotePanel by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(maxItems = COMMENT_EDITOR_MAX_IMAGE_COUNT)
     ) { uris ->
@@ -107,16 +125,18 @@ internal fun CommentEditorSheet(
 
     ModalBottomSheet(
         onDismissRequest = {
-            if (!busy) {
-                onDismiss()
-            }
+            if (!busy) onDismiss()
         },
         sheetState = sheetState,
         contentWindowInsets = { WindowInsets.navigationBars }
     ) {
+        BackHandler(enabled = showEmotePanel) {
+            showEmotePanel = false
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -141,6 +161,12 @@ internal fun CommentEditorSheet(
                         )
                     }
                 }
+                EmoteToggleButton(
+                    visible = showEmotePanel,
+                    onVisibleChange = { showEmotePanel = it },
+                    focusRequester = focusRequester,
+                    enabled = !busy
+                )
                 IconButton(
                     onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     enabled = !busy && state.selectedImageUris.size < COMMENT_EDITOR_MAX_IMAGE_COUNT
@@ -204,7 +230,10 @@ internal fun CommentEditorSheet(
                     value = state.input,
                     onValueChange = onValueChange,
                     enabled = !busy,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { if (it.isFocused) showEmotePanel = false },
                     shape = MaterialTheme.shapes.large,
                     minLines = 4,
                     maxLines = 8,
@@ -230,7 +259,7 @@ internal fun CommentEditorSheet(
                 )
                 Button(
                     onClick = onSubmit,
-                    enabled = !busy && state.input.isNotBlank(),
+                    enabled = !busy && state.input.text.isNotBlank(),
                     modifier = Modifier
                         .padding(start = 8.dp)
                         .fillMaxHeight(),
@@ -248,6 +277,13 @@ internal fun CommentEditorSheet(
                         }
                     )
                 }
+            }
+            if (showEmotePanel) {
+                val packages by emotePackages.collectAsStateWithLifecycle()
+                EmotePickerPanel(
+                    packages = packages,
+                    onEmoteClick = { emote -> onValueChange(state.input.insertEmote(emote.text)) }
+                )
             }
         }
     }

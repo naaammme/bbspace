@@ -74,7 +74,7 @@ fun ImConversationScreen(
 ) {
     val navigator = LocalContentNavigator.current
     val state by vm.uiState.collectAsStateWithLifecycle()
-    val replyEmotes by vm.replyEmotes.collectAsStateWithLifecycle()
+    val imPanel by vm.imPanel.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val messageItems = remember(state.messages) { state.messages.toConversationMessageItems() }
     val shouldLoadMore by remember(
@@ -119,6 +119,7 @@ fun ImConversationScreen(
         },
         bottomBar = {
             ImConversationComposer(
+                emotePackages = imPanel.packages,
                 errorMessage = state.sendErrorMessage,
                 onClearError = vm::clearSendError,
                 onSend = { vm.sendMessage(it) }
@@ -166,7 +167,7 @@ fun ImConversationScreen(
                                 item = item,
                                 avatar = state.avatar,
                                 title = state.title,
-                                replyEmotes = replyEmotes,
+                                imEmotes = imPanel.emotes,
                                 onOpenSpace = navigator::openSpace,
                                 onOpenVideo = navigator::openVideo
                             )
@@ -183,7 +184,7 @@ private fun ImMessageBubble(
     item: ConversationMessageItem,
     avatar: String?,
     title: String?,
-    replyEmotes: Map<String, RichTextContent.Emote>,
+    imEmotes: Map<String, RichTextContent.Emote>,
     onOpenSpace: (SpaceRoute) -> Unit,
     onOpenVideo: (VideoTarget) -> Unit
 ) {
@@ -202,7 +203,7 @@ private fun ImMessageBubble(
         horizontalAlignment = if (message.isSelf) Alignment.End else Alignment.Start
     ) {
         if (message.isSelf) {
-            MessageContent(item = item, replyEmotes = replyEmotes, onOpenVideo = onOpenVideo)
+            MessageContent(item = item, imEmotes = imEmotes, onOpenVideo = onOpenVideo)
         } else {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -226,7 +227,7 @@ private fun ImMessageBubble(
                         )
                     }
                 }
-                MessageContent(item = item, replyEmotes = replyEmotes, onOpenVideo = onOpenVideo)
+                MessageContent(item = item, imEmotes = imEmotes, onOpenVideo = onOpenVideo)
             }
         }
     }
@@ -235,7 +236,7 @@ private fun ImMessageBubble(
 @Composable
 private fun MessageContent(
     item: ConversationMessageItem,
-    replyEmotes: Map<String, RichTextContent.Emote>,
+    imEmotes: Map<String, RichTextContent.Emote>,
     onOpenVideo: (VideoTarget) -> Unit
 ) {
     val message = item.message
@@ -452,7 +453,7 @@ private fun MessageContent(
                     val navigator = LocalContentNavigator.current
                     val hasContent = message.content.isNotBlank()
                     val emotes = if (hasContent && '[' in item.displayText && ']' in item.displayText) {
-                        replyEmotes
+                        imEmotes
                     } else {
                         emptyMap()
                     }

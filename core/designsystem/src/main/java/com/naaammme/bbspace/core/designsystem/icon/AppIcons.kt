@@ -135,4 +135,44 @@ object AppIcons {
         }
     }
 
+    val Keyboard: ImageVector by lazy {
+        icon("Keyboard") {
+            path(
+                stroke = blackFill,
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4f, 5f)
+                horizontalLineTo(20f)
+                arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 22f, y1 = 7f)
+                verticalLineTo(17f)
+                arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 20f, y1 = 19f)
+                horizontalLineTo(4f)
+                arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 2f, y1 = 17f)
+                verticalLineTo(7f)
+                arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 4f, y1 = 5f)
+                close()
+                moveTo(6f, 9f)
+                horizontalLineTo(6.5f)
+                moveTo(10f, 9f)
+                horizontalLineTo(10.5f)
+                moveTo(14f, 9f)
+                horizontalLineTo(14.5f)
+                moveTo(18f, 9f)
+                horizontalLineTo(18.5f)
+                moveTo(6f, 12.2f)
+                horizontalLineTo(6.5f)
+                moveTo(10f, 12.2f)
+                horizontalLineTo(10.5f)
+                moveTo(14f, 12.2f)
+                horizontalLineTo(14.5f)
+                moveTo(18f, 12.2f)
+                horizontalLineTo(18.5f)
+                moveTo(8f, 15.5f)
+                horizontalLineTo(16f)
+            }
+        }
+    }
+
 }

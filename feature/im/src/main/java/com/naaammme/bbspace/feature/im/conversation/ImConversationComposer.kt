@@ -1,5 +1,6 @@
 package com.naaammme.bbspace.feature.im.conversation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,24 +31,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.naaammme.bbspace.core.designsystem.component.EmotePickerPanel
+import com.naaammme.bbspace.core.designsystem.component.EmoteToggleButton
+import com.naaammme.bbspace.core.designsystem.component.insertEmote
+import com.naaammme.bbspace.core.model.EmotePackage
 
 @Composable
 internal fun ImConversationComposer(
+    emotePackages: List<EmotePackage>,
     errorMessage: String?,
     onClearError: () -> Unit,
     onSend: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
-    var text by rememberSaveable { mutableStateOf("") }
-    var localError by remember { mutableStateOf<String?>(null) }
+    val focusRequester = remember { FocusRequester() }
+    var showEmotePanel by remember { mutableStateOf(false) }
     var isFocused by remember { mutableStateOf(false) }
+    var textValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(""))
+    }
+    var localError by remember { mutableStateOf<String?>(null) }
     val density = LocalDensity.current
     val ime = WindowInsets.ime
     LaunchedEffect(ime, density) {
@@ -59,14 +72,18 @@ internal fun ImConversationComposer(
             imeWasVisible = imeVisible
         }
     }
+    BackHandler(enabled = showEmotePanel) {
+        showEmotePanel = false
+    }
     val onSubmit: () -> Unit = {
-        val trimmed = text.trimEnd()
+        val trimmed = textValue.text.trimEnd()
         if (trimmed.isEmpty()) {
             localError = "消息不能为空"
         } else {
             onSend(trimmed)
-            text = ""
+            textValue = TextFieldValue("")
             localError = null
+            showEmotePanel = false
             focusManager.clearFocus(force = true)
         }
     }
@@ -81,7 +98,7 @@ internal fun ImConversationComposer(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 Box(
@@ -94,9 +111,9 @@ internal fun ImConversationComposer(
                         )
                 ) {
                     BasicTextField(
-                        value = text,
-                        onValueChange = { newText ->
-                            text = newText
+                        value = textValue,
+                        onValueChange = { updated ->
+                            textValue = updated
                             localError = null
                             if (errorMessage != null) onClearError()
                         },
@@ -104,7 +121,11 @@ internal fun ImConversationComposer(
                             .fillMaxWidth()
                             .height(44.dp)
                             .padding(start = 12.dp, end = 10.dp)
-                            .onFocusChanged { isFocused = it.isFocused },
+                            .focusRequester(focusRequester)
+                            .onFocusChanged {
+                                isFocused = it.isFocused
+                                if (it.isFocused) showEmotePanel = false
+                            },
                         singleLine = true,
                         minLines = 1,
                         maxLines = 1,
@@ -119,7 +140,7 @@ internal fun ImConversationComposer(
                                 modifier = Modifier.fillMaxWidth(),
                                 contentAlignment = Alignment.CenterStart
                             ) {
-                                if (text.isEmpty()) {
+                                if (textValue.text.isEmpty()) {
                                     Text(
                                         text = "发消息",
                                         style = MaterialTheme.typography.bodyMedium,
@@ -131,6 +152,11 @@ internal fun ImConversationComposer(
                         }
                     )
                 }
+                EmoteToggleButton(
+                    visible = showEmotePanel,
+                    onVisibleChange = { showEmotePanel = it },
+                    focusRequester = focusRequester
+                )
                 IconButton(
                     onClick = onSubmit
                 ) {
@@ -146,6 +172,16 @@ internal fun ImConversationComposer(
                     text = displayError,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error
+                )
+            }
+            if (showEmotePanel) {
+                EmotePickerPanel(
+                    packages = emotePackages,
+                    onEmoteClick = { emote ->
+                        textValue = textValue.insertEmote(emote.text)
+                        localError = null
+                        if (errorMessage != null) onClearError()
+                    }
                 )
             }
         }

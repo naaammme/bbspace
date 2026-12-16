@@ -395,14 +395,17 @@ private fun BoxScope.CommentEditorLayer(
         }
     }
 
-    CommentEditorSheet(
-        state = editorState,
-        onDismiss = viewModel::dismissEditor,
-        onValueChange = viewModel::updateEditorInput,
-        onSubmit = { viewModel.submitEditor() },
-        onAddImages = viewModel::addImages,
-        onRemoveImage = viewModel::removeImage
-    )
+    if (editorState.visible) {
+        CommentEditorSheet(
+            state = editorState,
+            emotePackages = viewModel.emotePackages,
+            onDismiss = viewModel::dismissEditor,
+            onValueChange = viewModel::updateEditorInput,
+            onSubmit = { viewModel.submitEditor() },
+            onAddImages = viewModel::addImages,
+            onRemoveImage = viewModel::removeImage
+        )
+    }
 }
 
 @Composable

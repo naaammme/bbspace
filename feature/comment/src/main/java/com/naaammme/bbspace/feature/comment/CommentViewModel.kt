@@ -1,17 +1,21 @@
 package com.naaammme.bbspace.feature.comment
 
 import android.net.Uri
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.naaammme.bbspace.core.auth.AuthRepository
 import com.naaammme.bbspace.core.comment.CommentRepository
 import com.naaammme.bbspace.core.comment.ImageAttachmentHandler
+import com.naaammme.bbspace.core.emote.EmoteRepository
 import com.naaammme.bbspace.core.model.COMMENT_FILTER_ALL
 import com.naaammme.bbspace.core.model.CommentPage
 import com.naaammme.bbspace.core.model.CommentReply
 import com.naaammme.bbspace.core.model.CommentSort
 import com.naaammme.bbspace.core.model.CommentSubject
+import com.naaammme.bbspace.core.model.CommentSubjectTool
 import com.naaammme.bbspace.core.model.CommentUser
+import com.naaammme.bbspace.core.model.EmotePackage
 import com.naaammme.bbspace.core.model.PublishedRecord
 import com.naaammme.bbspace.core.model.RichText
 import com.naaammme.bbspace.feature.comment.editor.COMMENT_EDITOR_MAX_IMAGE_COUNT
@@ -22,11 +26,19 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import java.util.LinkedHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -36,6 +48,7 @@ import org.json.JSONObject
 class CommentViewModel @Inject constructor(
     private val imageHandler: ImageAttachmentHandler,
     private val repo: CommentRepository,
+    emoteRepository: EmoteRepository,
     authRepo: AuthRepository
 ) : ViewModel() {
 
@@ -45,6 +58,21 @@ class CommentViewModel @Inject constructor(
     val editorState = _editorState.asStateFlow()
     private val _msg = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val msg = _msg.asSharedFlow()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val emotePackages: StateFlow<List<EmotePackage>> = uiState
+        .map { state ->
+            // 首屏或回复详情加载中 upMid 还是 0，先不请求，避免用 0 拉一次再重拉
+            val loading = state.loading || state.threadPane?.loading == true
+            if (loading && state.upMid == 0L) null else state.subject?.let { it to state.upMid }
+        }
+        .distinctUntilChanged()
+        .flatMapLatest { target ->
+            val (subject, upMid) = target ?: return@flatMapLatest flowOf(emptyList())
+            val aid = if (subject.type == CommentSubjectTool.TYPE_VIDEO) subject.oid else 0L
+            emoteRepository.replyPanelFlow(upMid = upMid, aid = aid)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L, replayExpirationMillis = 0L), emptyList())
 
     private var reqId = 0L
 
@@ -163,6 +191,7 @@ class CommentViewModel @Inject constructor(
                 onSuccess = { page ->
                     _uiState.update { cur ->
                         cur.copy(
+                            upMid = page.upMid.takeIf { it > 0L } ?: cur.upMid,
                             loading = false,
                             loadingMore = false,
                             error = null,
@@ -461,7 +490,7 @@ class CommentViewModel @Inject constructor(
         }
     }
 
-    fun updateEditorInput(value: String) {
+    fun updateEditorInput(value: TextFieldValue) {
         _editorState.update {
             it.copy(input = value)
         }
@@ -490,7 +519,7 @@ class CommentViewModel @Inject constructor(
         }
         val editor = _editorState.value
         if (editor.loading || editor.uploading) return
-        val text = editor.input.trim()
+        val text = editor.input.text.trim()
         if (text.isBlank()) {
             _msg.tryEmit("评论内容不能为空")
             return
@@ -579,6 +608,7 @@ class CommentViewModel @Inject constructor(
         val state = _uiState.value
         _uiState.value = CommentUiState(
             subject = subject,
+            upMid = if (state.subject == subject) state.upMid else 0L,
             currentMid = state.currentMid,
             busyReplyIds = if (state.subject == subject) state.busyReplyIds else emptySet(),
             loading = true,
@@ -642,6 +672,7 @@ class CommentViewModel @Inject constructor(
                             page.items.map { reply -> reply.copy(translatedMessage = curMap[reply.rpid]?.translatedMessage ?: reply.translatedMessage) }
                         }
                         cur.copy(
+                            upMid = page.upMid.takeIf { it > 0L } ?: cur.upMid,
                             threadPane = thread.copy(
                                 root = page.root.copy(translatedMessage = thread.root.translatedMessage ?: page.root.translatedMessage),
                                 count = page.count,
@@ -721,6 +752,7 @@ class CommentViewModel @Inject constructor(
     private fun CommentPage.toUiState(current: CommentUiState): CommentUiState {
         return CommentUiState(
             subject = subject,
+            upMid = upMid.takeIf { it > 0L } ?: current.upMid,
             currentMid = current.currentMid,
             busyReplyIds = current.busyReplyIds,
             loading = false,
