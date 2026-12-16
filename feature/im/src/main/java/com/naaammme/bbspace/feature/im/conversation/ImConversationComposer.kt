@@ -1,15 +1,15 @@
 package com.naaammme.bbspace.feature.im.conversation
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -88,102 +88,115 @@ internal fun ImConversationComposer(
         }
     }
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.Bottom
+        val displayError = localError ?: errorMessage
+        if (!displayError.isNullOrBlank()) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.errorContainer
             ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .background(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = MaterialTheme.shapes.large
-                        )
-                ) {
-                    BasicTextField(
-                        value = textValue,
-                        onValueChange = { updated ->
-                            textValue = updated
-                            localError = null
-                            if (errorMessage != null) onClearError()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .padding(start = 12.dp, end = 10.dp)
-                            .focusRequester(focusRequester)
-                            .onFocusChanged {
-                                isFocused = it.isFocused
-                                if (it.isFocused) showEmotePanel = false
-                            },
-                        singleLine = true,
-                        minLines = 1,
-                        maxLines = 1,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { onSubmit() }),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        decorationBox = { innerTextField ->
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (textValue.text.isEmpty()) {
-                                    Text(
-                                        text = "发消息",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        }
-                    )
-                }
-                EmoteToggleButton(
-                    visible = showEmotePanel,
-                    onVisibleChange = { showEmotePanel = it },
-                    focusRequester = focusRequester
-                )
-                IconButton(
-                    onClick = onSubmit
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "发送消息"
-                    )
-                }
-            }
-            val displayError = localError ?: errorMessage
-            if (!displayError.isNullOrBlank()) {
                 Text(
                     text = displayError,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
-            if (showEmotePanel) {
-                EmotePickerPanel(
-                    packages = emotePackages,
-                    onEmoteClick = { emote ->
-                        textValue = textValue.insertEmote(emote.text)
-                        localError = null
-                        if (errorMessage != null) onClearError()
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.tertiaryContainer
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BasicTextField(
+                            value = textValue,
+                            onValueChange = { updated ->
+                                textValue = updated
+                                localError = null
+                                if (errorMessage != null) onClearError()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)
+                                .focusRequester(focusRequester)
+                                .onFocusChanged {
+                                    isFocused = it.isFocused
+                                    if (it.isFocused) showEmotePanel = false
+                                },
+                            singleLine = true,
+                            minLines = 1,
+                            maxLines = 1,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { onSubmit() }),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            decorationBox = { innerTextField ->
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    if (textValue.text.isEmpty()) {
+                                        Text(
+                                            text = "发消息",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            }
+                        )
+                        EmoteToggleButton(
+                            visible = showEmotePanel,
+                            onVisibleChange = { showEmotePanel = it },
+                            focusRequester = focusRequester
+                        )
                     }
-                )
+                }
+                IconButton(onClick = onSubmit) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "发送消息",
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                }
             }
+        }
+        if (showEmotePanel) {
+            EmotePickerPanel(
+                packages = emotePackages,
+                onEmoteClick = { emote ->
+                    textValue = textValue.insertEmote(emote.text)
+                    localError = null
+                    if (errorMessage != null) onClearError()
+                }
+            )
         }
     }
 }

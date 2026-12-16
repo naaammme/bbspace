@@ -155,16 +155,8 @@ private fun SpaceDynamicCardText(
             maxLines = titleMaxLines,
             overflow = TextOverflow.Ellipsis
         )
-        if (preview.meta.isNotBlank()) {
-            Text(
-                text = preview.meta,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
         Row(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -177,6 +169,16 @@ private fun SpaceDynamicCardText(
             )
             badge?.takeIf(String::isNotBlank)?.let {
                 BadgeTag(text = it)
+            }
+            if (preview.meta.isNotBlank()) {
+                Text(
+                    text = preview.meta,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }

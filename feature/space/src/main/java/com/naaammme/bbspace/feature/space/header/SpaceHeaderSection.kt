@@ -173,7 +173,7 @@ private fun ProfileCard(
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                         )
                         Text(
-                            text = "UID ${profile.mid}",
+                            text = "UID:${profile.mid}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -30,17 +32,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,6 +82,19 @@ fun ImConversationScreen(
     val state by vm.uiState.collectAsStateWithLifecycle()
     val imPanel by vm.imPanel.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val navBarBottomPx = WindowInsets.navigationBars.getBottom(density)
+    var bottomOverlapPx by remember(density) {
+        mutableIntStateOf(with(density) { 64.dp.roundToPx() } + navBarBottomPx)
+    }
+    val listContentPadding = remember(density) {
+        object : PaddingValues {
+            override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 12.dp
+            override fun calculateTopPadding() = 12.dp
+            override fun calculateRightPadding(layoutDirection: LayoutDirection) = 12.dp
+            override fun calculateBottomPadding() = with(density) { bottomOverlapPx.toDp() } + 4.dp
+        }
+    }
     val messageItems = remember(state.messages) { state.messages.toConversationMessageItems() }
     val shouldLoadMore by remember(
         state.hasMoreHistory,
@@ -104,6 +123,7 @@ fun ImConversationScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
                 title = { Text(state.title.ifBlank { "会话" }) },
@@ -115,14 +135,6 @@ fun ImConversationScreen(
                         )
                     }
                 }
-            )
-        },
-        bottomBar = {
-            ImConversationComposer(
-                emotePackages = imPanel.packages,
-                errorMessage = state.sendErrorMessage,
-                onClearError = vm::clearSendError,
-                onSend = { vm.sendMessage(it) }
             )
         }
     ) { padding ->
@@ -138,7 +150,9 @@ fun ImConversationScreen(
 
                 messageItems.isEmpty() -> {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(listContentPadding),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -154,7 +168,7 @@ fun ImConversationScreen(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                        contentPadding = listContentPadding,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         reverseLayout = true
                     ) {
@@ -175,6 +189,16 @@ fun ImConversationScreen(
                     }
                 }
             }
+
+            ImConversationComposer(
+                emotePackages = imPanel.packages,
+                errorMessage = state.sendErrorMessage,
+                onClearError = vm::clearSendError,
+                onSend = vm::sendMessage,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .onSizeChanged { bottomOverlapPx = it.height }
+            )
         }
     }
 }
