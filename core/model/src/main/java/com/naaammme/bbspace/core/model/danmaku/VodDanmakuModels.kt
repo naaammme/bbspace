@@ -3,6 +3,7 @@ package com.naaammme.bbspace.core.model
 import androidx.compose.runtime.Immutable
 
 const val VOD_DANMAKU_SEGMENT_DURATION_MS = 360_000L
+const val MAX_VOD_DANMAKU_LENGTH = 100
 
 fun Long.toDanmakuWindowId(): Long {
     return (coerceAtLeast(0L) / VOD_DANMAKU_SEGMENT_DURATION_MS) + 1L
@@ -35,6 +36,20 @@ data class DanmakuItem(
     val oid: Long,
     val dmFromType: Int
 )
+
+@Immutable
+data class DanmakuSendOptions(
+    val mode: Int = 1,
+    val fontSize: Int = 25,
+    val color: Int = 0xFFFFFF
+)
+
+sealed interface DanmakuEvent {
+    data class Sent(
+        val content: String,
+        val options: DanmakuSendOptions
+    ) : DanmakuEvent
+}
 
 @Immutable
 data class VodDanmakuRequest(

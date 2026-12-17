@@ -13,7 +13,7 @@ import com.naaammme.bbspace.core.model.listen.ListenItem
 
 @Stable
 interface ContentNavigator {
-    fun openVideo(target: VideoTarget)
+    fun openVideo(target: VideoTarget, seekToMs: Long? = null)
     fun openLive(route: LiveRoute)
     fun openSpace(route: SpaceRoute)
     fun openDynamic(opusId: String, opusType: Int = 0)

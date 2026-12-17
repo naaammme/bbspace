@@ -53,7 +53,7 @@ fun VideoTarget.isSameEntry(other: VideoTarget?): Boolean {
     }
 }
 
-fun VideoTarget.toPlaybackRequest(): PlaybackRequest {
+fun VideoTarget.toPlaybackRequest(seekToMs: Long? = null): PlaybackRequest {
     val ids = when (this) {
         is VideoTarget.Ugc -> VideoRequestIds(
             aid = aid,
@@ -92,7 +92,8 @@ fun VideoTarget.toPlaybackRequest(): PlaybackRequest {
     return PlaybackRequest(
         ids = ids,
         src = src,
-        biz = biz
+        biz = biz,
+        seekToMs = seekToMs
     )
 }
 

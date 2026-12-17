@@ -8,6 +8,8 @@ import androidx.media3.common.Player
 import com.naaammme.bbspace.core.common.AuthProvider
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.danmaku.VodDanmakuRepository
+import com.naaammme.bbspace.core.model.DanmakuEvent
+import com.naaammme.bbspace.core.model.DanmakuSendOptions
 import com.naaammme.bbspace.core.model.DanmakuSessionState
 import com.naaammme.bbspace.core.model.PlayBiz
 import com.naaammme.bbspace.core.model.PlayReportParams
@@ -67,7 +69,7 @@ import okhttp3.OkHttpClient
 class VideoPlaybackController @Inject internal constructor(
     private val videoRepository: VideoPlayerRepository,
     private val detailRepository: VideoDetailRepository,
-    danmakuRepository: VodDanmakuRepository,
+    private val danmakuRepository: VodDanmakuRepository,
     private val playbackPrefs: PlaybackPrefs,
     private val danmakuPrefs: DanmakuPrefs,
     private val reporter: PlaybackReporter,
@@ -100,6 +102,9 @@ class VideoPlaybackController @Inject internal constructor(
     val playbackProgress: StateFlow<PlaybackProgress> = playerEngine.playbackProgress
     private val _playbackEnded = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val playbackEnded: SharedFlow<Unit> = _playbackEnded.asSharedFlow()
+    // 即时弹幕事件单独走事件流，不并入会话状态。
+    private val _danmakuEvents = MutableSharedFlow<DanmakuEvent>(extraBufferCapacity = 1)
+    val danmakuEvents: SharedFlow<DanmakuEvent> = _danmakuEvents.asSharedFlow()
     private val _sleepTimer = MutableStateFlow<SleepTimerState?>(null)
     val sleepTimer: StateFlow<SleepTimerState?> = _sleepTimer.asStateFlow()
     private var openId = 0L
@@ -192,15 +197,19 @@ class VideoPlaybackController @Inject internal constructor(
         )
     }
 
-    fun openVideo(target: VideoTarget) {
+    fun openVideo(target: VideoTarget, seekToMs: Long? = null) {
         val current = vodSession.value
-        if (_target.value == target && current.error == null &&
-            (current.playbackSource != null || current.isPreparing)
-        ) return
+        if (_target.value == target && current.error == null) {
+            if (current.playbackSource != null) {
+                if (seekToMs != null) seekTo(seekToMs)
+                return
+            }
+            if (current.isPreparing && seekToMs == null) return
+        }
         ownership.claim(this, ::onClose)
         startPlaybackObservers()
         openJob?.cancel()
-        openJob = runtimeScope.launch { openVideoInternal(target) }
+        openJob = runtimeScope.launch { openVideoInternal(target, seekToMs) }
     }
 
     fun close() {
@@ -238,6 +247,22 @@ class VideoPlaybackController @Inject internal constructor(
     fun performSponsorBlockAction(action: SponsorBlockAction) {
         if (_target.value == null) return
         sponsorBlock.performAction(action, currentPlaybackProgress())
+    }
+
+    suspend fun sendDanmaku(content: String, options: DanmakuSendOptions) {
+        val session = vodSession.value
+        val src = session.request?.src ?: throw IllegalStateException("视频信息尚未就绪")
+        val message = danmakuRepository.send(
+            content = content,
+            ids = session.ids,
+            positionMs = currentPlaybackProgress().positionMs,
+            src = src,
+            pageActionId = session.pageActionId,
+            options = options
+        )
+        if (vodSession.value.ids == session.ids) {
+            _danmakuEvents.tryEmit(DanmakuEvent.Sent(message, options))
+        }
     }
 
     private fun seekInternal(positionMs: Long) {
@@ -293,10 +318,11 @@ class VideoPlaybackController @Inject internal constructor(
 
     // 打开视频
     private suspend fun openVideoInternal(
-        target: VideoTarget
+        target: VideoTarget,
+        seekToMs: Long? = null
     ) {
         if (!ownership.owns(this)) return
-        val request = target.toPlaybackRequest()
+        val request = target.toPlaybackRequest(seekToMs)
         val currentVideoTarget = _target.value
         val currentState = vodSession.value
         val reuseDetail = currentState.takeIf {

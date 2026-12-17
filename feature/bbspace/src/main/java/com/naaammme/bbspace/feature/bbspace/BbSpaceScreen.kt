@@ -100,9 +100,10 @@ fun BbSpaceScreen(
                         navigator.openVideo(
                             VideoTarget.Ugc(
                                 aid = targetId,
-                                cid = 0L,
+                                cid = record.targetType,
                                 src = VideoTargetTool.default()
-                            )
+                            ),
+                            seekToMs = record.progressMs
                         )
                     }
                     PUBLISHED_RECORD_KIND_LIVE_DANMAKU -> {

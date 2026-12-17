@@ -26,11 +26,11 @@ internal class AppContentNavigator(
     private val live: LiveViewModel,
     private val dismissPlayback: () -> Unit
 ) : ContentNavigator {
-    override fun openVideo(target: VideoTarget) {
+    override fun openVideo(target: VideoTarget, seekToMs: Long?) {
         if (playbackHost.hostMode == PlaybackHostMode.Expanded && playbackHost.isVideoActive) {
-            video.openTarget(target)
+            video.openTarget(target, seekToMs)
         } else {
-            video.openRoot(target)
+            video.openRoot(target, seekToMs)
         }
         playbackHost.expand()
     }

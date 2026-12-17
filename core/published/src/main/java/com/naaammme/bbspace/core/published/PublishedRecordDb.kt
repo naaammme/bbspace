@@ -11,9 +11,15 @@ internal val PUBLISHED_RECORD_MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+internal val PUBLISHED_RECORD_MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE published_record ADD COLUMN progress_ms INTEGER")
+    }
+}
+
 @Database(
     entities = [PublishedRecordEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class PublishedRecordDb : RoomDatabase() {

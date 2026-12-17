@@ -3,6 +3,7 @@ package com.naaammme.bbspace.infra.network
 import com.naaammme.bbspace.infra.crypto.AppSigner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -24,6 +25,28 @@ class BiliRestClient @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val headerBuilder: BiliHeaderBuilder
 ) {
+    /** 仅对 URL 查询参数签名，表单字段单独写入请求体。 */
+    suspend fun postSignedQueryForm(
+        url: String,
+        query: Map<String, String>,
+        fields: Map<String, String>,
+        profile: BiliRestProfile = BiliRestProfile.APP
+    ): JSONObject {
+        val signedQuery = AppSigner.sign(query, profile.appKey, profile.appSec)
+        val requestBody = FormBody.Builder().apply {
+            fields.forEach { (key, value) -> add(key, value) }
+        }.build()
+        return requireSuccess(
+            executeJson(
+                Request.Builder()
+                    .url("$url?$signedQuery")
+                    .post(requestBody)
+                    .withHeaders(profile)
+                    .build()
+            )
+        )
+    }
+
     /**
      * 发送签名后的 POST 请求并要求 code == 0
      *

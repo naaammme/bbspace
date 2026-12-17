@@ -8,6 +8,7 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.naaammme.bbspace.core.model.DanmakuConfig
+import com.naaammme.bbspace.core.model.DanmakuEvent
 import com.naaammme.bbspace.core.model.DanmakuWindow
 import com.naaammme.bbspace.core.model.LiveRoomMessage
 import com.naaammme.bbspace.infra.hermes.HermesDanmakuBridge
@@ -112,6 +113,20 @@ internal class HermesSurfaceView(context: Context) :
             priorities[index] = if (item.pool == 0) 0 else 1
         }
         return PackedWindow(batch, batch.text.toByteArray(), timelines, priorities)
+    }
+
+    fun appendSent(item: DanmakuEvent.Sent) {
+        val batch = DanmakuBatch(1)
+        batch.write(0, item.content, item.options.mode, item.options.fontSize, item.options.color)
+        HermesDanmakuBridge.nativeAppendLiveBatch(
+            engine,
+            batch.text.toByteArray(),
+            batch.textLengths,
+            longArrayOf(durationMs(item.options.mode)),
+            batch.modes,
+            batch.sizes,
+            batch.colors
+        )
     }
 
     fun appendLive(items: List<LiveRoomMessage>) {

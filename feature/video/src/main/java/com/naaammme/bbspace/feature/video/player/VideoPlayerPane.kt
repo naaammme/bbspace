@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,6 +75,7 @@ internal enum class PlayerVideoResizeMode {
 }
 
 private enum class PlayerDialog {
+    Danmaku,
     Quality,
     Audio,
     Speed
@@ -296,6 +298,23 @@ internal fun VideoPlayerPane(
                     IconButton(
                         onClick = {
                             showCtrl = true
+                            activeDialog = PlayerDialog.Danmaku
+                        },
+                        enabled = state.ids.danmakuReady
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "发送弹幕",
+                            tint = if (state.ids.danmakuReady) {
+                                Color.White
+                            } else {
+                                Color.White.copy(alpha = 0.45f)
+                            }
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            showCtrl = true
                             showPlaybackSheet = true
                         }
                     ) {
@@ -321,6 +340,13 @@ internal fun VideoPlayerPane(
                     .fillMaxSize()
             )
         }
+    }
+
+    if (activeDialog == PlayerDialog.Danmaku) {
+        VideoDanmakuSheet(
+            onSend = viewModel::sendDanmaku,
+            onDismiss = { activeDialog = null }
+        )
     }
 
     if (activeDialog == PlayerDialog.Quality) {
@@ -394,7 +420,8 @@ private fun VideoDanmakuLayer(
         config = danmakuConfig,
         progressMs = progress.positionMs,
         seekEventId = state.seekEventId,
-        player = player
+        player = player,
+        events = viewModel.danmakuEvents
     )
 }
 

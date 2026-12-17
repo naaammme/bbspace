@@ -37,7 +37,9 @@ data class PublishedRecordEntity(
     @ColumnInfo(name = "image_list_json")
     val imageListJson: String? = null,
     @ColumnInfo(name = "is_banned")
-    val isBanned: Boolean? = null
+    val isBanned: Boolean? = null,
+    @ColumnInfo(name = "progress_ms")
+    val progressMs: Long? = null
 )
 
 internal fun PublishedRecordEntity.toModel() = PublishedRecord(
@@ -54,7 +56,8 @@ internal fun PublishedRecordEntity.toModel() = PublishedRecord(
     rootId = rootId,
     parentId = parentId,
     imageListJson = imageListJson,
-    isBanned = isBanned
+    isBanned = isBanned,
+    progressMs = progressMs
 )
 
 internal fun PublishedRecord.toEntity() = PublishedRecordEntity(
@@ -71,5 +74,6 @@ internal fun PublishedRecord.toEntity() = PublishedRecordEntity(
     rootId = rootId,
     parentId = parentId,
     imageListJson = imageListJson,
-    isBanned = isBanned
+    isBanned = isBanned,
+    progressMs = progressMs
 )

@@ -17,10 +17,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import com.naaammme.bbspace.core.model.DanmakuConfig
+import com.naaammme.bbspace.core.model.DanmakuEvent
 import com.naaammme.bbspace.core.model.DanmakuSessionState
 import com.naaammme.bbspace.core.model.LiveRoomSessionState
 import com.naaammme.bbspace.core.model.toDanmakuWindowId
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 @Composable
 private fun rememberHermesOverlay(host: FrameLayout): HermesSurfaceView? {
@@ -53,6 +56,7 @@ fun VodDanmakuOverlay(
     config: DanmakuConfig,
     progressMs: Long,
     seekEventId: Long,
+    events: Flow<DanmakuEvent> = emptyFlow(),
 ) {
     if (!config.enabled || player == null) return
     val view = rememberHermesOverlay(host) ?: return
@@ -86,6 +90,13 @@ fun VodDanmakuOverlay(
         }
         lastSourceKey = session.sourceKey
         lastSeekEventId = seekEventId
+    }
+    LaunchedEffect(view, events) {
+        events.collect { event ->
+            when (event) {
+                is DanmakuEvent.Sent -> view.appendSent(event)
+            }
+        }
     }
     LaunchedEffect(view, player, progressMs) {
         if (player.isPlaying) view.syncPlayback(player)

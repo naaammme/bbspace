@@ -10,6 +10,7 @@ import com.naaammme.bbspace.core.settings.stateInWhileSubscribed
 import com.naaammme.bbspace.core.video.playback.VideoPlaybackController
 import com.naaammme.bbspace.core.video.playback.sponsorblock.SponsorBlockAction
 import com.naaammme.bbspace.core.model.DanmakuConfig
+import com.naaammme.bbspace.core.model.DanmakuSendOptions
 import com.naaammme.bbspace.core.model.PlaybackProgress
 import com.naaammme.bbspace.core.model.VideoPlaybackState
 import com.naaammme.bbspace.core.model.VideoTarget
@@ -47,6 +48,7 @@ class VideoViewModel @Inject constructor(
         .stateInWhileSubscribed(viewModelScope, danmakuPrefs.currentConfig())
 
     internal val danmakuState = playbackController.danmakuState
+    internal val danmakuEvents = playbackController.danmakuEvents
     internal val sponsorBlockState = playbackController.sponsorBlockState
 
     init {
@@ -59,20 +61,20 @@ class VideoViewModel @Inject constructor(
         playbackController.performSponsorBlockAction(action)
     }
 
-    fun openRoot(target: VideoTarget) {
+    fun openRoot(target: VideoTarget, seekToMs: Long? = null) {
         _targetStack.value = listOf(target)
-        playbackController.openVideo(target)
+        playbackController.openVideo(target, seekToMs)
     }
 
-    fun openTarget(target: VideoTarget) {
+    fun openTarget(target: VideoTarget, seekToMs: Long? = null) {
         val current = currentTarget()
-        if (current == target) return
+        if (current == target && seekToMs == null) return
         _targetStack.value = when {
             current == null -> listOf(target)
             current.isSameEntry(target) -> _targetStack.value.dropLast(1) + target
             else -> _targetStack.value + target
         }
-        playbackController.openVideo(target)
+        playbackController.openVideo(target, seekToMs)
     }
 
     fun popPage(): Boolean {
@@ -111,6 +113,10 @@ class VideoViewModel @Inject constructor(
 
     fun setSleepTimer(durationMs: Long?) {
         playbackController.setSleepTimer(durationMs)
+    }
+
+    suspend fun sendDanmaku(content: String, options: DanmakuSendOptions) {
+        playbackController.sendDanmaku(content, options)
     }
 
     fun toggleDanmaku() {

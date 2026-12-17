@@ -84,6 +84,7 @@ class PublishedRecordRepository @Inject constructor(
                             put("parent_id", item.parentId)
                             put("image_list_json", item.imageListJson ?: JSONObject.NULL)
                             put("is_banned", item.isBanned ?: JSONObject.NULL)
+                            put("progress_ms", item.progressMs ?: JSONObject.NULL)
                         }
                     )
                 }
@@ -112,7 +113,8 @@ class PublishedRecordRepository @Inject constructor(
                             rootId = item.optLong("root_id"),
                             parentId = item.optLong("parent_id"),
                             imageListJson = item.opt("image_list_json") as? String,
-                            isBanned = item.opt("is_banned") as? Boolean
+                            isBanned = item.opt("is_banned") as? Boolean,
+                            progressMs = (item.opt("progress_ms") as? Number)?.toLong()
                         ).toEntity()
                     )
                 }
@@ -137,7 +139,10 @@ object PublishedModule {
             PublishedRecordDb::class.java,
             "published_record.db"
         )
-            .addMigrations(PUBLISHED_RECORD_MIGRATION_1_2)
+            .addMigrations(
+                PUBLISHED_RECORD_MIGRATION_1_2,
+                PUBLISHED_RECORD_MIGRATION_2_3
+            )
             .build()
     }
 

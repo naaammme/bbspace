@@ -21,7 +21,8 @@ data class PublishedRecord(
     val rootId: Long = 0L,
     val parentId: Long = 0L,
     val imageListJson: String? = null,
-    val isBanned: Boolean? = null
+    val isBanned: Boolean? = null,
+    val progressMs: Long? = null
 )
 
 object PublishedRecordKeyTool {
