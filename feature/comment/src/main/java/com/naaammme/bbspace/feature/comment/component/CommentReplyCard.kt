@@ -20,11 +20,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -80,6 +78,7 @@ internal fun CommentCard(
     isBusy: Boolean,
     onAction: (CommentReplyAction) -> Unit
 ) {
+    val hasReplies = reply.replyCount > 0L
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -91,23 +90,30 @@ internal fun CommentCard(
                 currentMid = currentMid,
                 isBusy = isBusy,
                 onAction = onAction,
-                modifier = Modifier.padding(16.dp)
+                modifier = Modifier.padding(
+                    start = 16.dp,
+                    top = 16.dp,
+                    end = 16.dp,
+                    bottom = if (hasReplies) 8.dp else 16.dp
+                )
             )
 
-            if (reply.replyCount > 0L) {
-                HorizontalDivider()
-                TextButton(
+            if (hasReplies) {
+                Surface(
                     onClick = { onAction(CommentReplyAction.OpenReplies(reply)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = ButtonDefaults.TextButtonContentPadding
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
                 ) {
                     Text(
                         text = reply.replyEntryText
                             ?.takeIf(String::isNotBlank)
                             ?: "查看 ${reply.replyCount} 条回复",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                     )
                 }
             }

@@ -82,12 +82,7 @@ fun SettingsScreen(
         )
         if (isWide) {
             Box(Modifier.weight(0.62f).fillMaxSize()) {
-                val route = selectedRoute
-                if (route == null) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("选择一个设置分类", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                } else {
+                selectedRoute?.let { route ->
                     detailContent(route) { selectedRoute = null }
                 }
             }
@@ -253,7 +248,7 @@ private val SearchEntries = listOf(
     SettingSearchEntry("纯色背景", "深色用纯黑，浅色用纯白，会参与背景层级反转", APPEARANCE_ROUTE, listOf("oled", "纯黑")),
     SettingSearchEntry("字体大小", "调整应用字体大小", APPEARANCE_ROUTE),
     SettingSearchEntry("界面缩放", "调整界面元素的整体大小", APPEARANCE_ROUTE, listOf("dpi", "尺寸")),
-    SettingSearchEntry("圆屏安全边距", "仅圆形屏幕生效，0% 为关闭，100% 为默认", APPEARANCE_ROUTE, listOf("手表", "圆角")),
+    SettingSearchEntry("屏幕安全边距", "四周留白以避开圆屏或大圆角裁切，0% 为关闭", APPEARANCE_ROUTE, listOf("圆屏", "手表", "圆角")),
     SettingSearchEntry("下拉刷新行程", "数值越大，下拉越长才会触发刷新", APPEARANCE_ROUTE),
     SettingSearchEntry("固定底栏", "主页底栏不再随滚动自动收起", APPEARANCE_ROUTE, listOf("导航栏")),
     SettingSearchEntry("动画速度", "调整界面动画速度", APPEARANCE_ROUTE),
