@@ -127,8 +127,8 @@ fun AppearanceSettingsScreen(
         }
         item(key = "round_screen_safe_padding") {
             SettingDiscreteSlider(
-                title = "圆屏安全边距",
-                subtitle = "仅圆形屏幕生效，0% 为关闭，100% 为默认",
+                title = "屏幕安全边距",
+                subtitle = "四周留白以避开圆屏或大圆角裁切，0% 为关闭",
                 setting = prefs.roundScreenSafePaddingScale,
                 values = ROUND_SCREEN_SAFE_PADDING_SCALES,
                 valueLabel = { "${(it * 100).roundToInt()}%" }

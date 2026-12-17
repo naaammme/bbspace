@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -14,10 +13,9 @@ private val roundInscribedSquareInsetRatio = (1f - (1f / sqrt(2f))) / 2f
 
 @Composable
 fun roundScreenSafePadding(
-    scale: Float = 1f
+    scale: Float = 0f
 ): PaddingValues {
-    val isScreenRound = LocalConfiguration.current.isScreenRound
-    if (!isScreenRound) {
+    if (scale <= 0f) {
         return PaddingValues(0.dp)
     }
     val density = LocalDensity.current
@@ -26,7 +24,7 @@ fun roundScreenSafePadding(
         val minSide = with(density) {
             minOf(containerSize.width, containerSize.height).toDp()
         }
-        // 圆屏内接正方形的单边留白，保证内容矩形不会落到圆角裁切区
+        // 按圆屏内接正方形比例留白，避免四角内容落到圆角裁切区
         val inset: Dp = minSide * roundInscribedSquareInsetRatio * scale
         PaddingValues(inset)
     }

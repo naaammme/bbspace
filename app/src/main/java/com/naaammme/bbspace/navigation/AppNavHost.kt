@@ -212,11 +212,14 @@ fun AppNavHost(
     }
 
     CompositionLocalProvider(LocalContentNavigator provides navigator) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(roundSafePadding)
+        ) {
             NavHost(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(roundSafePadding),
+                modifier = Modifier.fillMaxSize(),
                 navController = rootNavController,
                 startDestination = MAIN_ROUTE,
                 enterTransition = { transitions.enter(this) },

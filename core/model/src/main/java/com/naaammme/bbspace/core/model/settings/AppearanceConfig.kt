@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 
 const val DEFAULT_SEED_COLOR_ARGB: Int = 0xFFFB7299.toInt()
 const val DEFAULT_PULL_REFRESH_DISTANCE_DP: Float = 80f
-const val DEFAULT_ROUND_SCREEN_SAFE_PADDING_SCALE: Float = 1.0f
+const val DEFAULT_ROUND_SCREEN_SAFE_PADDING_SCALE: Float = 0f
 
 @Immutable
 data class ThemeVisualConfig(
