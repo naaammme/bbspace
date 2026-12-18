@@ -79,8 +79,11 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import java.util.concurrent.atomic.AtomicReference
 
-private val biliWebDomains = listOf("bilibili.com", "biligame.com")
+internal fun isBilibiliHost(host: String): Boolean =
+    host == "bilibili.com" || host.endsWith(".bilibili.com") ||
+        host == "biligame.com" || host.endsWith(".biligame.com")
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
@@ -112,6 +115,7 @@ fun WebViewScreen(
     val snackbar = remember { SnackbarHostState() }
     var canGoBack by remember { mutableStateOf(false) }
     val webView = remember { MutableStateFlow<WebView?>(null) }
+    val biliJsBridge = remember { AtomicReference<BiliJsBridge?>(null) }
     var forceLandscape by rememberSaveable { mutableStateOf(false) }
     var immersive by rememberSaveable { mutableStateOf(false) }
     var toyUnlockEnabled by rememberSaveable(url) { mutableStateOf(isToyPage(url)) }
@@ -216,11 +220,16 @@ fun WebViewScreen(
 
         object : WebViewClient() {
             override fun onPageStarted(view: WebView?, pageUrl: String?, favicon: Bitmap?) {
+                biliJsBridge.get()?.onPageStarted(pageUrl)
                 isLoading = true
                 progress = 0
                 loadError = null
                 canGoBack = view?.canGoBack() == true
                 injectToyUnlockIfNeeded(view, pageUrl)
+            }
+
+            override fun onPageCommitVisible(view: WebView?, pageUrl: String?) {
+                biliJsBridge.get()?.onPageCommitVisible(pageUrl)
             }
 
             override fun onPageFinished(view: WebView?, pageUrl: String?) {
@@ -368,6 +377,18 @@ fun WebViewScreen(
                         removeJavascriptInterface("searchBoxJavaBridge_")
                         removeJavascriptInterface("accessibility")
                         removeJavascriptInterface("accessibilityTraversal")
+                        BiliJsBridge(this).also { bridge ->
+                            var closed = false
+                            bridge.register("global", "closeBrowser") {
+                                if (!closed) {
+                                    closed = true
+                                    currentOnBack()
+                                }
+                                BiliJsBridgeResult.success()
+                            }
+                            bridge.install()
+                            biliJsBridge.getAndSet(bridge)?.destroy()
+                        }
                         val cookieManager = CookieManager.getInstance()
                         cookieManager.setAcceptCookie(true)
                         cookieManager.setAcceptThirdPartyCookies(this, true)
@@ -390,7 +411,10 @@ fun WebViewScreen(
                 },
                 modifier = Modifier.fillMaxSize(),
                 onRelease = { view ->
-                    if (webView.value === view) webView.value = null
+                    if (webView.value === view) {
+                        webView.value = null
+                        biliJsBridge.getAndSet(null)?.destroy()
+                    }
                     view.stopLoading()
                     view.webChromeClient = null
                     view.destroy()
@@ -468,9 +492,7 @@ private fun String.withBiliTheme(darkTheme: Boolean): String {
     val uri = toUri()
     val scheme = uri.scheme?.lowercase()
     val host = uri.host.orEmpty().lowercase()
-    if ((scheme != "http" && scheme != "https") ||
-        biliWebDomains.none { host == it || host.endsWith(".$it") }
-    ) return this
+    if ((scheme != "http" && scheme != "https") || !isBilibiliHost(host)) return this
 
     val query = uri.encodedQuery?.split('&')?.filterNot {
         val name = Uri.decode(it.substringBefore('='))
