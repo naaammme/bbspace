@@ -2,29 +2,35 @@
 use hermes_core::{
     Danmaku, DanmakuKind, Rgba8, StrokeStyle, TextMeasurement, TextStyle,
 };
+#[cfg(target_os = "android")]
 use hermes_core::{EngineConfig, HermesEngine, TextRasterizer};
-use hermes_vulkan::{VulkanBackend, VulkanBackendConfig};
+#[cfg(target_os = "android")]
 use std::sync::Arc;
 
+#[cfg(target_os = "android")]
+mod backend;
 #[cfg(any(target_os = "android", test))]
 mod playback_clock;
 
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[cfg(target_os = "android")]
 pub(crate) struct AndroidEngineHandle {
     pub(crate) engine: HermesEngine,
-    pub(crate) vulkan: VulkanBackend,
+    pub(crate) backend: backend::RenderBackend,
     pub(crate) native_window: Option<*mut core::ffi::c_void>,
 }
 
+#[cfg(target_os = "android")]
 impl AndroidEngineHandle {
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-    pub(crate) fn new_with_rasterizer(rasterizer: Arc<dyn TextRasterizer>) -> Self {
+    pub(crate) fn new_with_rasterizer(
+        rasterizer: Arc<dyn TextRasterizer>,
+        prefer_vulkan: bool,
+    ) -> Self {
         let mut config = EngineConfig::new(1.0, 1.0);
         config.max_candidates_per_advance = 32;
         config.max_synchronous_rasterizations_per_advance = 1;
         Self {
             engine: HermesEngine::new_with_rasterizer(config, rasterizer),
-            vulkan: VulkanBackend::new(VulkanBackendConfig::default()),
+            backend: backend::RenderBackend::new(prefer_vulkan),
             native_window: None,
         }
     }

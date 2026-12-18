@@ -1,7 +1,10 @@
 use super::RenderCommand;
-use crate::{playback_clock::PlaybackClock, AndroidEngineHandle};
+use crate::{
+    backend::{RenderBackend, RenderOutcome},
+    playback_clock::PlaybackClock,
+    AndroidEngineHandle,
+};
 use hermes_core::{EngineConfig, RenderPacket, TextRasterizer};
-use hermes_vulkan::{AndroidSurfaceHandle, VulkanRenderOutcome};
 use std::ffi::c_void;
 use std::os::raw::{c_int, c_long};
 use std::ptr;
@@ -203,10 +206,14 @@ struct RenderLoop {
 }
 
 impl RenderLoop {
-    fn new(looper_ready: bool, rasterizer: Arc<dyn TextRasterizer>) -> Self {
+    fn new(
+        looper_ready: bool,
+        rasterizer: Arc<dyn TextRasterizer>,
+        prefer_vulkan: bool,
+    ) -> Self {
         Self {
             vsync: VsyncDriver::new(looper_ready),
-            handle: AndroidEngineHandle::new_with_rasterizer(rasterizer),
+            handle: AndroidEngineHandle::new_with_rasterizer(rasterizer, prefer_vulkan),
             packet: RenderPacket::default(),
             clock: PlaybackClock::new(Instant::now()),
             pacer: FramePacer::default(),
@@ -257,15 +264,15 @@ impl RenderLoop {
             RenderCommand::BindSurface(native_window) => {
                 self.reset_surface_schedule();
                 let native_window = native_window as *mut c_void;
-                self.handle
-                    .vulkan
-                    .bind_android_surface(AndroidSurfaceHandle {
-                        native_window_ptr: native_window,
-                    });
+                self.handle.backend.bind_android_surface(native_window);
                 if let Some(old_window) = self.handle.native_window.replace(native_window) {
                     unsafe { ndk_sys::ANativeWindow_release(old_window.cast()) };
                 }
-                let _ = self.handle.vulkan.ensure_runtime();
+                if self.handle.backend.ensure_runtime().is_err()
+                    && self.handle.backend.is_vulkan()
+                {
+                    self.fallback_to_gles(None);
+                }
             }
             RenderCommand::UnbindSurface(done) => {
                 self.reset_surface_schedule();
@@ -275,13 +282,25 @@ impl RenderLoop {
             RenderCommand::Resize(width_px, height_px) => {
                 self.retry_count = 0;
                 self.update_viewport(width_px, height_px);
-                if self.handle.vulkan.swapchain_extent() == Some((width_px, height_px)) {
+                if self.handle.backend.surface_extent() == Some((width_px, height_px)) {
                     signals.request_redraw = true;
-                } else if self.handle.vulkan.ensure_swapchain(width_px, height_px).is_ok() {
-                    self.sync_viewport_to_swapchain();
+                } else if self.handle.backend.ensure_surface(width_px, height_px).is_ok() {
+                    self.sync_viewport_to_surface();
                     self.pacer.reset();
                     signals.present_immediately = true;
-                } else if self.handle.vulkan.has_bound_surface() {
+                } else if self.handle.backend.is_vulkan()
+                    && self.handle.backend.has_bound_surface()
+                {
+                    self.fallback_to_gles(Some((width_px, height_px)));
+                    if self.handle.backend.has_surface() {
+                        self.sync_viewport_to_surface();
+                        self.pacer.reset();
+                        signals.present_immediately = true;
+                    } else {
+                        self.retry_count = 1;
+                        signals.request_redraw = true;
+                    }
+                } else if self.handle.backend.has_bound_surface() {
                     self.retry_count = 1;
                     signals.request_redraw = true;
                 }
@@ -292,11 +311,11 @@ impl RenderLoop {
                 if !playing {
                     self.pacer.reset();
                 }
-                if self.handle.vulkan.has_swapchain()
+                if self.handle.backend.has_surface()
                     && (changed || self.handle.engine.needs_redraw())
                 {
                     signals.request_redraw = true;
-                } else if self.handle.vulkan.has_swapchain() && playing {
+                } else if self.handle.backend.has_surface() && playing {
                     let now = Instant::now();
                     self.handle.engine.prewarm_at(self.clock.position(now) / 1_000);
                     self.wake_at = self.next_event_wake(now);
@@ -352,8 +371,8 @@ impl RenderLoop {
         let now = Instant::now();
         let timer_due = self.wake_at.is_some_and(|at| now >= at);
         let vsync_ns = self.vsync.take_fired();
-        let can_render = self.handle.vulkan.has_swapchain()
-            || (self.retry_count > 0 && self.handle.vulkan.has_bound_surface());
+        let can_render = self.handle.backend.has_surface()
+            || (self.retry_count > 0 && self.handle.backend.has_bound_surface());
         let throttled = !signals.present_immediately && self.pacer.is_throttled(vsync_ns);
 
         if can_render && throttled {
@@ -377,16 +396,29 @@ impl RenderLoop {
             // 渲染开始前先预约下一拍 VSync，避免单帧偶发耗时偏高时错失整拍回调。
             self.vsync.request_vsync();
         }
-        if self.handle.vulkan.take_atlas_reset_required() {
+        if self.handle.backend.take_atlas_reset_required() {
             self.handle.engine.reset_atlas_cache();
         }
-        self.sync_viewport_to_swapchain();
+        self.sync_viewport_to_surface();
         self.handle.engine.advance_us(self.clock.frame(frame_now));
         match self.render_frame(desired_present_time_ns) {
             None if self.retry_count < MAX_FRAME_RETRIES
-                && self.handle.vulkan.has_bound_surface() =>
+                && self.handle.backend.has_bound_surface() =>
             {
                 self.retry_count += 1;
+                self.schedule_next_frame(now + self.frame_interval());
+            }
+            None if self.handle.backend.is_vulkan()
+                && self.handle.backend.has_bound_surface() =>
+            {
+                let config = self.handle.engine.config();
+                let extent = (
+                    config.viewport_width_px.max(1.0) as u32,
+                    config.viewport_height_px.max(1.0) as u32,
+                );
+                self.fallback_to_gles(Some(extent));
+                self.retry_count = u8::from(!self.handle.backend.has_surface());
+                self.pacer.reset();
                 self.schedule_next_frame(now + self.frame_interval());
             }
             None => {
@@ -398,7 +430,7 @@ impl RenderLoop {
                 self.retry_count = 0;
                 let continuous = matches!(
                     outcome,
-                    VulkanRenderOutcome::SwapchainRebuilt | VulkanRenderOutcome::FrameDeferred
+                    RenderOutcome::SurfaceRebuilt | RenderOutcome::FrameDeferred
                 ) || self.handle.engine.has_due_activations()
                     || (self.clock.playing && self.handle.engine.has_moving_danmaku());
                 if continuous {
@@ -413,33 +445,33 @@ impl RenderLoop {
         }
     }
 
-    fn render_frame(&mut self, desired_present_time_ns: u64) -> Option<VulkanRenderOutcome> {
+    fn render_frame(&mut self, desired_present_time_ns: u64) -> Option<RenderOutcome> {
         let config = self.handle.engine.config();
         if config.viewport_width_px <= 2.0 || config.viewport_height_px <= 2.0 {
             return None;
         }
         let surface_needs_clear =
-            self.handle.vulkan.has_surface_content() && self.handle.engine.active_count() == 0;
+            self.handle.backend.has_surface_content() && self.handle.engine.active_count() == 0;
         let content_changed = self.handle.engine.needs_redraw() || surface_needs_clear;
-        if !content_changed && self.handle.vulkan.has_presented_since_rebuild() {
-            return Some(VulkanRenderOutcome::SkippedIdle);
+        if !content_changed && self.handle.backend.has_presented_since_rebuild() {
+            return Some(RenderOutcome::SkippedIdle);
         }
 
         self.handle.engine.render_packet_into(&mut self.packet);
         let outcome = self
             .handle
-            .vulkan
+            .backend
             .render_frame_with_present_time(&self.packet, content_changed, desired_present_time_ns)
             .ok()?;
         match outcome {
-            VulkanRenderOutcome::PresentQueued => {
+            RenderOutcome::PresentQueued => {
                 self.handle
                     .engine
                     .commit_presented(&self.packet.atlas_pages);
-                self.sync_viewport_to_swapchain();
+                self.sync_viewport_to_surface();
             }
-            VulkanRenderOutcome::SkippedIdle => self.handle.engine.acknowledge_empty_frame(),
-            VulkanRenderOutcome::FrameDeferred | VulkanRenderOutcome::SwapchainRebuilt => {}
+            RenderOutcome::SkippedIdle => self.handle.engine.acknowledge_empty_frame(),
+            RenderOutcome::FrameDeferred | RenderOutcome::SurfaceRebuilt => {}
         }
         Some(outcome)
     }
@@ -509,7 +541,7 @@ impl RenderLoop {
 
     fn frame_interval(&self) -> Duration {
         self.handle
-            .vulkan
+            .backend
             .display_refresh_duration_ns()
             .filter(|duration| *duration > 0)
             .map(Duration::from_nanos)
@@ -537,14 +569,30 @@ impl RenderLoop {
         }
     }
 
-    fn sync_viewport_to_swapchain(&mut self) {
-        if let Some((sw, sh)) = self.handle.vulkan.swapchain_extent() {
+    fn sync_viewport_to_surface(&mut self) {
+        if let Some((sw, sh)) = self.handle.backend.surface_extent() {
             self.update_viewport(sw, sh);
         }
     }
 
+    fn fallback_to_gles(&mut self, extent: Option<(u32, u32)>) {
+        if !self.handle.backend.is_vulkan() {
+            return;
+        }
+        // 先销毁整个 VulkanBackend，释放 Swapchain 与 VkSurfaceKHR 并断开 ANativeWindow 的 Vulkan 连接。
+        self.handle.backend = RenderBackend::new(false);
+        self.handle.engine.reset_atlas_cache();
+        if let Some(native_window) = self.handle.native_window {
+            self.handle.backend.bind_android_surface(native_window);
+            let _ = self.handle.backend.ensure_runtime();
+            if let Some((w, h)) = extent.filter(|&(w, h)| w > 1 && h > 1) {
+                let _ = self.handle.backend.ensure_surface(w, h);
+            }
+        }
+    }
+
     fn unbind_surface(&mut self) {
-        self.handle.vulkan.unbind_android_surface();
+        self.handle.backend.unbind_android_surface();
         if let Some(native_window) = self.handle.native_window.take() {
             unsafe { ndk_sys::ANativeWindow_release(native_window.cast()) };
         }
@@ -555,6 +603,7 @@ pub(super) fn render_loop(
     receiver: mpsc::Receiver<RenderCommand>,
     looper_tx: mpsc::Sender<usize>,
     rasterizer: Arc<dyn TextRasterizer>,
+    prefer_vulkan: bool,
 ) {
     let looper =
         unsafe { ndk_sys::ALooper_prepare(ndk_sys::ALOOPER_PREPARE_ALLOW_NON_CALLBACKS as c_int) };
@@ -563,7 +612,7 @@ pub(super) fn render_loop(
     }
     let _ = looper_tx.send(looper as usize);
 
-    let mut state = RenderLoop::new(!looper.is_null(), rasterizer);
+    let mut state = RenderLoop::new(!looper.is_null(), rasterizer, prefer_vulkan);
     let mut pending_command = None::<RenderCommand>;
     loop {
         let signals = state.drain_commands(&receiver, &mut pending_command);

@@ -20,6 +20,7 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
     mut env: JNIEnv,
     _class: JClass,
     rasterizer: jobject,
+    prefer_vulkan: jboolean,
 ) -> jlong {
     let text_rasterizer: Arc<dyn hermes_core::TextRasterizer> = if rasterizer.is_null() {
         Arc::new(hermes_core::FallbackRasterizer)
@@ -34,7 +35,9 @@ pub unsafe extern "C" fn Java_com_naaammme_bbspace_infra_hermes_HermesDanmakuBri
             }
         }
     };
-    let Ok(render_thread) = AndroidRenderThread::new(text_rasterizer) else {
+    let Ok(render_thread) =
+        AndroidRenderThread::new(text_rasterizer, prefer_vulkan != jni::sys::JNI_FALSE)
+    else {
         return 0;
     };
     Box::into_raw(Box::new(render_thread)) as jlong

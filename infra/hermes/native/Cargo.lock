@@ -64,6 +64,7 @@ name = "hermes-android"
 version = "0.1.0"
 dependencies = [
  "hermes-core",
+ "hermes-gles",
  "hermes-vulkan",
  "jni",
  "ndk-sys",
@@ -74,6 +75,13 @@ name = "hermes-core"
 version = "0.1.0"
 dependencies = [
  "hermes-text",
+]
+
+[[package]]
+name = "hermes-gles"
+version = "0.1.0"
+dependencies = [
+ "hermes-core",
 ]
 
 [[package]]

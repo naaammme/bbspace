@@ -1,0 +1,10 @@
+[package]
+name = "hermes-gles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Hermes OpenGL ES 3.0 backend for Android-native danmaku rendering"
+
+[dependencies]
+hermes-core = { path = "../hermes-core" }

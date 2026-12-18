@@ -18,8 +18,10 @@ import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal class HermesSurfaceView(context: Context) :
-    SurfaceView(context), SurfaceHolder.Callback {
+internal class HermesSurfaceView(
+    context: Context,
+    private val preferVulkan: Boolean,
+) : SurfaceView(context), SurfaceHolder.Callback {
 
     private var engine = 0L
     private var lastWidth = 0
@@ -40,7 +42,7 @@ internal class HermesSurfaceView(context: Context) :
     }
 
     fun start() {
-        engine = HermesDanmakuBridge.nativeCreate(HermesTextRasterizer())
+        engine = HermesDanmakuBridge.nativeCreate(HermesTextRasterizer(), preferVulkan)
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {

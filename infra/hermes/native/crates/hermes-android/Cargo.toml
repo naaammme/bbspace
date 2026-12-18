@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 hermes-core = { path = "../hermes-core" }
+hermes-gles = { path = "../hermes-gles" }
 hermes-vulkan = { path = "../hermes-vulkan" }
 
 [target.'cfg(target_os = "android")'.dependencies]

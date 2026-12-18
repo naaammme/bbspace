@@ -1,6 +1,7 @@
 package com.naaammme.bbspace.infra.player.danmaku
 
 import android.content.pm.PackageManager
+import android.os.Build
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
@@ -26,15 +27,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 
 @Composable
-private fun rememberHermesOverlay(host: FrameLayout): HermesSurfaceView? {
+private fun rememberHermesOverlay(host: FrameLayout): HermesSurfaceView {
     val context = LocalContext.current
     val view = remember(context, host) {
-        if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION)) {
-            HermesSurfaceView(context)
-        } else {
-            null
-        }
-    } ?: return null
+        val preferVulkan = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION)
+        HermesSurfaceView(context, preferVulkan = preferVulkan)
+    }
 
     DisposableEffect(view) {
         view.start()
@@ -59,7 +58,7 @@ fun VodDanmakuOverlay(
     events: Flow<DanmakuEvent> = emptyFlow(),
 ) {
     if (!config.enabled || player == null) return
-    val view = rememberHermesOverlay(host) ?: return
+    val view = rememberHermesOverlay(host)
     SideEffect { view.applyConfig(config) }
 
     DisposableEffect(view, player) {
@@ -112,7 +111,7 @@ fun LiveDanmakuOverlay(
     session: StateFlow<LiveRoomSessionState>
 ) {
     if (!config.enabled || roomId <= 0L) return
-    val view = rememberHermesOverlay(host) ?: return
+    val view = rememberHermesOverlay(host)
     SideEffect { view.applyConfig(config) }
     LaunchedEffect(view, playing) {
         view.syncPlayback(positionMs = -1L, playing = playing, speed = 1f)

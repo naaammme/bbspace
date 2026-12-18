@@ -7,7 +7,7 @@ object HermesDanmakuBridge {
         System.loadLibrary("hermes_android")
     }
 
-    external fun nativeCreate(rasterizer: HermesDrawingCacheFiller): Long
+    external fun nativeCreate(rasterizer: HermesDrawingCacheFiller, preferVulkan: Boolean): Long
     external fun nativeDestroy(engineHandle: Long)
     external fun nativeBindSurface(engineHandle: Long, surface: Surface)
     external fun nativeUnbindSurface(engineHandle: Long)

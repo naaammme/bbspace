@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/hermes-core",
     "crates/hermes-text",
+    "crates/hermes-gles",
     "crates/hermes-vulkan",
     "crates/hermes-android",
 ]

@@ -60,13 +60,16 @@ pub(crate) enum RenderCommand {
 }
 
 impl AndroidRenderThread {
-    pub(crate) fn new(rasterizer: Arc<dyn TextRasterizer>) -> Result<Self, String> {
+    pub(crate) fn new(
+        rasterizer: Arc<dyn TextRasterizer>,
+        prefer_vulkan: bool,
+    ) -> Result<Self, String> {
         let (commands, receiver) = mpsc::channel();
         let (looper_tx, looper_rx) = mpsc::channel::<usize>();
         thread::Builder::new()
             .name("HermesRender".to_string())
             .spawn(move || {
-                render_loop::render_loop(receiver, looper_tx, rasterizer);
+                render_loop::render_loop(receiver, looper_tx, rasterizer, prefer_vulkan);
             })
             .map_err(|error| error.to_string())?;
         let looper = looper_rx
