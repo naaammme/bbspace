@@ -12,10 +12,12 @@ import com.bapis.bilibili.polymer.app.search.v1.SearchAllRequest
 import com.bapis.bilibili.polymer.app.search.v1.SearchAllResponse
 import com.bapis.bilibili.polymer.app.search.v1.Sort
 import com.naaammme.bbspace.core.common.media.httpsImageUrl
+import com.naaammme.bbspace.core.model.SearchContent
 import com.naaammme.bbspace.core.model.SearchFeedbackItem as SearchFdItem
 import com.naaammme.bbspace.core.model.SearchFeedbackSec
 import com.naaammme.bbspace.core.model.SearchFilter
 import com.naaammme.bbspace.core.model.SearchHistoryOrder
+import com.naaammme.bbspace.core.model.SearchItem
 import com.naaammme.bbspace.core.model.SearchOp
 import com.naaammme.bbspace.core.model.SearchOrder
 import com.naaammme.bbspace.core.model.SearchPage
@@ -72,17 +74,9 @@ class SearchRepository @Inject constructor(
             parser = SearchAllResponse.parser()
         )
 
-        val authors = mutableListOf<SearchAuthor>()
-        val videos = mutableListOf<SearchVideo>()
-        for (item in resp.itemList) {
-            mapAuthor(item)?.let(authors::add)
-            mapVideo(item, resp.trackid)?.let(videos::add)
-        }
-
         return SearchPage(
             keyword = resp.keyword.ifBlank { req.keyword },
-            authors = authors,
-            videos = videos,
+            items = resp.itemList.mapNotNull { mapItem(it, resp.trackid) },
             next = resp.pagination.next,
             filters = resp.searchFilter.filterEntriesList.mapNotNull(::mapFilter)
         )
@@ -113,11 +107,63 @@ class SearchRepository @Inject constructor(
         return source.map { list -> list.filter { it.isNotBlank() } }
     }
 
+    private fun mapItem(item: Item, pageTrackId: String): SearchItem? {
+        val cardType = item.cardItemCase.name
+        return when (item.cardItemCase) {
+            Item.CardItemCase.AV -> mapVideo(item, pageTrackId)
+            Item.CardItemCase.AUTHOR_NEW -> mapAuthor(item)
+            Item.CardItemCase.ALIENATION_CARD -> item.alienationCard
+                .takeIf { it.coverType == 2 }
+                ?.let {
+                    SearchContent(
+                        cardType = cardType, cover = it.cover.httpsImageUrl(),
+                        jumpUrl = it.jumpUrl, heightDp = it.coverPicHeight.toInt()
+                    )
+                }
+            Item.CardItemCase.SPECIAL_GUIDE -> item.specialGuide.let {
+                SearchContent(
+                    cardType = cardType, cover = it.cover.httpsImageUrl(),
+                    title = it.title, description = it.desc, phone = it.phone
+                )
+            }
+            Item.CardItemCase.SPECIAL -> item.special.let {
+                SearchContent(
+                    cardType = cardType, cover = it.cover.httpsImageUrl(),
+                    title = it.title, description = it.desc, jumpUrl = item.uri
+                )
+            }
+            Item.CardItemCase.BANNER -> item.banner.let {
+                SearchContent(
+                    cardType = cardType, cover = it.cover.httpsImageUrl(),
+                    title = it.title, jumpUrl = item.uri
+                )
+            }
+            Item.CardItemCase.ACTIVITY_CARD -> item.activityCard.let {
+                SearchContent(
+                    cardType = cardType, cover = it.cover.httpsImageUrl(),
+                    title = it.title, description = it.desc, jumpUrl = item.uri
+                )
+            }
+            Item.CardItemCase.STAR_BANNER -> item.starBanner.let {
+                SearchContent(
+                    cardType = cardType, cover = it.cover.httpsImageUrl(),
+                    title = it.title, description = it.cardDesc, jumpUrl = item.uri
+                )
+            }
+            Item.CardItemCase.HOT_BANNER -> item.hotBanner.let {
+                SearchContent(
+                    cardType = cardType, cover = it.icon.httpsImageUrl(),
+                    title = it.title, description = it.description, jumpUrl = it.moreUrl
+                )
+            }
+            else -> null
+        }
+    }
+
     private fun mapVideo(
         item: Item,
         pageTrackId: String
     ): SearchVideo? {
-        if (item.cardItemCase != Item.CardItemCase.AV) return null
         val av = item.av
         val aid = item.param.toLongOrNull() ?: VideoTargetTool.aid(item.uri) ?: return null
         val cid = VideoTargetTool.cid(item.uri)
@@ -149,7 +195,6 @@ class SearchRepository @Inject constructor(
     }
 
     private fun mapAuthor(item: Item): SearchAuthor? {
-        if (item.cardItemCase != Item.CardItemCase.AUTHOR_NEW) return null
         val author = item.authorNew
         val mid = author.mid.takeIf { it > 0L }
             ?: item.param.toLongOrNull()

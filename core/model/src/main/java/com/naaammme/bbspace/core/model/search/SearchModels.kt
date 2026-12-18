@@ -25,6 +25,10 @@ enum class SearchHistoryOrder {
     HOT
 }
 
+sealed interface SearchItem {
+    val key: String
+}
+
 @Immutable
 data class SearchVideo(
     val aid: Long,
@@ -39,7 +43,9 @@ data class SearchVideo(
     val publishTimeText: String?,
     val reason: String?,
     val feedbacks: List<SearchFeedbackSec>
-) 
+) : SearchItem {
+    override val key: String = "video_${aid}_$cid"
+}
 
 @Immutable
 data class SearchAuthor(
@@ -50,7 +56,22 @@ data class SearchAuthor(
     val fansText: String,
     val archivesText: String,
     val level: Int
-)
+) : SearchItem {
+    override val key: String = "author_$mid"
+}
+
+@Immutable
+data class SearchContent(
+    val cardType: String,
+    val cover: String,
+    val title: String = "",
+    val description: String = "",
+    val jumpUrl: String = "",
+    val phone: String = "",
+    val heightDp: Int = 118
+) : SearchItem {
+    override val key: String = "$cardType|$cover|$title|$description|$jumpUrl|$phone|$heightDp"
+}
 
 @Immutable
 data class SearchFeedbackSec(
@@ -100,8 +121,7 @@ data class SearchReq(
 @Immutable
 data class SearchPage(
     val keyword: String,
-    val authors: List<SearchAuthor>,
-    val videos: List<SearchVideo>,
+    val items: List<SearchItem>,
     val next: String,
     val filters: List<SearchFilter>
 )

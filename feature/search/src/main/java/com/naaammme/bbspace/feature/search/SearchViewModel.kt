@@ -8,12 +8,11 @@ import androidx.lifecycle.viewModelScope
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.search.SearchRepository
 import com.naaammme.bbspace.core.model.SearchFilter
-import com.naaammme.bbspace.core.model.SearchAuthor
 import com.naaammme.bbspace.core.model.SearchHistoryOrder
+import com.naaammme.bbspace.core.model.SearchItem
 import com.naaammme.bbspace.core.model.SearchOrder
 import com.naaammme.bbspace.core.model.SearchReq
 import com.naaammme.bbspace.core.model.SearchTime
-import com.naaammme.bbspace.core.model.SearchVideo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,14 +56,9 @@ class SearchViewModel @Inject constructor(
     val canLoadMore: Boolean
         get() = next.isNotBlank()
 
-    private val _authors = MutableStateFlow<List<SearchAuthor>>(emptyList())
-    val authors = _authors.asStateFlow()
-
-    private val _videos = MutableStateFlow<List<SearchVideo>>(emptyList())
-    val videos = _videos.asStateFlow()
-
-    private val authorIds = hashSetOf<Long>()
-    private val videoIds = hashSetOf<Pair<Long, Long>>()
+    private val _items = MutableStateFlow<List<SearchItem>>(emptyList())
+    val items = _items.asStateFlow()
+    private val itemKeys = hashSetOf<String>()
 
     private val historyOrder = MutableStateFlow(SearchHistoryOrder.TIME)
     val currentHistoryOrder = historyOrder.asStateFlow()
@@ -162,8 +156,7 @@ class SearchViewModel @Inject constructor(
 
     fun consumeBack(): Boolean {
         val hasState = keyword.isNotBlank() ||
-                _authors.value.isNotEmpty() ||
-                _videos.value.isNotEmpty() ||
+                _items.value.isNotEmpty() ||
                 isLoading ||
                 isLoadingMore ||
                 errorMessage != null ||
@@ -183,10 +176,7 @@ class SearchViewModel @Inject constructor(
                 errorMessage = null
                 val page = repo.search(buildReq(keyword, next))
                 next = page.next
-                val newAuthors = page.authors.filter { authorIds.add(it.mid) }
-                val newVideos = page.videos.filter { videoIds.add(it.aid to it.cid) }
-                _authors.value += newAuthors
-                _videos.value += newVideos
+                _items.value += page.items.filter { itemKeys.add(it.key) }
                 if (page.filters.isNotEmpty()) {
                     syncFilters(page.filters)
                 }
@@ -203,18 +193,15 @@ class SearchViewModel @Inject constructor(
         try {
             isLoading = true
             next = ""
-            authorIds.clear()
-            videoIds.clear()
-            _authors.value = emptyList()
-            _videos.value = emptyList()
+            itemKeys.clear()
+            _items.value = emptyList()
             errorMessage = null
             val page = repo.search(buildReq(query, ""))
             keyword = page.keyword
             input = page.keyword
             next = page.next
             syncFilters(page.filters)
-            _authors.value = page.authors.filter { authorIds.add(it.mid) }
-            _videos.value = page.videos.filter { videoIds.add(it.aid to it.cid) }
+            _items.value = page.items.filter { itemKeys.add(it.key) }
         } catch (e: Exception) {
             Logger.e(TAG, e) { "搜索失败" }
             errorMessage = e.message
@@ -285,10 +272,8 @@ class SearchViewModel @Inject constructor(
         time = SearchTime()
         sel = emptyMap()
         errorMessage = null
-        authorIds.clear()
-        videoIds.clear()
-        _authors.value = emptyList()
-        _videos.value = emptyList()
+        itemKeys.clear()
+        _items.value = emptyList()
     }
 
     private companion object {

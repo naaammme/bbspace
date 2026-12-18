@@ -36,14 +36,18 @@ import com.naaammme.bbspace.core.designsystem.component.CollapsingTopBarScaffold
 import com.naaammme.bbspace.core.designsystem.component.FilledTabRow
 import com.naaammme.bbspace.core.designsystem.component.StateMessageCard
 import com.naaammme.bbspace.core.designsystem.component.VideoListCardSkeleton
+import com.naaammme.bbspace.core.model.SearchAuthor
+import com.naaammme.bbspace.core.model.SearchContent
 import com.naaammme.bbspace.core.model.SearchFilter
 import com.naaammme.bbspace.core.model.SearchTime
+import com.naaammme.bbspace.core.model.SearchVideo
 import com.naaammme.bbspace.core.model.SpaceRoute
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.feature.search.filter.SearchFiltersSheet
 import com.naaammme.bbspace.feature.search.history.SearchHistoryPanel
 import com.naaammme.bbspace.feature.search.result.SearchAuthorCard
 import com.naaammme.bbspace.feature.search.result.SearchCard
+import com.naaammme.bbspace.feature.search.result.SearchContentCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,14 +56,13 @@ fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel()
 ) {
     val navigator = LocalContentNavigator.current
-    val authors by viewModel.authors.collectAsStateWithLifecycle()
-    val videos by viewModel.videos.collectAsStateWithLifecycle()
+    val results by viewModel.items.collectAsStateWithLifecycle()
     val histories by viewModel.histories.collectAsStateWithLifecycle()
     val historyOrder by viewModel.currentHistoryOrder.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
-    val hasItems = authors.isNotEmpty() || videos.isNotEmpty()
-    val itemCount = authors.size + videos.size
+    val itemCount = results.size
+    val hasItems = itemCount > 0
     val sortFilter = viewModel.filters.firstOrNull { it.key == SORT_KEY }
     val filters = viewModel.filters.filterNot { it.key == SORT_KEY }
     val hasActiveExtraFilter = filters.any { viewModel.selectedOf(it.key).isNotEmpty() } || viewModel.time.isActive
@@ -204,25 +207,21 @@ fun SearchScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(
-                            items = authors,
-                            key = { it.mid },
-                            contentType = { "author" }
-                        ) { author ->
-                            SearchAuthorCard(
-                                author = author,
-                                onClick = { navigator.openSpace(SpaceRoute(mid = author.mid, name = author.name)) }
-                            )
-                        }
-
-                        items(
-                            items = videos,
-                            key = { "${it.aid}_${it.cid}" },
-                            contentType = { "video" }
-                        ) { video ->
-                            SearchCard(
-                                video = video,
-                                onClick = { navigator.openVideo(video.target) }
-                            )
+                            items = results,
+                            key = { it.key },
+                            contentType = { it::class }
+                        ) { result ->
+                            when (result) {
+                                is SearchAuthor -> SearchAuthorCard(
+                                    author = result,
+                                    onClick = { navigator.openSpace(SpaceRoute(mid = result.mid, name = result.name)) }
+                                )
+                                is SearchVideo -> SearchCard(
+                                    video = result,
+                                    onClick = { navigator.openVideo(result.target) }
+                                )
+                                is SearchContent -> SearchContentCard(result, navigator::openWeb)
+                            }
                         }
 
                         if (viewModel.isLoadingMore) {
