@@ -415,7 +415,9 @@ class SpaceRepository @Inject constructor(
                         face = face,
                         sign = sign,
                         isVip = isVip,
-                        vipLabel = vipLabel
+                        vipLabel = vipLabel,
+                        followTime = item.optLongCompat("mtime")
+                            .takeIf { it > 0L }
                     )
                 )
             }

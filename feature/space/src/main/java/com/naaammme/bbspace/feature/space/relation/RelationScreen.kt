@@ -1,5 +1,6 @@
 package com.naaammme.bbspace.feature.space.relation
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -227,6 +228,13 @@ private fun RelationUserCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+                user.followTime?.let { timestamp ->
+                    Text(
+                        text = "关注时间 ${DateFormat.format("yyyy-MM-dd HH:mm:ss", timestamp * 1000L)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

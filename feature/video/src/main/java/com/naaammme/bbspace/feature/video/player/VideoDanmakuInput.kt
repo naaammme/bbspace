@@ -217,7 +217,7 @@ private fun DanmakuStyleOptions(
     }
 }
 
-private val DANMAKU_MODES = listOf(1 to "滚动", 4 to "底端", 5 to "顶端", 6 to "逆向滚动")
+private val DANMAKU_MODES = listOf(1 to "滚动", 4 to "底端", 5 to "顶端")
 private val DANMAKU_COLORS = listOf(
     0xFFFFFF to "白",
     0xFF6699 to "粉",

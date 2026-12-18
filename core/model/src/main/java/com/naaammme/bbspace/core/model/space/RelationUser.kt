@@ -9,5 +9,6 @@ data class RelationUser(
     val face: String,
     val sign: String,
     val isVip: Boolean,
-    val vipLabel: String?
+    val vipLabel: String?,
+    val followTime: Long? = null
 )
