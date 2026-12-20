@@ -1,8 +1,5 @@
 package com.naaammme.bbspace.feature.settings.privacy
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -43,13 +39,6 @@ fun PrivacySettingsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-
-    LaunchedEffect(state.importResult) {
-        state.importResult?.let {
-            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
-            viewModel.clearImportResult()
-        }
-    }
 
     SettingsPageScaffold(title = "隐私安全", onBack = onBack) {
         // Gaia 风控上报
@@ -168,59 +157,6 @@ fun PrivacySettingsScreen(
                     "hdAccessKey" to hdMasked
                 )
             )
-        }
-
-        // 账号凭证
-        item(key = "header_accounts") {
-            SettingSectionHeader("账号凭证 (${state.accounts.size})")
-        }
-        state.accounts.forEach { account ->
-            item(key = "account_${account.mid}") {
-                val isCurrent = account.mid == state.currentMid
-                InfoCard(
-                    entries = listOf(
-                        "mid" to "${account.mid}${if (isCurrent) " (当前)" else ""}",
-                        "accessToken" to account.accessToken.take(20) + "...",
-                        "refreshToken" to account.refreshToken.take(20) + "...",
-                        "cookies" to "${account.cookies.size} 个"
-                    )
-                )
-            }
-        }
-
-        // 导出/导入按钮
-        item(key = "account_actions") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = {
-                        val json = viewModel.exportAllAccounts()
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("accounts", json))
-                        Toast.makeText(context, "已复制到剪切板", Toast.LENGTH_SHORT).show()
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("导出到剪切板")
-                }
-                OutlinedButton(
-                    onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val clip = clipboard.primaryClip
-                        val text = clip?.getItemAt(0)?.text?.toString()
-                        if (text.isNullOrBlank()) {
-                            Toast.makeText(context, "剪切板为空", Toast.LENGTH_SHORT).show()
-                        } else {
-                            viewModel.importAccounts(text)
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("从剪切板导入")
-                }
-            }
         }
 
         // 底部留白

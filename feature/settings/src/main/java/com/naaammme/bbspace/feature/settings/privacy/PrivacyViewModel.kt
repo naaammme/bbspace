@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.naaammme.bbspace.core.auth.AuthStore
 import com.naaammme.bbspace.core.auth.CacheManager
-import com.naaammme.bbspace.core.model.LoginCredential
 import com.naaammme.bbspace.core.settings.SystemPrefs
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -21,10 +20,7 @@ data class PrivacyUiState(
     val ticketInfo: Map<String, String> = emptyMap(),
     val guestInfo: Map<String, String> = emptyMap(),
     val regionCode: String = "",
-    val hdInfo: Map<String, String> = emptyMap(),
-    val accounts: List<LoginCredential> = emptyList(),
-    val currentMid: Long = 0L,
-    val importResult: String? = null
+    val hdInfo: Map<String, String> = emptyMap()
 )
 
 @HiltViewModel
@@ -58,24 +54,8 @@ class PrivacyViewModel @Inject constructor(
                 "currentMid" to authStore.mid.toString(),
                 "hasHdAccessKey" to authStore.hasHdAccessKeyForCurrent().toString(),
                 "hdAccessKey" to authStore.getHdAccessKeyForCurrent()
-            ),
-            accounts = authStore.getAllAccounts(),
-            currentMid = authStore.mid
+            )
         )
-    }
-
-    fun exportAllAccounts(): String = authStore.exportAllAccounts()
-
-    fun importAccounts(json: String) {
-        val result = authStore.importAccounts(json)
-        _uiState.value = _uiState.value.copy(
-            importResult = if (result.isNotEmpty()) "导入 ${result.size} 个账号" else "导失败你写错",
-            accounts = authStore.getAllAccounts()
-        )
-    }
-
-    fun clearImportResult() {
-        _uiState.value = _uiState.value.copy(importResult = null)
     }
 
     fun clearImageCache(onCleared: () -> Unit) {

@@ -55,6 +55,7 @@ class AuthRepository @Inject constructor(
         private const val QR_AUTH_CODE_ENDPOINT = "/x/passport-tv-login/qrcode/auth_code"
         private const val QR_POLL_ENDPOINT = "/x/passport-tv-login/qrcode/poll"
         private const val REVOKE_ENDPOINT = "/x/passport-login/revoke"
+        private const val REVOKE_API_OAUTH = "account_validate"
         private const val OAUTH_INFO_ENDPOINT = "/x/passport-login/oauth2/info"
         private const val TIMESTAMP_ENDPOINT = "/x/passport-login/timestamp"
         private const val REFRESH_ENDPOINT = "/x/passport-login/oauth2/refresh_token"
@@ -80,27 +81,45 @@ class AuthRepository @Inject constructor(
         }
 
     suspend fun refreshSavedAccounts(): Int {
-        val accounts = (listOfNotNull(authStore.getSavedCredential()) + authStore.getAllAccounts())
-            .distinctBy { it.mid }
-        var removedAccounts = 0
+        val current = authStore.getSavedCredential() ?: return 0
+        val accounts = (listOf(current) + authStore.getAllAccounts()).distinctBy { it.mid }
         for (account in accounts) {
+            val isCurrent = account.mid == current.mid
             credentialRequestMutex.withLock {
-                val saved = authStore.getAccount(account.mid) ?: authStore.getSavedCredential()
+                val saved = if (isCurrent) {
+                    authStore.getSavedCredential()?.takeIf { it.mid == account.mid }
+                } else {
+                    authStore.getAccount(account.mid)
+                }
                 if (saved != account || account.accessToken.isBlank()) return@withLock
-                val requestCurrentMid = authStore.mid
-                val requestCurrentAccessToken = authStore.accessToken
-                val params = credentialParams(account.accessToken, requestCurrentAccessToken)
+
+                val currentMidBefore = authStore.mid
+                val currentAccessToken = authStore.accessToken
+                val params = credentialParams(account.accessToken, currentAccessToken)
                 val info = passportAttempt("校验登录凭据", account.mid) {
                     restClient.getSigned(
                         url = "${BiliConstants.BASE_URL_PASSPORT}$OAUTH_INFO_ENDPOINT",
                         params = params,
-                        profile = BiliRestProfile.APP
+                        profile = BiliRestProfile.SMS
                     ).getJSONObject("data")
                 }
                 val invalidTokenError = info.exceptionOrNull() as? BiliApiException
                 if (invalidTokenError?.code == TOKEN_INVALID) {
-                    val responseCurrentMid = authStore.mid
-                    val removed = clearInvalidAccount(account)
+                    val currentMidAfter = authStore.mid
+                    val removed = if (isCurrent) {
+                        passportAttempt("吊销失效凭据", account.mid) {
+                            revokeCredential(
+                                mid = account.mid,
+                                accessToken = account.accessToken,
+                                cookies = account.cookies,
+                                revokeType = "1",
+                                revokeApi = REVOKE_API_OAUTH
+                            )
+                        }
+                        clearInvalidAccount(account)
+                    } else {
+                        false
+                    }
                     val serverMessage = invalidTokenError.message
                         ?.replace(Regex("\\s+"), " ")
                         ?.take(256)
@@ -108,22 +127,34 @@ class AuthRepository @Inject constructor(
                     ErrorCollector.record(
                         tag = TAG,
                         message = "启动账号校验返回 code=$TOKEN_INVALID，endpoint=$OAUTH_INFO_ENDPOINT，" +
-                            "checkedMid=${account.mid}，requestCurrentMid=$requestCurrentMid，" +
-                            "responseCurrentMid=$responseCurrentMid，" +
-                            "fromAccessKeyPresent=${requestCurrentAccessToken.isNotBlank()}，" +
-                            "fromAccessKeyMatchesChecked=${requestCurrentAccessToken == account.accessToken}，" +
+                            "checkedMid=${account.mid}，isCurrent=$isCurrent，" +
+                            "currentMidBefore=$currentMidBefore，currentMidAfter=$currentMidAfter，" +
+                            "fromAccessKeyPresent=${currentAccessToken.isNotBlank()}，" +
+                            "fromAccessKeyMatchesChecked=${currentAccessToken == account.accessToken}，" +
                             "removed=$removed，" +
-                            "message=${serverMessage.ifBlank { "<empty>" }}",
+                            "message=${serverMessage.ifBlank { "<empty>" }}"
                     )
-                    if (removed) removedAccounts++
+                    if (isCurrent) return if (removed) 1 else 0
                     return@withLock
                 }
                 if (info.getOrNull()?.optBoolean("refresh") == true) {
-                    passportAttempt("刷新登录凭据", account.mid) { refreshCredential(account) }
+                    passportAttempt("刷新登录凭据", account.mid) {
+                        refreshCredential(account)
+                    }.onFailure { error ->
+                        val detail = when (error) {
+                            is BiliApiException -> "code=${error.code}，message=${error.message.orEmpty().ifBlank { "<empty>" }}"
+                            else -> "${error.javaClass.simpleName}：${error.message.orEmpty().ifBlank { "<empty>" }}"
+                        }
+                        ErrorCollector.record(
+                            tag = TAG,
+                            message = "启动账号刷新凭据失败，endpoint=$REFRESH_ENDPOINT，" +
+                                "mid=${account.mid}，isCurrent=$isCurrent，$detail"
+                        )
+                    }
                 }
             }
         }
-        return removedAccounts
+        return 0
     }
 
     private suspend fun refreshCredential(credential: LoginCredential) {
@@ -132,11 +163,15 @@ class AuthRepository @Inject constructor(
             return
         }
 
-        val profile = BiliRestProfile.APP
+        val profile = BiliRestProfile.SMS
         val sts = passportAttempt("获取刷新时间戳", credential.mid) {
             restClient.getSigned(
                 url = "${BiliConstants.BASE_URL_PASSPORT}$TIMESTAMP_ENDPOINT",
-                params = restParamBuilder.app(profile, System.currentTimeMillis() / 1000),
+                params = restParamBuilder.passport(
+                    profile,
+                    System.currentTimeMillis() / 1000,
+                    includeDeviceDetails = false
+                ),
                 profile = profile
             ).getJSONObject("data").getLong("timestamp")
         }.getOrDefault(-1L)
@@ -171,6 +206,26 @@ class AuthRepository @Inject constructor(
         }
     }
 
+    private suspend fun revokeCredential(
+        mid: Long,
+        accessToken: String,
+        cookies: List<Cookie>,
+        revokeType: String,
+        revokeApi: String? = null
+    ) {
+        val params = credentialParams(accessToken, accessToken) +
+            sessionParams(cookies) + buildMap {
+                put("mid", mid.toString())
+                put("revoke_type", revokeType)
+                if (!revokeApi.isNullOrBlank()) put("revoke_api", revokeApi)
+            }
+        restClient.postSigned(
+            url = "${BiliConstants.BASE_URL_PASSPORT}$REVOKE_ENDPOINT",
+            params = params,
+            profile = BiliRestProfile.SMS
+        )
+    }
+
     @Synchronized
     private fun clearInvalidAccount(credential: LoginCredential): Boolean {
         val previousMid = authStore.mid
@@ -192,7 +247,7 @@ class AuthRepository @Inject constructor(
         accessKey: String,
         fromAccessKey: String = authStore.accessToken
     ): Map<String, String> = buildMap {
-        putAll(restParamBuilder.passport(BiliRestProfile.APP, System.currentTimeMillis() / 1000, accessKey))
+        putAll(restParamBuilder.passport(BiliRestProfile.SMS, System.currentTimeMillis() / 1000, accessKey))
         fromAccessKey.takeIf { it.isNotBlank() }?.let { put("from_access_key", it) }
     }
 
@@ -280,17 +335,14 @@ class AuthRepository @Inject constructor(
     suspend fun logout(credential: LoginCredential): Result<Unit> = credentialRequestMutex.withLock {
         val current = authStore.getSavedCredential()?.takeIf { it.mid == credential.mid }
         val accessToken = current?.accessToken ?: credential.accessToken
-        val ts = System.currentTimeMillis() / 1000
+        val cookies = current?.cookies ?: credential.cookies
 
         passportAttempt<Unit>("退出登录", credential.mid) {
-            restClient.postSigned(
-                url = "${BiliConstants.BASE_URL_PASSPORT}$REVOKE_ENDPOINT",
-                params = restParamBuilder.passport(BiliRestProfile.APP, ts, accessToken) + mapOf(
-                    "from_access_key" to accessToken,
-                    "mid" to credential.mid.toString(),
-                    "revoke_type" to "2"
-                ),
-                profile = BiliRestProfile.APP
+            revokeCredential(
+                mid = credential.mid,
+                accessToken = accessToken,
+                cookies = cookies,
+                revokeType = "2"
             )
 
             Logger.d(TAG) { "退出登录成功" }

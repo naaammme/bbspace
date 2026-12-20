@@ -134,13 +134,6 @@ class AuthStore @Inject constructor(
 
     // 多账号
 
-    @Synchronized
-    private fun saveToAccountList(credential: LoginCredential) {
-        prefs.edit {
-            putString("account_${credential.mid}", credentialToJson(credential))
-        }
-    }
-
     fun getAllAccounts(): List<LoginCredential> {
         return prefs.all.entries
             .filter { it.key.startsWith("account_") }
@@ -188,28 +181,6 @@ class AuthStore @Inject constructor(
             prefs.getString("access_token", null) == credential.accessToken &&
             prefs.getString("refresh_token", null) == credential.refreshToken
 
-    fun exportAllAccounts(): String {
-        val arr = JSONArray()
-        getAllAccounts().forEach { arr.put(JSONObject(credentialToJson(it))) }
-        return arr.toString(2)
-    }
-
-    fun importAccounts(json: String): List<LoginCredential> {
-        val arr = try {
-            JSONArray(json)
-        } catch (e: JSONException) {
-            return emptyList()
-        }
-        val result = mutableListOf<LoginCredential>()
-        for (i in 0 until arr.length()) {
-            credentialFromJson(arr.optJSONObject(i)?.toString())?.let {
-                saveToAccountList(it)
-                result.add(it)
-            }
-        }
-        return result
-    }
-
     private fun credentialToJson(credential: LoginCredential): String {
         return JSONObject().apply {
             put("mid", credential.mid)
@@ -217,7 +188,6 @@ class AuthStore @Inject constructor(
             put("refresh_token", credential.refreshToken)
             put("expires_in", credential.expiresIn)
             put("cookies", JSONArray(cookiesToJson(credential.cookies)))
-            put("export_time", System.currentTimeMillis())
         }.toString()
     }
 
