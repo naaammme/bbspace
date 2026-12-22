@@ -1,5 +1,11 @@
 package com.naaammme.bbspace.core.model
 
+data class AnswerEntry(
+    val progress: String = "",
+    val text: String,
+    val url: String
+)
+
 data class User(
     val mid: Long,
     val name: String,
@@ -17,5 +23,6 @@ data class User(
     val silence: Boolean = false,
     val dynamic: Int = 0,
     val following: Int = 0,
-    val follower: Int = 0
+    val follower: Int = 0,
+    val answer: AnswerEntry? = null
 )

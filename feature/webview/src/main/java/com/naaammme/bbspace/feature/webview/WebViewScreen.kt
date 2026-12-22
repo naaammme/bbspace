@@ -81,14 +81,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import java.util.concurrent.atomic.AtomicReference
 
-internal fun isBilibiliHost(host: String): Boolean =
-    host == "bilibili.com" || host.endsWith(".bilibili.com") ||
-        host == "biligame.com" || host.endsWith(".biligame.com")
-
 @EntryPoint
 @InstallIn(SingletonComponent::class)
-internal interface WebViewCookieEntryPoint {
+internal interface WebViewEntryPoint {
     fun webViewCookies(): WebViewCookies
+    fun jsBridgeApi(): WebViewJsBridgeApi
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -101,9 +98,8 @@ fun WebViewScreen(
 ) {
     val navigator = LocalContentNavigator.current
     val applicationContext = LocalContext.current.applicationContext
-    val cookies = remember(applicationContext) {
-        EntryPointAccessors.fromApplication(applicationContext, WebViewCookieEntryPoint::class.java)
-            .webViewCookies()
+    val entryPoint = remember(applicationContext) {
+        EntryPointAccessors.fromApplication(applicationContext, WebViewEntryPoint::class.java)
     }
     val activity = LocalActivity.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -284,7 +280,7 @@ fun WebViewScreen(
         webView.collectLatest { view ->
             view ?: return@collectLatest
             val pageUrl = url.withBiliTheme(darkTheme)
-            cookies.sync()
+            entryPoint.webViewCookies().sync()
             if (webView.value === view) view.loadUrl(pageUrl)
         }
     }
@@ -378,14 +374,7 @@ fun WebViewScreen(
                         removeJavascriptInterface("accessibility")
                         removeJavascriptInterface("accessibilityTraversal")
                         BiliJsBridge(this).also { bridge ->
-                            var closed = false
-                            bridge.register("global", "closeBrowser") {
-                                if (!closed) {
-                                    closed = true
-                                    currentOnBack()
-                                }
-                                BiliJsBridgeResult.success()
-                            }
+                            entryPoint.jsBridgeApi().registerHandlers(bridge) { currentOnBack() }
                             bridge.install()
                             biliJsBridge.getAndSet(bridge)?.destroy()
                         }

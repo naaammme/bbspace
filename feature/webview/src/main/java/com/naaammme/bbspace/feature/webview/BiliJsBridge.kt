@@ -1,20 +1,30 @@
 package com.naaammme.bbspace.feature.webview
 
-import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.core.net.toUri
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /** Shared Bilibili JSBridge V2/V3 protocol endpoint. Page APIs register by namespace. */
 internal class BiliJsBridge(
     private val webView: WebView
 ) {
     private val methods = ConcurrentHashMap<String, BiliJsBridgeHandler>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val pageJob = AtomicReference<Job>(SupervisorJob(scope.coroutineContext[Job]))
     private val generation = AtomicLong()
     @Volatile private var destroyed = false
     @Volatile private var pageAllowed = false
@@ -61,6 +71,7 @@ internal class BiliJsBridge(
             pageAllowed = true
         }
         generation.incrementAndGet()
+        pageJob.getAndSet(SupervisorJob(scope.coroutineContext[Job])).cancel()
     }
 
     fun onPageCommitVisible(url: String?) {
@@ -74,6 +85,7 @@ internal class BiliJsBridge(
         pageAllowed = false
         untrustedActive = true
         generation.incrementAndGet()
+        scope.cancel()
         webView.removeJavascriptInterface(LEGACY_OBJECT_NAME)
         webView.removeJavascriptInterface(V3_OBJECT_NAME)
         methods.clear()
@@ -117,11 +129,7 @@ internal class BiliJsBridge(
             return error.toString()
         }
 
-        val target = handler ?: return null
-        webView.post {
-            if (destroyed || !pageAllowed || generation.get() != requestGeneration || !isAllowedUrl(webView.url)) return@post
-            val result = runCatching { target.invoke(data) }
-                .getOrElse { BiliJsBridgeResult.error(500, it.message ?: "bridge handler failed") }
+        invokeHandler(requestGeneration, handler ?: return null, data, 500) { result ->
             if (callbackId != null) {
                 val payload = if (result.code == 0) {
                     result.data
@@ -151,24 +159,43 @@ internal class BiliJsBridge(
             } else {
                 BiliJsBridgeResult.error(103, "method not found: $method")
             }
-            val response = JSONObject()
-                .put("code", result.code)
-                .put("message", result.message)
-                .put("data", result.data ?: JSONObject.NULL)
-            evalJs(requestGeneration, V3_OBJECT_NAME, "window.$V3_OBJECT_NAME.biliCallbackReceived('$callbackId', $response);")
+            callbackV3(requestGeneration, callbackId, result)
             return
         }
 
-        webView.post {
-            if (destroyed || !pageAllowed || generation.get() != requestGeneration || !isAllowedUrl(webView.url)) return@post
-            val result = runCatching { handler.invoke(data) }
-                .getOrElse { BiliJsBridgeResult.error(105, it.message ?: "bridge handler failed") }
-            val response = JSONObject()
-                .put("code", result.code)
-                .put("message", result.message)
-                .put("data", result.data ?: JSONObject.NULL)
-            evalJs(requestGeneration, V3_OBJECT_NAME, "window.$V3_OBJECT_NAME.biliCallbackReceived('$callbackId', $response);")
+        invokeHandler(requestGeneration, handler, data, 105) { result ->
+            callbackV3(requestGeneration, callbackId, result)
         }
+    }
+
+    private fun invokeHandler(
+        requestGeneration: Long,
+        handler: BiliJsBridgeHandler,
+        data: Any?,
+        errorCode: Int,
+        callback: (BiliJsBridgeResult) -> Unit
+    ) {
+        scope.launch(pageJob.get()) {
+            if (!isCurrentPage(requestGeneration)) return@launch
+            val result = try {
+                handler.invoke(data)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                BiliJsBridgeResult.error(errorCode, e.message ?: "bridge handler failed")
+            }
+            if (destroyed || !pageAllowed || generation.get() != requestGeneration) return@launch
+            // 网络响应可能较大，回调 JSON 序列化和脚本转义放到后台。
+            withContext(Dispatchers.Default) { callback(result) }
+        }
+    }
+
+    private fun callbackV3(requestGeneration: Long, callbackId: Int, result: BiliJsBridgeResult) {
+        val response = JSONObject()
+            .put("code", result.code)
+            .put("message", result.message)
+            .put("data", result.data ?: JSONObject.NULL)
+        evalJs(requestGeneration, V3_OBJECT_NAME, "window.$V3_OBJECT_NAME.biliCallbackReceived('$callbackId', $response);")
     }
 
     private fun callbackLegacy(requestGeneration: Long, callbackId: String, vararg values: Any?) {
@@ -191,17 +218,17 @@ internal class BiliJsBridge(
 
     private fun evalJs(requestGeneration: Long, objectName: String, script: String) {
         if (destroyed || !pageAllowed || generation.get() != requestGeneration) return
-        val js = "try{$script}catch(error){console.error('$objectName:'+error.message);}"
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            if (isAllowedUrl(webView.url)) webView.evaluateJavascript(js, null)
-        } else {
-            webView.post {
-                if (!destroyed && pageAllowed && generation.get() == requestGeneration && isAllowedUrl(webView.url)) {
-                    webView.evaluateJavascript(js, null)
-                }
-            }
+        val safeScript = script
+            .replace("\u2028", "\\u2028")
+            .replace("\u2029", "\\u2029")
+        val js = "try{$safeScript}catch(error){console.error('$objectName:'+error.message);}"
+        webView.post {
+            if (isCurrentPage(requestGeneration)) webView.evaluateJavascript(js, null)
         }
     }
+
+    private fun isCurrentPage(requestGeneration: Long): Boolean =
+        !destroyed && pageAllowed && generation.get() == requestGeneration && isAllowedUrl(webView.url)
 
     private fun isAllowedUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
@@ -222,7 +249,7 @@ internal class BiliJsBridge(
 }
 
 internal fun interface BiliJsBridgeHandler {
-    fun invoke(data: Any?): BiliJsBridgeResult
+    suspend fun invoke(data: Any?): BiliJsBridgeResult
 }
 
 internal data class BiliJsBridgeResult(

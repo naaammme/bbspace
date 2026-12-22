@@ -1,7 +1,9 @@
 package com.naaammme.bbspace.core.auth
 
+import androidx.core.net.toUri
 import com.naaammme.bbspace.core.common.log.ErrorCollector
 import com.naaammme.bbspace.core.common.log.Logger
+import com.naaammme.bbspace.core.model.AnswerEntry
 import com.naaammme.bbspace.core.model.Cookie
 import com.naaammme.bbspace.core.model.HdAccessGrant
 import com.naaammme.bbspace.core.model.LoginCredential
@@ -63,6 +65,8 @@ class AuthRepository @Inject constructor(
         private const val TOKEN_INVALID = 61000
         private const val MY_INFO_ENDPOINT = "/x/v2/account/myinfo"
         private const val MINE_IPAD_ENDPOINT = "/x/v2/account/mine"
+        private const val ANSWER_DEFAULT_URL = "https://www.bilibili.com/h5/newbie/entry?navhide=1"
+        private const val ANSWER_SPM_ID = "main.my-page.answer.0"
 
         private const val SMS_SEND_ENDPOINT = "/x/passport-login/sms/send"
         private const val SMS_LOGIN_ENDPOINT = "/x/passport-login/login/sms"
@@ -438,11 +442,45 @@ class AuthRepository @Inject constructor(
             silence = data.optInt("silence") == 1,
             dynamic = data.optInt("dynamic"),
             following = data.optInt("following"),
-            follower = data.optInt("follower")
+            follower = data.optInt("follower"),
+            answer = parseAnswerEntry(data.optJSONObject("answer"), data.optInt("answer_status"))
         )
         Logger.d(TAG) { "获取 mine/ipad 成功: mid=${user.mid} following=${user.following} follower=${user.follower}" }
         user
     }
+
+    private fun parseAnswerEntry(answerObj: JSONObject?, answerStatus: Int): AnswerEntry? {
+        answerObj ?: return null
+        val activity = answerObj.optJSONObject("activity_answer")
+        val rawText = activity?.optNonBlankString("text")
+            ?: answerObj.optNonBlankString("text")
+        val rawUrl = activity?.optNonBlankString("url")
+            ?: answerObj.optNonBlankString("url")
+        if (activity == null && rawText == null && rawUrl == null && answerStatus !in 1..2) {
+            return null
+        }
+        val progress = if (activity == null) {
+            answerObj.optNonBlankString("progress")?.trim()?.takeIf { raw ->
+                raw.removeSuffix("%").toIntOrNull() != 0
+            }?.let { raw -> if (raw.endsWith("%")) raw else "$raw%" }.orEmpty()
+        } else {
+            activity.optNonBlankString("badge")?.trim().orEmpty()
+        }
+        val uri = (rawUrl ?: ANSWER_DEFAULT_URL).toUri()
+        val url = if (uri.getQueryParameter("spm_id").isNullOrBlank()) {
+            uri.buildUpon().appendQueryParameter("spm_id", ANSWER_SPM_ID).build().toString()
+        } else {
+            uri.toString()
+        }
+        return AnswerEntry(
+            progress = progress,
+            text = rawText ?: "答题成为正式会员",
+            url = url
+        )
+    }
+
+    private fun JSONObject.optNonBlankString(key: String): String? =
+        if (isNull(key)) null else optString(key).takeIf(String::isNotBlank)
 
     // ── 短信登录 ──
 

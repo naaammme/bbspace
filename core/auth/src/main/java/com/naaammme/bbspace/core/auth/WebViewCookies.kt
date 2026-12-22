@@ -36,6 +36,22 @@ class WebViewCookies @Inject constructor(
         }
     }
 
+    /** 官方 JSBridge 按顺序拼接 CookieInfo 中的全部 Cookie，再追加 Buvid。 */
+    fun accountCookieHeader(): String = buildList {
+        authStore.getSavedCredential()?.cookies.orEmpty().forEach { cookie ->
+            if (cookie.name.isNotEmpty() &&
+                cookie.name.none { it == ';' || it.isISOControl() } &&
+                cookie.value.none { it == ';' || it.isISOControl() }
+            ) {
+                add("${cookie.name}=${cookie.value}")
+            }
+        }
+        val buvid = deviceIdentity.buvid
+        if (buvid.isNotEmpty()) {
+            add("Buvid=$buvid")
+        }
+    }.joinToString("; ")
+
     private fun buildCookieEntries(): List<Pair<String, String>> {
         val cookies = authStore.getSavedCredential()?.cookies.orEmpty().associateBy { it.name }
         val now = System.currentTimeMillis() / 1000
