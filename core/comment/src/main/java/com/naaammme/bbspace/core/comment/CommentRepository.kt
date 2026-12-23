@@ -3,6 +3,8 @@ package com.naaammme.bbspace.core.comment
 import android.text.format.DateFormat
 import com.bapis.bilibili.main.community.reply.v1.DetailListReply
 import com.bapis.bilibili.main.community.reply.v1.DetailListReq
+import com.bapis.bilibili.main.community.reply.v1.DialogListReply
+import com.bapis.bilibili.main.community.reply.v1.DialogListReq
 import com.bapis.bilibili.main.community.reply.v1.MainListReply
 import com.bapis.bilibili.main.community.reply.v1.MainListReq
 import com.bapis.bilibili.main.community.reply.v1.Mode
@@ -21,6 +23,7 @@ import com.naaammme.bbspace.core.common.media.httpsImageUrl
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.published.PublishedRecordRepository
 import com.naaammme.bbspace.core.model.COMMENT_FILTER_ALL
+import com.naaammme.bbspace.core.model.CommentDialogPage
 import com.naaammme.bbspace.core.model.CommentFilterTag
 import com.naaammme.bbspace.core.model.CommentMedal
 import com.naaammme.bbspace.core.model.CommentPage
@@ -118,6 +121,7 @@ class CommentRepository @Inject constructor(
         rootRpid: Long = 0L,
         parentRpid: Long = 0L,
         sort: CommentSort = CommentSort.HOT,
+        scene: String = if (rootRpid > 0L || parentRpid > 0L) "detail" else subject.source.scene,
         pictures: String? = null
     ): CommentReply {
         val accessToken = authProvider.accessToken
@@ -132,7 +136,7 @@ class CommentRepository @Inject constructor(
                 put("from", subject.source.from)
                 put("message", message.trim())
                 put("ordering", sort.toOrdering())
-                put("scene", if (rootRpid > 0L || parentRpid > 0L) "detail" else subject.source.scene)
+                put("scene", scene)
                 put("sync_to_dynamic", "false")
                 put("has_vote_option", "false")
                 if (rootRpid > 0L) {
@@ -216,6 +220,34 @@ class CommentRepository @Inject constructor(
                 canSwitchSort = reply.subjectControl.switcherType > 0L,
                 items = mapChildReplies(reply.root.repliesList),
                 nextOffset = nextOffset
+            )
+        }
+    }
+
+    suspend fun fetchReplyDialog(
+        subject: CommentSubject,
+        rootRpid: Long,
+        dialogId: Long,
+        offset: String = ""
+    ): CommentDialogPage {
+        val reply = callCommentGrpc(
+            endpoint = DIALOG_ENDPOINT,
+            requestBytes = DialogListReq.newBuilder()
+                .setOid(subject.oid)
+                .setType(subject.type)
+                .setRoot(rootRpid)
+                .setDialog(dialogId)
+                .setPagination(FeedPagination.newBuilder().setOffset(offset).build())
+                .setExtra(buildExtra(subject))
+                .setAdExtra("")
+                .build()
+                .toByteArray(),
+            parser = DialogListReply.parser()
+        )
+        return withContext(Dispatchers.Default) {
+            CommentDialogPage(
+                items = mapChildReplies(reply.repliesList),
+                nextOffset = reply.paginationReply.nextOffset.ifBlank { null }
             )
         }
     }
@@ -355,7 +387,7 @@ class CommentRepository @Inject constructor(
         val pinned = buildPinned(reply)
         val pinnedIds = pinned.mapTo(linkedSetOf()) { it.rpid }
         val items = pinned + reply.repliesList
-            .mapNotNull { info -> mapReply(info) }
+            .mapNotNull { info -> mapReply(info, includeSubReplies = true) }
             .filterNot { it.rpid in pinnedIds }
         val filterTags = reply.subjectControl.supportFilterTagsList
             .mapNotNull { tag ->
@@ -409,13 +441,15 @@ class CommentRepository @Inject constructor(
         if (id <= 0L) return null
         return mapReply(
             info = this,
-            topLabel = topLabel
+            topLabel = topLabel,
+            includeSubReplies = true
         )
     }
 
     private fun mapReply(
         info: ReplyInfo,
-        topLabel: String? = null
+        topLabel: String? = null,
+        includeSubReplies: Boolean = false
     ): CommentReply? {
         if (info.id <= 0L) return null
         val user = info.member
@@ -464,6 +498,9 @@ class CommentRepository @Inject constructor(
         )
         return CommentReply(
             rpid = info.id,
+            rootRpid = info.root,
+            parentRpid = info.parent,
+            dialogId = info.dialog,
             content = richContent,
             likeCount = info.like,
             isLiked = info.replyControl.action == 1L,
@@ -481,7 +518,8 @@ class CommentRepository @Inject constructor(
                 vipLabel = user.vipLabelText.ifBlank { null },
                 medal = medal
             ),
-            pictures = pictures
+            pictures = pictures,
+            subReplies = if (includeSubReplies) mapChildReplies(info.repliesList) else emptyList()
         )
     }
 
@@ -525,6 +563,9 @@ class CommentRepository @Inject constructor(
         }
         return CommentReply(
             rpid = reply.optLong("rpid"),
+            rootRpid = reply.optLong("root"),
+            parentRpid = reply.optLong("parent"),
+            dialogId = reply.optLong("dialog"),
             content = richContent,
             likeCount = reply.optLong("like"),
             isLiked = reply.optInt("action") == 1,
@@ -745,6 +786,7 @@ class CommentRepository @Inject constructor(
         const val DAY_MS = 86_400_000L
         const val ENDPOINT = "bilibili.main.community.reply.v1.Reply/MainList"
         const val DETAIL_ENDPOINT = "bilibili.main.community.reply.v1.Reply/DetailList"
+        const val DIALOG_ENDPOINT = "bilibili.main.community.reply.v1.Reply/DialogList"
         const val REPLY_INFO_ENDPOINT = "bilibili.main.community.reply.v1.Reply/ReplyInfo"
         const val TRANSLATE_ENDPOINT = "bilibili.main.community.reply.v1.Reply/TranslateReply"
         const val ADD_ENDPOINT = "/x/v2/reply/add"

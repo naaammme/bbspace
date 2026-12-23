@@ -62,9 +62,10 @@ internal sealed interface CommentReplyAction {
     data class Check(val rpid: Long) : CommentReplyAction
     data class Translate(val rpid: Long) : CommentReplyAction
     data class Delete(val reply: CommentReply) : CommentReplyAction
-    data class ToggleLike(val reply: CommentReply, val inThread: Boolean) : CommentReplyAction
+    data class ToggleLike(val reply: CommentReply) : CommentReplyAction
     data class Reply(val reply: CommentReply) : CommentReplyAction
     data class OpenReplies(val reply: CommentReply) : CommentReplyAction
+    data class OpenDialog(val reply: CommentReply) : CommentReplyAction
     data class OpenUser(val user: CommentUser) : CommentReplyAction
     data class OpenWeb(val url: String) : CommentReplyAction
     data class OpenOriginalContent(val reply: CommentReply) : CommentReplyAction
@@ -107,18 +108,48 @@ internal fun CommentCard(
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
                 ) {
-                    Text(
-                        text = reply.replyEntryText
-                            ?.takeIf(String::isNotBlank)
-                            ?: "查看 ${reply.replyCount} 条回复",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        reply.subReplies.forEach { sub ->
+                            SubReplyPreviewLine(sub)
+                        }
+                        Text(
+                            text = reply.replyEntryText
+                                ?.takeIf(String::isNotBlank)
+                                ?: "查看 ${reply.replyCount} 条回复",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SubReplyPreviewLine(reply: CommentReply) {
+    val nameColor = MaterialTheme.colorScheme.primary
+    val textColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val preview = remember(reply, nameColor, textColor) {
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = nameColor)) {
+                append(reply.user.name)
+            }
+            withStyle(SpanStyle(color = textColor)) {
+                append("：")
+                append(reply.content.text.replace('\n', ' '))
+            }
+        }
+    }
+    Text(
+        text = preview,
+        style = MaterialTheme.typography.bodySmall,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -129,7 +160,8 @@ internal fun ThreadReplyCard(
     isBusy: Boolean,
     onAction: (CommentReplyAction) -> Unit,
     modifier: Modifier = Modifier,
-    canLike: Boolean = true
+    canLike: Boolean = true,
+    showViewDialog: Boolean = false
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -141,7 +173,7 @@ internal fun ThreadReplyCard(
             currentMid = currentMid,
             isBusy = isBusy,
             canLike = canLike,
-            inThread = true,
+            showViewDialog = showViewDialog,
             onAction = onAction,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
         )
@@ -157,7 +189,7 @@ private fun ReplyBody(
     onAction: (CommentReplyAction) -> Unit,
     modifier: Modifier = Modifier,
     canLike: Boolean = true,
-    inThread: Boolean = false
+    showViewDialog: Boolean = false
 ) {
     val previewImages = remember(reply.pictures) {
         reply.pictures.map { picture ->
@@ -241,7 +273,11 @@ private fun ReplyBody(
                 }
             }
 
-            ReplyMessage(reply, onAction)
+            ReplyMessage(
+                reply = reply,
+                onAction = onAction,
+                showViewDialog = showViewDialog
+            )
 
             if (previewImages.isNotEmpty()) {
                 PreviewImageGrid(
@@ -279,7 +315,7 @@ private fun ReplyBody(
                                 enabled = canLike && !isBusy,
                                 onClickLabel = if (reply.isLiked) "取消点赞" else "点赞",
                                 role = Role.Button,
-                                onClick = { onAction(CommentReplyAction.ToggleLike(reply, inThread)) }
+                                onClick = { onAction(CommentReplyAction.ToggleLike(reply)) }
                             )
                             .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -316,41 +352,69 @@ private fun ReplyBody(
 }
 
 @Composable
-private fun ReplyMessage(reply: CommentReply, onAction: (CommentReplyAction) -> Unit) {
+private fun ReplyMessage(
+    reply: CommentReply,
+    onAction: (CommentReplyAction) -> Unit,
+    showViewDialog: Boolean = false
+) {
     val hasMessage = reply.content.text.isNotBlank()
     val translated = reply.translatedMessage?.takeIf(String::isNotBlank)
-    if (!hasMessage && translated == null) return
+    val canOpenDialog = showViewDialog && reply.canViewDialog
+    if (reply.parentUser == null && !canOpenDialog && !hasMessage && translated == null) return
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        reply.parentUser?.let { user ->
-            val accentColor = MaterialTheme.colorScheme.primary
-            val currentOnAction by rememberUpdatedState(onAction)
-            val replyHeaderText = remember(user, accentColor) {
-                buildAnnotatedString {
-                    append("回复 ")
-                    val mention = "@${user.name}"
-                    val mentionStyle = SpanStyle(color = accentColor, textDecoration = TextDecoration.None)
-                    if (user.mid > 0L) {
-                        withLink(
-                            LinkAnnotation.Clickable(user.name, TextLinkStyles(style = mentionStyle)) {
-                                currentOnAction(CommentReplyAction.OpenUser(user))
+        if (reply.parentUser != null || canOpenDialog) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                reply.parentUser?.let { user ->
+                    val accentColor = MaterialTheme.colorScheme.primary
+                    val currentOnAction by rememberUpdatedState(onAction)
+                    val replyHeaderText = remember(user, accentColor) {
+                        buildAnnotatedString {
+                            append("回复 ")
+                            val mention = "@${user.name}"
+                            val mentionStyle = SpanStyle(color = accentColor, textDecoration = TextDecoration.None)
+                            if (user.mid > 0L) {
+                                withLink(
+                                    LinkAnnotation.Clickable(user.name, TextLinkStyles(style = mentionStyle)) {
+                                        currentOnAction(CommentReplyAction.OpenUser(user))
+                                    }
+                                ) {
+                                    append(mention)
+                                }
+                            } else {
+                                withStyle(mentionStyle) {
+                                    append(mention)
+                                }
                             }
-                        ) {
-                            append(mention)
-                        }
-                    } else {
-                        withStyle(mentionStyle) {
-                            append(mention)
                         }
                     }
+                    Text(
+                        text = replyHeaderText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+                if (canOpenDialog) {
+                    Text(
+                        text = "查看对话",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clickable(
+                                role = Role.Button,
+                                onClick = { onAction(CommentReplyAction.OpenDialog(reply)) }
+                            )
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                    )
                 }
             }
-            Text(
-                text = replyHeaderText,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
         if (hasMessage) {
             ReplyRichText(reply = reply, onAction = onAction)

@@ -84,8 +84,17 @@ data class CommentReplyDetailPage(
 }
 
 @Immutable
+data class CommentDialogPage(
+    val items: List<CommentReply> = emptyList(),
+    val nextOffset: String? = null
+)
+
+@Immutable
 data class CommentReply(
     val rpid: Long,
+    val rootRpid: Long = 0L,
+    val parentRpid: Long = 0L,
+    val dialogId: Long = 0L,
     val content: RichText = RichText(""),
     val translatedMessage: String? = null,
     val likeCount: Long = 0L,
@@ -97,8 +106,12 @@ data class CommentReply(
     val replyEntryText: String? = null,
     val parentUser: CommentUser? = null,
     val user: CommentUser,
-    val pictures: List<CommentPicture> = emptyList()
-)
+    val pictures: List<CommentPicture> = emptyList(),
+    val subReplies: List<CommentReply> = emptyList()
+) {
+    val canViewDialog: Boolean
+        get() = dialogId > 0L && parentRpid != rootRpid
+}
 
 @Immutable
 data class CommentUser(

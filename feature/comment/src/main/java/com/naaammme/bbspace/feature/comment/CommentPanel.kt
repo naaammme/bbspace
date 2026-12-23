@@ -60,6 +60,7 @@ import com.naaammme.bbspace.core.model.VideoTargetTool
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.feature.comment.component.CommentCard
 import com.naaammme.bbspace.feature.comment.component.CommentReplyAction
+import com.naaammme.bbspace.feature.comment.dialog.CommentDialogPane
 import com.naaammme.bbspace.feature.comment.editor.CommentEditorFab
 import com.naaammme.bbspace.feature.comment.editor.CommentEditorSheet
 import com.naaammme.bbspace.feature.comment.thread.CommentThreadPane
@@ -92,6 +93,8 @@ fun CommentPanel(
     val isDetailMode = detailRecord != null || (subject == null && uiState.threadPane != null)
     val layoutDirection = LocalLayoutDirection.current
     val replyThread = uiState.threadPane
+    val dialogPane = replyThread?.dialog
+    val dialogListState = remember(replyThread?.rootRpid, dialogPane?.dialogId) { LazyListState() }
     val isInitLoading = !isDetailMode && subject != null && uiState.loading && uiState.items.isEmpty()
     val context = LocalContext.current
     val listContentPadding = PaddingValues(
@@ -124,11 +127,12 @@ fun CommentPanel(
         }
     }
 
-    LaunchedEffect(replyThread != null) {
+    LaunchedEffect(replyThread != null, dialogPane != null) {
         fabVisible = true
     }
 
-    LaunchedEffect(listState, threadListState, replyThread != null) {
+    LaunchedEffect(listState, threadListState, replyThread != null, dialogPane != null) {
+        if (dialogPane != null) return@LaunchedEffect
         val activeListState = if (replyThread != null) threadListState else listState
         var lastPos = activeListState.firstVisibleItemIndex to activeListState.firstVisibleItemScrollOffset
         snapshotFlow {
@@ -149,8 +153,8 @@ fun CommentPanel(
         }
     }
 
-    BackHandler(enabled = replyThread != null && !isDetailMode) {
-        viewModel.closeReplyThread()
+    BackHandler(enabled = dialogPane != null || (replyThread != null && !isDetailMode)) {
+        if (dialogPane != null) viewModel.closeReplyDialog() else viewModel.closeReplyThread()
     }
 
     val routeSubject = uiState.subject ?: subject
@@ -165,9 +169,10 @@ fun CommentPanel(
                 is CommentReplyAction.Check -> viewModel.checkReply(action.rpid)
                 is CommentReplyAction.Translate -> viewModel.translateReply(action.rpid)
                 is CommentReplyAction.Delete -> viewModel.deleteReply(action.reply)
-                is CommentReplyAction.ToggleLike -> viewModel.toggleReplyLike(action.reply, action.inThread)
+                is CommentReplyAction.ToggleLike -> viewModel.toggleReplyLike(action.reply)
                 is CommentReplyAction.Reply -> viewModel.replyTo(action.reply)
                 is CommentReplyAction.OpenReplies -> viewModel.openReplyThread(action.reply)
+                is CommentReplyAction.OpenDialog -> viewModel.loadReplyDialog(action.reply.dialogId)
                 is CommentReplyAction.OpenUser -> {
                     action.user.toSpaceRoute(routeSubject)?.let(navigator::openSpace)
                 }
@@ -202,7 +207,20 @@ fun CommentPanel(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (replyThread != null) {
+        if (dialogPane != null) {
+            CommentDialogPane(
+                state = dialogPane,
+                listState = dialogListState,
+                currentMid = uiState.currentMid,
+                busyReplyIds = uiState.busyReplyIds,
+                onReplyAction = onReplyAction,
+                onDismiss = viewModel::closeReplyDialog,
+                onLoadMore = { viewModel.loadReplyDialog() },
+                bottomPadding = contentPadding.calculateBottomPadding(),
+                modifier = Modifier.fillMaxSize(),
+                isDetailMode = isDetailMode
+            )
+        } else if (replyThread != null) {
             CommentThreadPane(
                 state = replyThread,
                 listState = threadListState,
@@ -337,7 +355,7 @@ fun CommentPanel(
             }
         }
         CommentEditorLayer(
-            hasSubject = uiState.subject != null,
+            showFab = uiState.subject != null && dialogPane == null,
             currentMid = uiState.currentMid,
             isReplyThreadOpen = replyThread != null,
             fabVisible = fabVisible,
@@ -362,7 +380,7 @@ fun CommentPanel(
 
 @Composable
 private fun BoxScope.CommentEditorLayer(
-    hasSubject: Boolean,
+    showFab: Boolean,
     currentMid: Long,
     isReplyThreadOpen: Boolean,
     fabVisible: Boolean,
@@ -372,7 +390,7 @@ private fun BoxScope.CommentEditorLayer(
 ) {
     val editorState by viewModel.editorState.collectAsStateWithLifecycle()
 
-    if (hasSubject) {
+    if (showFab) {
         AnimatedVisibility(
             visible = fabVisible,
             modifier = Modifier

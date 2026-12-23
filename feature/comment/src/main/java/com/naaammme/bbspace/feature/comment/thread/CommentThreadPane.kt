@@ -87,7 +87,7 @@ private fun CommentThreadContent(
     isDetailMode: Boolean = true
 ) {
     val stateHolder by rememberUpdatedState(state)
-    val shouldLoadMore by remember {
+    val shouldLoadMore by remember(listState) {
         derivedStateOf {
             val cur = stateHolder
             val total = listState.layoutInfo.totalItemsCount
@@ -217,7 +217,8 @@ private fun CommentThreadContent(
                             reply = reply,
                             currentMid = currentMid,
                             isBusy = reply.rpid in busyReplyIds,
-                            onAction = onReplyAction
+                            onAction = onReplyAction,
+                            showViewDialog = true
                         )
                     }
                 }

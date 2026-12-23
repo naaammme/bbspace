@@ -9,7 +9,6 @@ import com.naaammme.bbspace.core.comment.CommentRepository
 import com.naaammme.bbspace.core.comment.ImageAttachmentHandler
 import com.naaammme.bbspace.core.emote.EmoteRepository
 import com.naaammme.bbspace.core.model.COMMENT_FILTER_ALL
-import com.naaammme.bbspace.core.model.CommentPage
 import com.naaammme.bbspace.core.model.CommentReply
 import com.naaammme.bbspace.core.model.CommentSort
 import com.naaammme.bbspace.core.model.CommentSubject
@@ -18,15 +17,16 @@ import com.naaammme.bbspace.core.model.CommentUser
 import com.naaammme.bbspace.core.model.EmotePackage
 import com.naaammme.bbspace.core.model.PublishedRecord
 import com.naaammme.bbspace.core.model.RichText
+import com.naaammme.bbspace.feature.comment.dialog.CommentDialogState
 import com.naaammme.bbspace.feature.comment.editor.COMMENT_EDITOR_MAX_IMAGE_COUNT
 import com.naaammme.bbspace.feature.comment.editor.CommentEditorState
 import com.naaammme.bbspace.feature.comment.editor.CommentEditorTarget
 import com.naaammme.bbspace.feature.comment.thread.CommentThreadState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import java.util.LinkedHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -75,6 +75,7 @@ class CommentViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L, replayExpirationMillis = 0L), emptyList())
 
     private var reqId = 0L
+    private var dialogJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -90,6 +91,7 @@ class CommentViewModel @Inject constructor(
         val currentMid = state.currentMid
         if (subject == null) {
             reqId += 1L
+            dialogJob?.cancel()
             _uiState.value = CommentUiState(currentMid = currentMid)
             _editorState.value = CommentEditorState()
             return
@@ -114,6 +116,7 @@ class CommentViewModel @Inject constructor(
         val currentMid = _uiState.value.currentMid
         if (record == null) {
             reqId += 1L
+            dialogJob?.cancel()
             _uiState.value = CommentUiState(currentMid = currentMid)
             _editorState.value = CommentEditorState()
             return
@@ -122,6 +125,7 @@ class CommentViewModel @Inject constructor(
         val subject = CommentSubject(oid = record.targetId, type = record.targetType)
         val rootRpid = record.rootId.takeIf { it > 0L } ?: record.itemId
         reqId += 1L
+        dialogJob?.cancel()
         _editorState.value = CommentEditorState()
         _uiState.value = CommentUiState(
             subject = subject,
@@ -224,6 +228,7 @@ class CommentViewModel @Inject constructor(
         val state = _uiState.value
         val subject = state.subject ?: return
         val sort = CommentSort.HOT
+        dialogJob?.cancel()
         _uiState.update {
             it.copy(
                 threadPane = CommentThreadState(
@@ -247,8 +252,81 @@ class CommentViewModel @Inject constructor(
     }
 
     fun closeReplyThread() {
+        dialogJob?.cancel()
         _uiState.update {
             it.copy(threadPane = null)
+        }
+    }
+
+    fun loadReplyDialog(dialogId: Long? = null) {
+        val state = _uiState.value
+        val subject = state.subject ?: return
+        val thread = state.threadPane ?: return
+        if (thread.rootRpid <= 0L) return
+        val append = dialogId == null
+        val targetDialogId = dialogId ?: thread.dialog?.dialogId ?: return
+        if (targetDialogId <= 0L) return
+        val offset = if (append) {
+            val dialog = thread.dialog ?: return
+            if (dialog.loading || dialog.loadingMore) return
+            dialog.nextOffset ?: return
+        } else {
+            ""
+        }
+        _uiState.update { cur ->
+            val activeThread = cur.threadPane ?: return@update cur
+            val nextDialog = if (append) {
+                activeThread.dialog?.copy(loadingMore = true, loadMoreError = null) ?: return@update cur
+            } else {
+                CommentDialogState(dialogId = targetDialogId, loading = true)
+            }
+            cur.copy(
+                threadPane = activeThread.copy(
+                    highlightRpid = if (append) activeThread.highlightRpid else 0L,
+                    dialog = nextDialog
+                )
+            )
+        }
+        dialogJob?.cancel()
+        dialogJob = viewModelScope.launch {
+            val result = runCatching {
+                repo.fetchReplyDialog(subject, thread.rootRpid, targetDialogId, offset)
+            }
+            result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            if (_uiState.value.subject != subject) return@launch
+            result.fold(
+                onSuccess = { page ->
+                    updateDialog(thread.rootRpid, targetDialogId) { dialog ->
+                        dialog.copy(
+                            loading = false,
+                            loadingMore = false,
+                            error = null,
+                            loadMoreError = null,
+                            items = if (append) mergeReplies(dialog.items, page.items) else page.items,
+                            nextOffset = page.nextOffset
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: if (append) "加载更多对话失败" else "加载对话失败"
+                    updateDialog(thread.rootRpid, targetDialogId) { dialog ->
+                        dialog.copy(
+                            loading = false,
+                            loadingMore = false,
+                            error = if (append) dialog.error else msg,
+                            loadMoreError = if (append) msg else null
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun closeReplyDialog() {
+        dialogJob?.cancel()
+        _uiState.update { cur ->
+            val thread = cur.threadPane ?: return@update cur
+            cur.copy(threadPane = thread.copy(dialog = null))
         }
     }
 
@@ -309,7 +387,7 @@ class CommentViewModel @Inject constructor(
         )
     }
 
-    internal fun toggleReplyLike(reply: CommentReply, inThread: Boolean) {
+    internal fun toggleReplyLike(reply: CommentReply) {
         val state = _uiState.value
         val subject = state.subject ?: return
         if (state.currentMid <= 0L) {
@@ -319,7 +397,16 @@ class CommentViewModel @Inject constructor(
         val rpid = reply.rpid
         if (rpid in state.busyReplyIds) return
         val liked = !reply.isLiked
-        val actionSubject = if (inThread) subject.copy(source = subject.source.copy(scene = "detail")) else subject
+        val scene = when {
+            state.threadPane?.dialog != null -> "dialog"
+            state.threadPane != null -> "detail"
+            else -> subject.source.scene
+        }
+        val actionSubject = if (scene == subject.source.scene) {
+            subject
+        } else {
+            subject.copy(source = subject.source.copy(scene = scene))
+        }
         _uiState.update { it.copy(busyReplyIds = it.busyReplyIds + rpid) }
         viewModelScope.launch {
             val result = runCatching { repo.setReplyLiked(actionSubject, rpid, liked, state.sort) }
@@ -432,7 +519,7 @@ class CommentViewModel @Inject constructor(
             }
             result.fold(
                 onSuccess = {
-                    _uiState.update { cur -> removeDeletedReply(cur, reply) }
+                    _uiState.update { cur -> cur.removeDeletedReply(reply) }
                     _msg.tryEmit("评论已删除")
                 },
                 onFailure = { err ->
@@ -530,6 +617,11 @@ class CommentViewModel @Inject constructor(
             ?.takeIf { it.rootRpid == target.rootRpid && target.rootRpid > 0L }
             ?.sort
             ?: state.sort
+        val scene = when {
+            state.threadPane?.let { it.dialog != null && it.rootRpid == target.rootRpid } == true -> "dialog"
+            target.rootRpid > 0L || target.parentRpid > 0L -> "detail"
+            else -> subject.source.scene
+        }
         _editorState.update {
             it.copy(loading = true)
         }
@@ -572,6 +664,7 @@ class CommentViewModel @Inject constructor(
                     rootRpid = target.rootRpid,
                     parentRpid = target.parentRpid,
                     sort = sort,
+                    scene = scene,
                     pictures = picturesJson
                 )
             }
@@ -579,13 +672,7 @@ class CommentViewModel @Inject constructor(
             publishResult.fold(
                 onSuccess = { published ->
                     _editorState.value = CommentEditorState()
-                    _uiState.update {
-                        insertPublishedReply(
-                            state = it,
-                            target = target,
-                            reply = published
-                        )
-                    }
+                    _uiState.update { it.insertPublishedReply(target, published) }
                     _msg.tryEmit(if (target.isReply) "回复已发送" else "评论已发送")
                 },
                 onFailure = { err ->
@@ -605,6 +692,7 @@ class CommentViewModel @Inject constructor(
     ) {
         val callId = reqId + 1L
         reqId = callId
+        dialogJob?.cancel()
         val state = _uiState.value
         _uiState.value = CommentUiState(
             subject = subject,
@@ -719,6 +807,18 @@ class CommentViewModel @Inject constructor(
         }
     }
 
+    private inline fun updateDialog(
+        rootRpid: Long,
+        dialogId: Long,
+        transform: (CommentDialogState) -> CommentDialogState
+    ) {
+        _uiState.update { cur ->
+            val thread = cur.threadPane?.takeIf { it.rootRpid == rootRpid } ?: return@update cur
+            val dialog = thread.dialog?.takeIf { it.dialogId == dialogId } ?: return@update cur
+            cur.copy(threadPane = thread.copy(dialog = transform(dialog)))
+        }
+    }
+
     private fun showEditor(target: CommentEditorTarget) {
         _editorState.update {
             if (it.loading) return@update it
@@ -733,191 +833,11 @@ class CommentViewModel @Inject constructor(
         state: CommentUiState,
         reply: CommentReply
     ): CommentEditorTarget {
-        val thread = state.threadPane
-        return if (thread == null || thread.root.rpid == reply.rpid) {
-            CommentEditorTarget(
-                rootRpid = thread?.rootRpid ?: reply.rpid,
-                parentRpid = reply.rpid,
-                parentName = reply.user.name.ifBlank { null }
-            )
-        } else {
-            CommentEditorTarget(
-                rootRpid = thread.rootRpid,
-                parentRpid = reply.rpid,
-                parentName = reply.user.name.ifBlank { null }
-            )
-        }
-    }
-
-    private fun CommentPage.toUiState(current: CommentUiState): CommentUiState {
-        return CommentUiState(
-            subject = subject,
-            upMid = upMid.takeIf { it > 0L } ?: current.upMid,
-            currentMid = current.currentMid,
-            busyReplyIds = current.busyReplyIds,
-            loading = false,
-            title = title,
-            count = count,
-            sort = sort,
-            canSwitchSort = canSwitchSort,
-            filterTags = filterTags,
-            selectedFilter = selectedFilter,
-            items = items,
-            nextOffset = nextOffset,
-            endText = endText
-        )
-    }
-
-        private fun mergeReplies(
-        current: List<CommentReply>,
-        append: List<CommentReply>
-    ): List<CommentReply> {
-        if (current.isEmpty()) return append
-        if (append.isEmpty()) return current
-        val items = LinkedHashMap<Long, CommentReply>(current.size + append.size)
-        current.forEach { reply -> items[reply.rpid] = reply }
-        append.forEach { reply ->
-            val cur = items[reply.rpid]
-            items[reply.rpid] = if (cur == null) {
-                reply
-            } else {
-                reply.copy(
-                    translatedMessage = cur.translatedMessage ?: reply.translatedMessage,
-                    isLiked = cur.isLiked,
-                    likeCount = cur.likeCount
-                )
-            }
-        }
-        return items.values.toList()
-    }
-
-    private fun CommentUiState.updateReply(
-        rpid: Long,
-        transform: (CommentReply) -> CommentReply
-    ): CommentUiState = copy(
-        items = items.updateReply(rpid, transform),
-        threadPane = threadPane?.let { thread ->
-            thread.copy(
-                root = if (thread.root.rpid == rpid) transform(thread.root) else thread.root,
-                items = thread.items.updateReply(rpid, transform)
-            )
-        }
-    )
-
-    private fun List<CommentReply>.updateReply(
-        rpid: Long,
-        transform: (CommentReply) -> CommentReply
-    ): List<CommentReply> {
-        val index = indexOfFirst { it.rpid == rpid }
-        if (index < 0) return this
-        val current = this[index]
-        val updated = transform(current)
-        if (updated == current) return this
-        return toMutableList().apply {
-            this[index] = updated
-        }
-    }
-
-    private fun insertPublishedReply(
-        state: CommentUiState,
-        target: CommentEditorTarget,
-        reply: CommentReply
-    ): CommentUiState {
-        val nextCount = state.count + 1L
-        if (!target.isReply) {
-            val insertIndex = state.items.indexOfFirst { it.topLabel == null }
-                .let { index -> if (index >= 0) index else state.items.size }
-            return state.copy(
-                count = nextCount,
-                items = state.items.toMutableList().apply {
-                    add(insertIndex, reply)
-                }
-            )
-        }
-
-        val thread = state.threadPane
-        if (thread != null && thread.rootRpid == target.rootRpid) {
-            val nextRoot = thread.root.copy(
-                replyCount = thread.root.replyCount + 1L,
-                replyEntryText = null
-            )
-            val insertIndex = if (target.parentRpid == target.rootRpid) {
-                0
-            } else {
-                (thread.items.indexOfFirst { it.rpid == target.parentRpid } + 1).coerceAtLeast(0)
-            }
-            return state.copy(
-                count = nextCount,
-                items = state.items.map { item ->
-                    if (item.rpid == thread.rootRpid) {
-                        nextRoot
-                    } else {
-                        item
-                    }
-                },
-                threadPane = thread.copy(
-                    root = nextRoot,
-                    count = thread.count + 1L,
-                    items = thread.items.toMutableList().apply {
-                        add(insertIndex.coerceAtMost(size), reply)
-                    }
-                )
-            )
-        }
-
-        return state.copy(
-            count = nextCount,
-            items = state.items.map { item ->
-                if (item.rpid == target.rootRpid) {
-                    item.copy(
-                        replyCount = item.replyCount + 1L,
-                        replyEntryText = null
-                    )
-                } else {
-                    item
-                }
-            }
-        )
-    }
-
-    private fun removeDeletedReply(
-        state: CommentUiState,
-        reply: CommentReply
-    ): CommentUiState {
-        val thread = state.threadPane
-        if (thread != null && thread.root.rpid != reply.rpid) {
-            val nextThreadItems = thread.items.filterNot { it.rpid == reply.rpid }
-            if (nextThreadItems.size != thread.items.size) {
-                val nextRoot = thread.root.copy(
-                    replyCount = (thread.root.replyCount - 1L).coerceAtLeast(0L),
-                    replyEntryText = null
-                )
-                return state.copy(
-                    count = (state.count - 1L).coerceAtLeast(0L),
-                    items = state.items.map { item ->
-                        if (item.rpid == thread.rootRpid) {
-                            nextRoot
-                        } else {
-                            item
-                        }
-                    },
-                    threadPane = thread.copy(
-                        root = nextRoot,
-                        count = (thread.count - 1L).coerceAtLeast(0L),
-                        items = nextThreadItems
-                    )
-                )
-            }
-        }
-
-        val nextItems = state.items.filterNot { it.rpid == reply.rpid }
-        val removedFromMain = nextItems.size != state.items.size
-        val isThreadRoot = thread?.root?.rpid == reply.rpid
-        if (!removedFromMain && !isThreadRoot) return state
-        return state.copy(
-            count = (state.count - 1L).coerceAtLeast(0L),
-            items = nextItems,
-            threadPane = if (isThreadRoot) null else thread
+        val rootRpid = state.threadPane?.rootRpid ?: reply.rpid
+        return CommentEditorTarget(
+            rootRpid = rootRpid,
+            parentRpid = reply.rpid,
+            parentName = reply.user.name.ifBlank { null }
         )
     }
 }
