@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,13 +30,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -56,7 +57,6 @@ class VideoGestureState {
         internal set
     var dragSeekPosMs by mutableStateOf<Long?>(null)
         internal set
-
     var seekLabel by mutableStateOf<String?>(null)
         internal set
     var showSpeedBadge by mutableStateOf(false)
@@ -88,11 +88,12 @@ sealed interface DoubleTapHint {
     data object Play : DoubleTapHint
     data object Pause : DoubleTapHint
     data class Seek(val sec: Int) : DoubleTapHint {
-        val text: String get() = if (sec > 0) "+${sec}s" else "${sec}s"
+        val text: String get() = formatSecondsDelta(sec.toLong())
     }
 }
 
 private const val SEEK_MAX_MS = 60_000L
+private const val DOUBLE_TAP_HINT_DURATION_MS = 400L
 private const val DRAG_SENSITIVITY = 0.6f
 private const val SIDE_GESTURE_ZONE = 0.2f
 private const val RIGHT_GESTURE_ZONE_START = 1f - SIDE_GESTURE_ZONE
@@ -113,7 +114,6 @@ internal fun Modifier.videoGestures(
     onBrightnessDelta: (Float) -> Float,
     onVolumeDelta: (Float) -> Float,
     onDragStart: (DragType) -> Unit = {},
-    onDragEnd: () -> Unit = {},
     isPlaying: () -> Boolean,
     positionMs: () -> Long,
     durationMs: () -> Long
@@ -127,32 +127,24 @@ internal fun Modifier.videoGestures(
     val curBrightnessDelta by rememberUpdatedState(onBrightnessDelta)
     val curVolumeDelta by rememberUpdatedState(onVolumeDelta)
     val curDragStart by rememberUpdatedState(onDragStart)
-    val curDragEnd by rememberUpdatedState(onDragEnd)
     val curIsPlaying by rememberUpdatedState(isPlaying)
     val curPositionMs by rememberUpdatedState(positionMs)
     val curZoomState by rememberUpdatedState(zoomState)
     val curDurationMs by rememberUpdatedState(durationMs)
-    val visibleStatusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val hiddenStatusBarHeight = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues()
-        .calculateTopPadding()
-    val topVerticalDragBlockHeight = if (visibleStatusBarHeight == 0.dp) {
-        hiddenStatusBarHeight + FullscreenVerticalDragBlockExtra
-    } else {
-        0.dp
-    }
-
-    return this.pointerInput(topVerticalDragBlockHeight) {
+    val statusBars = WindowInsets.statusBars
+    val statusBarsIgnoringVisibility = WindowInsets.statusBarsIgnoringVisibility
+    return pointerInput(state) {
         val slop = viewConfiguration.touchSlop
         val longPressTimeout = viewConfiguration.longPressTimeoutMillis
         val doubleTapTimeout = viewConfiguration.doubleTapTimeoutMillis
-        val topVerticalDragBlockPx = topVerticalDragBlockHeight.toPx()
+        val topBlockExtraPx = FullscreenVerticalDragBlockExtra.toPx()
 
         awaitPointerEventScope {
             var pendingTap = false
             while (true) {
-                val secondTap = pendingTap
+                val isSecondTap = pendingTap
                 pendingTap = false
-                val down = if (secondTap) {
+                val down = if (isSecondTap) {
                     withTimeoutOrNull(doubleTapTimeout) { awaitFirstDown(requireUnconsumed = false) }
                 } else {
                     awaitFirstDown(requireUnconsumed = false)
@@ -161,25 +153,19 @@ internal fun Modifier.videoGestures(
                     curToggleControls()
                     continue
                 }
-                val downTime = down.uptimeMillis
+                if (size.width <= 0 || size.height <= 0) continue
+
                 val downPos = down.position
-                val w = size.width
-                val h = size.height
-                if (w <= 0f || h <= 0f) continue
-
-                val zoneX = downPos.x / w
-
+                val zoneX = downPos.x / size.width
                 var phase = Phase.Press
                 var totalDelta = Offset.Zero
                 var lastPos = downPos
 
                 while (true) {
                     val event = if (phase == Phase.Press) {
-                        val remaining = (longPressTimeout - (SystemClock.uptimeMillis() - downTime))
+                        val remaining = (longPressTimeout - (SystemClock.uptimeMillis() - down.uptimeMillis))
                             .coerceAtLeast(0L)
-                        withTimeoutOrNull(remaining) {
-                            awaitPointerEvent(PointerEventPass.Main)
-                        }
+                        withTimeoutOrNull(remaining) { awaitPointerEvent(PointerEventPass.Main) }
                     } else {
                         awaitPointerEvent(PointerEventPass.Main)
                     }
@@ -192,10 +178,7 @@ internal fun Modifier.videoGestures(
 
                     if (phase == Phase.Transform || (curZoomState != null && event.changes.count { it.pressed } > 1)) {
                         when (phase) {
-                            Phase.Drag -> {
-                                state.resetDrag()
-                                curDragEnd()
-                            }
+                            Phase.Drag -> state.resetDrag()
                             Phase.LongPress -> {
                                 curStopSpeedUp()
                                 state.showSpeedBadge = false
@@ -208,12 +191,12 @@ internal fun Modifier.videoGestures(
                         if (event.changes.none { it.pressed }) break
                         continue
                     }
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
 
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) {
                         when (phase) {
                             Phase.Press -> {
-                                if (secondTap) {
+                                if (isSecondTap) {
                                     when {
                                         zoneX < SIDE_GESTURE_ZONE -> {
                                             val seekSec = curDoubleTapSeekSec
@@ -244,7 +227,6 @@ internal fun Modifier.videoGestures(
                                     curSeekTo(state.dragSeekPosMs ?: state.dragStartPosMs)
                                 }
                                 state.resetDrag()
-                                curDragEnd()
                             }
                             Phase.LongPress -> {
                                 curStopSpeedUp()
@@ -255,57 +237,49 @@ internal fun Modifier.videoGestures(
                         break
                     }
 
-                    val delta = change.position - lastPos
-                    totalDelta += delta
+                    totalDelta += change.position - lastPos
                     lastPos = change.position
-
                     when (phase) {
-                        Phase.Press -> {
-                            if (totalDelta.getDistance() >= slop) {
-                                val isHorizontal = abs(totalDelta.x) > abs(totalDelta.y)
-                                phase = Phase.Drag
-                                val dragType = when {
-                                    isHorizontal -> DragType.Seek
-                                    downPos.y <= topVerticalDragBlockPx -> DragType.None
-                                    zoneX < SIDE_GESTURE_ZONE -> DragType.Brightness
-                                    zoneX > RIGHT_GESTURE_ZONE_START -> DragType.Volume
-                                    else -> DragType.None
-                                }
-                                state.dragStartPosMs = curPositionMs()
-                                state.dragType = dragType
-                                curDragStart(dragType)
-                                when (dragType) {
-                                    DragType.Brightness -> state.dragFraction = curBrightnessDelta(0f)
-                                    DragType.Volume -> state.dragFraction = curVolumeDelta(0f)
-                                    else -> Unit
-                                }
+                        Phase.Press -> if (totalDelta.getDistance() >= slop) {
+                            phase = Phase.Drag
+                            val dragType = when {
+                                abs(totalDelta.x) > abs(totalDelta.y) -> DragType.Seek
+                                statusBars.getTop(this@pointerInput) == 0 &&
+                                    downPos.y <= statusBarsIgnoringVisibility.getTop(this@pointerInput) + topBlockExtraPx ->
+                                    DragType.None
+                                zoneX < SIDE_GESTURE_ZONE -> DragType.Brightness
+                                zoneX > RIGHT_GESTURE_ZONE_START -> DragType.Volume
+                                else -> DragType.None
+                            }
+                            state.dragStartPosMs = curPositionMs()
+                            state.dragType = dragType
+                            curDragStart(dragType)
+                            when (dragType) {
+                                DragType.Brightness -> state.dragFraction = curBrightnessDelta(0f)
+                                DragType.Volume -> state.dragFraction = curVolumeDelta(0f)
+                                DragType.Seek, DragType.None -> Unit
                             }
                         }
-                        Phase.Drag -> {
-                            when (state.dragType) {
-                                DragType.Seek -> {
-                                    val frac = totalDelta.x / (w * DRAG_SENSITIVITY)
-                                    val deltaMs = (frac * SEEK_MAX_MS).roundToLong()
-                                    val newPos = (state.dragStartPosMs + deltaMs)
-                                        .coerceIn(0L, curDurationMs())
-                                    state.dragFraction = frac.coerceIn(-1f, 1f)
-                                    state.dragSeekPosMs = newPos
-                                    state.seekLabel = formatSeekDelta(deltaMs)
-                                }
-                                DragType.Brightness -> {
-                                    val deltaFrac = (-totalDelta.y / (h * DRAG_SENSITIVITY)).coerceIn(-1f, 1f)
-                                    state.dragFraction = curBrightnessDelta(deltaFrac)
-                                }
-                                DragType.Volume -> {
-                                    val deltaFrac = (-totalDelta.y / (h * DRAG_SENSITIVITY)).coerceIn(-1f, 1f)
-                                    state.dragFraction = curVolumeDelta(deltaFrac)
-                                }
-                                DragType.None -> {}
+                        Phase.Drag -> when (state.dragType) {
+                            DragType.Seek -> {
+                                val frac = totalDelta.x / (size.width * DRAG_SENSITIVITY)
+                                val deltaMs = (frac * SEEK_MAX_MS).roundToLong()
+                                state.dragFraction = frac.coerceIn(-1f, 1f)
+                                state.dragSeekPosMs = (state.dragStartPosMs + deltaMs).coerceIn(0L, curDurationMs())
+                                state.seekLabel = formatSecondsDelta(deltaMs / 1_000L)
                             }
+                            DragType.Brightness, DragType.Volume -> {
+                                val deltaFrac = (-totalDelta.y / (size.height * DRAG_SENSITIVITY)).coerceIn(-1f, 1f)
+                                state.dragFraction = if (state.dragType == DragType.Brightness) {
+                                    curBrightnessDelta(deltaFrac)
+                                } else {
+                                    curVolumeDelta(deltaFrac)
+                                }
+                            }
+                            DragType.None -> Unit
                         }
                         Phase.LongPress, Phase.Transform -> Unit
                     }
-
                     change.consume()
                 }
             }
@@ -319,102 +293,96 @@ fun VideoGestureFeedback(
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxSize()) {
-        if (state.dragType == DragType.Brightness || state.dragType == DragType.Volume) {
-            val isBrightness = state.dragType == DragType.Brightness
-            val label = if (isBrightness) "亮度" else "音量"
-            val barH = state.dragFraction.coerceIn(0f, 1f)
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .clip(MaterialTheme.shapes.large)
-                    .background(Color.Black.copy(alpha = 0.7f))
-                    .padding(16.dp)
-            ) {
+        when (state.dragType) {
+            DragType.Brightness, DragType.Volume -> {
+                val label = if (state.dragType == DragType.Brightness) "亮度" else "音量"
+                val barShape = MaterialTheme.shapes.extraSmall
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clip(MaterialTheme.shapes.large)
+                        .background(Color.Black.copy(alpha = 0.7f))
+                        .padding(16.dp)
                 ) {
-                    Text(
-                        text = label,
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    Text(label, color = Color.White, style = MaterialTheme.typography.titleMedium)
                     Box(
                         modifier = Modifier
                             .width(6.dp)
                             .height(100.dp)
-                            .clip(MaterialTheme.shapes.extraSmall)
-                            .background(Color.White.copy(alpha = 0.24f)),
-                        contentAlignment = Alignment.BottomCenter
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(6.dp)
-                                .height((100 * barH).dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
-                                .background(Color.White)
-                        )
-                    }
+                            .clip(barShape)
+                            .background(Color.White.copy(alpha = 0.24f))
+                            .drawBehind {
+                                val fillHeight = size.height * state.dragFraction.coerceIn(0f, 1f)
+                                if (fillHeight > 0f) {
+                                    val fillSize = Size(size.width, fillHeight)
+                                    val radius = barShape.topStart.toPx(fillSize, this)
+                                        .coerceAtMost(fillSize.minDimension * 0.5f)
+                                    drawRoundRect(
+                                        color = Color.White,
+                                        topLeft = Offset(0f, size.height - fillHeight),
+                                        size = fillSize,
+                                        cornerRadius = CornerRadius(radius, radius)
+                                    )
+                                }
+                            }
+                    )
                 }
             }
+            DragType.Seek -> state.seekLabel?.let { label ->
+                Text(
+                    text = label,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            DragType.None -> Unit
         }
 
-        if (state.dragType == DragType.Seek && state.seekLabel != null) {
-            Text(
-                text = state.seekLabel.orEmpty(),
-                color = Color.White,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(Color.Black.copy(alpha = 0.6f))
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-        }
-
-        val hint = state.doubleTapHint
-        if (hint != null) {
-            val token = state.doubleTapToken
-            var visible by remember(token) { mutableStateOf(true) }
-            LaunchedEffect(token) {
-                visible = true
-                delay(400)
-                visible = false
+        state.doubleTapHint?.let { hint ->
+            LaunchedEffect(state.doubleTapToken) {
+                delay(DOUBLE_TAP_HINT_DURATION_MS)
                 state.doubleTapHint = null
             }
-            if (visible) {
-                when (hint) {
-                    DoubleTapHint.Play, DoubleTapHint.Pause -> {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.4f))
-                                .padding(16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (hint == DoubleTapHint.Pause) AppIcons.Pause else Icons.Default.PlayArrow,
-                                contentDescription = if (hint == DoubleTapHint.Pause) "暂停" else "播放",
-                                tint = Color.White,
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
+            when (hint) {
+                DoubleTapHint.Play, DoubleTapHint.Pause -> {
+                    val (icon, desc) = if (hint == DoubleTapHint.Pause) {
+                        AppIcons.Pause to "暂停"
+                    } else {
+                        Icons.Default.PlayArrow to "播放"
                     }
-                    is DoubleTapHint.Seek -> {
-                        Text(
-                            text = hint.text,
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.4f))
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.4f))
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = desc,
+                            tint = Color.White,
+                            modifier = Modifier.size(32.dp)
                         )
                     }
                 }
+                is DoubleTapHint.Seek -> Text(
+                    text = hint.text,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.4f))
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                )
             }
         }
 
@@ -436,12 +404,7 @@ fun VideoGestureFeedback(
 
 private enum class Phase { Press, Drag, LongPress, Transform }
 
-private fun formatSeekDelta(ms: Long): String {
-    val totalSec = ms / 1000
-    if (totalSec == 0L) return "0s"
-    val sign = if (totalSec > 0) "+" else ""
-    return "$sign${totalSec}s"
-}
+private fun formatSecondsDelta(sec: Long): String = if (sec > 0) "+${sec}s" else "${sec}s"
 
 internal fun adjustWindowBrightness(activity: Activity?, fraction: Float) {
     val win = activity?.window ?: return
