@@ -38,7 +38,6 @@ data class LiveRoomMessage(
 
 @Immutable
 data class LiveRoomPanelState(
-    val watchedText: String? = null,
     val onlineRankText: String? = null,
     val rankChangedText: String? = null
 )
@@ -47,7 +46,6 @@ fun LiveRoomPanelState.merge(
     next: LiveRoomPanelState
 ): LiveRoomPanelState {
     return copy(
-        watchedText = next.watchedText ?: watchedText,
         onlineRankText = next.onlineRankText ?: onlineRankText,
         rankChangedText = next.rankChangedText ?: rankChangedText
     )
@@ -56,7 +54,6 @@ fun LiveRoomPanelState.merge(
 @Immutable
 data class LiveRoomSessionState(
     val roomId: Long = 0L,
-    val popularCount: Long = 0L,
     val panel: LiveRoomPanelState = LiveRoomPanelState(),
     val messages: List<LiveRoomMessage> = emptyList(),
     val lastError: String? = null

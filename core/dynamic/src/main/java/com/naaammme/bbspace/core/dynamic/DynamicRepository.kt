@@ -310,7 +310,7 @@ class DynamicRepository @Inject constructor(
                 else -> null
             }
         }
-        val summary = mapDynamicSummary(item, opusSummary, primaryText)
+        val summary = mapDynamicSummary(item, author?.avatar, opusSummary, primaryText)
         val text = if (summary.body == DynamicBody.Text && opusSummary != null) {
             opusSummary.text
         } else {
@@ -405,6 +405,7 @@ class DynamicRepository @Inject constructor(
 
     private fun mapDynamicSummary(
         item: DynamicItem,
+        authorAvatar: String?,
         opusSummary: OpusSummaryText?,
         text: RichText?
     ): DynamicSummary {
@@ -424,8 +425,8 @@ class DynamicRepository @Inject constructor(
             dynamicModule.hasDynDraw() -> mapDraw(dynamicModule.dynDraw, opusSummary, text)
             dynamicModule.hasDynArticle() -> mapArticle(dynamicModule.dynArticle)
             dynamicModule.hasDynForward() -> mapForward(dynamicModule.dynForward)
-            dynamicModule.hasDynCommonLive() -> mapLive(dynamicModule.dynCommonLive, item)
-            dynamicModule.hasDynLiveRcmd() -> mapLiveRcmd(dynamicModule.dynLiveRcmd, item)
+            dynamicModule.hasDynCommonLive() -> mapLive(dynamicModule.dynCommonLive, item, authorAvatar)
+            dynamicModule.hasDynLiveRcmd() -> mapLiveRcmd(dynamicModule.dynLiveRcmd, item, authorAvatar)
             dynamicModule.hasDynUgcSeason() -> mapUgcSeason(dynamicModule.dynUgcSeason, item)
             else -> DynamicSummary(
                 body = DynamicBody.Unknown
@@ -526,7 +527,8 @@ class DynamicRepository @Inject constructor(
 
     private fun mapLive(
         live: MdlDynLive,
-        item: DynamicItem
+        item: DynamicItem,
+        authorAvatar: String?
     ): DynamicSummary {
         val roomId = live.id.takeIf { it > 0L }
         val route = roomId?.let {
@@ -535,6 +537,7 @@ class DynamicRepository @Inject constructor(
                 title = live.title.blankToNull(),
                 cover = live.cover.blankToNull().httpsImageUrlOrNull(),
                 ownerName = item.extend.upName.blankToNull(),
+                ownerFace = authorAvatar,
                 onlineText = live.coverLabel.blankToNull(),
                 jumpFrom = LiveRouteTool.JUMP_FROM_HOME_RECOMMEND
             )
@@ -555,7 +558,8 @@ class DynamicRepository @Inject constructor(
 
     private fun mapLiveRcmd(
         live: MdlDynLiveRcmd,
-        item: DynamicItem
+        item: DynamicItem,
+        authorAvatar: String?
     ): DynamicSummary {
         val content = live.content.blankToNull() ?: return DynamicSummary(
             body = DynamicBody.Unknown
@@ -589,6 +593,7 @@ class DynamicRepository @Inject constructor(
                     title = title,
                     cover = cover,
                     ownerName = ownerName,
+                    ownerFace = authorAvatar,
                     onlineText = onlineText,
                     jumpFrom = LiveRouteTool.JUMP_FROM_HOME_RECOMMEND
                 )
@@ -645,11 +650,17 @@ class DynamicRepository @Inject constructor(
             liveRoute = if (originDynamic?.hasDynCommonLive() == true) {
                 val live = originDynamic.dynCommonLive
                 live.id.takeIf { it > 0L }?.let { roomId ->
+                    val originAvatar = origin.modulesList
+                        .firstOrNull { it.hasModuleAuthor() }
+                        ?.moduleAuthor?.author?.face
+                        .blankToNull()
+                        .httpsImageUrlOrNull()
                     LiveRoute(
                         roomId = roomId,
                         title = live.title.blankToNull(),
                         cover = live.cover.blankToNull().httpsImageUrlOrNull(),
                         ownerName = origin.extend.upName.blankToNull(),
+                        ownerFace = originAvatar,
                         onlineText = live.coverLabel.blankToNull(),
                         jumpFrom = LiveRouteTool.JUMP_FROM_HOME_RECOMMEND
                     )

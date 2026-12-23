@@ -4,15 +4,19 @@ import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -40,6 +45,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.naaammme.bbspace.core.designsystem.component.AvatarImage
+import com.naaammme.bbspace.core.model.LiveRoute
 import com.naaammme.bbspace.feature.live.component.LiveDetailPane
 import com.naaammme.bbspace.feature.live.player.LivePlayerPane
 
@@ -52,7 +59,6 @@ fun LiveScreen(
 ) {
     val route by viewModel.route.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
-    val popularCount by viewModel.popularCount.collectAsStateWithLifecycle()
     val roomPanel by viewModel.roomPanel.collectAsStateWithLifecycle()
     val player by viewModel.player.collectAsStateWithLifecycle()
     val autoRotateFullscreen by viewModel.autoRotateFullscreen.collectAsStateWithLifecycle()
@@ -136,12 +142,7 @@ fun LiveScreen(
             if (!fullOn) {
                 TopAppBar(
                     title = {
-                        TopBarPanel(
-                            popularCount = popularCount,
-                            watchedText = roomPanel.watchedText,
-                            onlineRankText = roomPanel.onlineRankText,
-                            rankChangedText = roomPanel.rankChangedText
-                        )
+                        LiveTopBarInfo(route = route)
                     },
                     navigationIcon = {
                         IconButton(onClick = handleBack) {
@@ -150,6 +151,12 @@ fun LiveScreen(
                                 contentDescription = "返回"
                             )
                         }
+                    },
+                    actions = {
+                        LiveTopBarRankPanel(
+                            onlineRankText = roomPanel.onlineRankText,
+                            rankChangedText = roomPanel.rankChangedText
+                        )
                     }
                 )
             }
@@ -188,11 +195,10 @@ fun LiveScreen(
 
                 if (!fullOn) {
                     LiveDetailPane(
-                        route = route,
+                        roomId = route?.roomId ?: 0L,
                         playbackState = playbackState,
                         roomSessionState = viewModel.roomSession,
                         onSendDanmaku = viewModel::sendDanmaku,
-                        showHeader = true,
                         horizontalPad = if (isExpanded) 0.dp else 16.dp,
                         modifier = if (isExpanded) {
                             Modifier
@@ -213,24 +219,78 @@ fun LiveScreen(
 }
 
 @Composable
-private fun TopBarPanel(
-    popularCount: Long,
-    watchedText: String?,
+private fun LiveTopBarInfo(route: LiveRoute?) {
+    val title = route?.title?.takeIf(String::isNotBlank) ?: "直播间 ${route?.roomId ?: 0L}"
+    val ownerName = route?.ownerName?.takeIf(String::isNotBlank)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        AvatarImage(
+            url = route?.ownerFace,
+            contentDescription = ownerName ?: "主播头像",
+            modifier = Modifier.size(36.dp),
+            fallbackText = ownerName?.firstOrNull()?.toString()
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (ownerName != null) {
+                Text(
+                    text = ownerName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveTopBarRankPanel(
     onlineRankText: String?,
     rankChangedText: String?
 ) {
-    val parts = listOfNotNull(
-        popularCount.takeIf { it > 0L }?.let { "人气 $it" },
-        watchedText?.takeIf(String::isNotBlank),
-        onlineRankText?.takeIf(String::isNotBlank),
-        rankChangedText?.takeIf(String::isNotBlank)
-    )
-    if (parts.isEmpty()) return
-    Text(
-        text = parts.joinToString(" · "),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+    val onlineRank = onlineRankText?.takeIf(String::isNotBlank)
+    val rankChanged = rankChangedText?.takeIf(String::isNotBlank)
+    if (onlineRank == null && rankChanged == null) return
+    Column(
+        modifier = Modifier
+            .padding(start = 8.dp, end = 12.dp)
+            .widthIn(max = 132.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        onlineRank?.let { text ->
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        rankChanged?.let { text ->
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 

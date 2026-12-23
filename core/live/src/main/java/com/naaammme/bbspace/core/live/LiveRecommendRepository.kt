@@ -118,6 +118,9 @@ class LiveRecommendRepository @Inject constructor(
             ?: card.optJSONObject("subtitle_style")
                 ?.optString("text")
                 ?.takeIf { it.isNotBlank() }
+        val ownerFace = card.optString("face")
+            .httpsImageUrl()
+            .takeIf { it.isNotBlank() }
         val areaName = card.optString("area_name")
             .takeIf { it.isNotBlank() }
             ?: card.optJSONObject("cover_left_style")
@@ -144,6 +147,7 @@ class LiveRecommendRepository @Inject constructor(
                 title = card.optString("title").takeIf { it.isNotBlank() },
                 cover = cover.takeIf { it.isNotBlank() },
                 ownerName = ownerName,
+                ownerFace = ownerFace,
                 onlineText = onlineText,
                 jumpFrom = LiveRouteTool.JUMP_FROM_LIVE_RECOMMEND
             )
@@ -158,13 +162,14 @@ class LiveRecommendRepository @Inject constructor(
                 val uid = item.optLong("uid").takeIf { it > 0L } ?: continue
                 val roomId = item.optLong("roomid").takeIf { it > 0L } ?: continue
                 val name = item.optString("uname").ifBlank { continue }
+                val face = item.optString("face")
+                    .httpsImageUrl()
+                    .takeIf { it.isNotBlank() }
                 add(
                     LiveRecommendUpItem(
                         uid = uid,
                         name = name,
-                        face = item.optString("face")
-                            .httpsImageUrl()
-                            .takeIf { it.isNotBlank() },
+                        face = face,
                         route = LiveRoute(
                             roomId = roomId,
                             title = item.optString("title").takeIf { it.isNotBlank() },
@@ -172,6 +177,7 @@ class LiveRecommendRepository @Inject constructor(
                                 .httpsImageUrl()
                                 .takeIf { it.isNotBlank() },
                             ownerName = name,
+                            ownerFace = face,
                             onlineText = item.optJSONObject("watched_show")
                                 ?.optString("text_large")
                                 ?.takeIf { it.isNotBlank() },

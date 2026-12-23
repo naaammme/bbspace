@@ -373,11 +373,6 @@ class LiveRoomMessageRepository @Inject constructor(
                 onAuthSuccess()
             }
 
-            OP_HEARTBEAT_REPLY -> {
-                val popular = parsePopularCount(packet.payload)
-                emitState { it.copy(popularCount = popular) }
-            }
-
             OP_MESSAGE -> {
                 var batchMessages: MutableList<LiveRoomMessage>? = null
                 var panelPatch: LiveRoomPanelState? = null
@@ -509,17 +504,6 @@ class LiveRoomMessageRepository @Inject constructor(
         val rawCmd = json.optString("cmd").takeIf(String::isNotBlank) ?: return null
         val cmd = rawCmd.substringBefore(':')
         return when (cmd) {
-            CMD_WATCHED_CHANGE -> {
-                val data = json.optJSONObject("data") ?: return null
-                val content = data.optString("text_large")
-                    .ifBlank { data.optString("text_small") }
-                    .ifBlank { data.optString("num") }
-                    .ifBlank { return null }
-                LiveRoomPanelState(
-                    watchedText = content
-                )
-            }
-
             CMD_ONLINE_RANK_COUNT -> {
                 val data = json.optJSONObject("data") ?: return null
                 val countText = data.optString("count_text")
@@ -679,11 +663,6 @@ class LiveRoomMessageRepository @Inject constructor(
         )
     }
 
-    private fun parsePopularCount(payload: ByteArray): Long {
-        if (payload.size < 4) return 0L
-        return readUInt32(payload)
-    }
-
     private fun inflate(bytes: ByteArray): ByteArray {
         return readAllBytes(InflaterInputStream(bytes.inputStream()))
     }
@@ -823,10 +802,6 @@ class LiveRoomMessageRepository @Inject constructor(
             (bytes[offset + 1].toInt() and 0xFF)
     }
 
-    private fun readUInt32(bytes: ByteArray): Long {
-        return readInt32(bytes, 0).toLong() and 0xFFFFFFFFL
-    }
-
     private fun skipFully(input: DataInputStream, count: Int) {
         var remain = count
         while (remain > 0) {
@@ -894,7 +869,6 @@ class LiveRoomMessageRepository @Inject constructor(
         const val VERSION_ZLIB = 2
         const val VERSION_BROTLI = 3
         const val OP_HEARTBEAT = 2
-        const val OP_HEARTBEAT_REPLY = 3
         const val OP_MESSAGE = 5
         const val OP_AUTH = 7
         const val OP_AUTH_REPLY = 8
@@ -912,7 +886,6 @@ class LiveRoomMessageRepository @Inject constructor(
         const val IO_BUFFER_SIZE = 8 * 1024
         const val CMD_DANMU = "DANMU_MSG"
         const val CMD_DANMU_MIRROR = "DANMU_MSG_MIRROR"
-        const val CMD_WATCHED_CHANGE = "WATCHED_CHANGE"
         const val CMD_ONLINE_RANK_COUNT = "ONLINE_RANK_COUNT"
         const val CMD_RANK_CHANGED = "RANK_CHANGED_V2"
         val EMPTY_BYTES = ByteArray(0)

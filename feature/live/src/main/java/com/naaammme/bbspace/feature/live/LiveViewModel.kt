@@ -43,8 +43,9 @@ class LiveViewModel @Inject constructor(
         .stateInWhileSubscribed(viewModelScope, danmakuPrefs.currentConfig())
     private val emptyRoomSession = MutableStateFlow(LiveRoomSessionState())
     val roomSession: StateFlow<LiveRoomSessionState> = route
-        .flatMapLatest { curRoute ->
-            val roomId = curRoute?.roomId ?: 0L
+        .map { it?.roomId ?: 0L }
+        .distinctUntilChanged()
+        .flatMapLatest { roomId ->
             if (roomId > 0L) {
                 liveRoomMessageRepository.observeRoomSession(roomId)
             } else {
@@ -58,17 +59,6 @@ class LiveViewModel @Inject constructor(
                 replayExpirationMillis = 0
             ),
             initialValue = LiveRoomSessionState()
-        )
-    val popularCount: StateFlow<Long> = roomSession
-        .map { it.popularCount }
-        .distinctUntilChanged()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(
-                stopTimeoutMillis = 5_000,
-                replayExpirationMillis = 0
-            ),
-            initialValue = 0L
         )
     val roomPanel: StateFlow<LiveRoomPanelState> = roomSession
         .map { it.panel }

@@ -1,25 +1,26 @@
 package com.naaammme.bbspace.feature.live.component
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.foundation.background
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,7 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -46,12 +47,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.naaammme.bbspace.core.designsystem.component.SearchCapsuleField
 import com.naaammme.bbspace.core.designsystem.component.StateMessageCard
 import com.naaammme.bbspace.core.model.LivePlaybackViewState
 import com.naaammme.bbspace.core.model.LiveRoomMessage
 import com.naaammme.bbspace.core.model.LiveRoomSessionState
-import com.naaammme.bbspace.core.model.LiveRoute
 import com.naaammme.bbspace.feature.live.toUiMessage
 import java.text.DateFormat
 import java.util.Date
@@ -63,31 +62,29 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun LiveDetailPane(
-    route: LiveRoute?,
+    roomId: Long,
     playbackState: LivePlaybackViewState,
     roomSessionState: StateFlow<LiveRoomSessionState>,
     onSendDanmaku: suspend (String) -> Unit,
-    showHeader: Boolean,
     modifier: Modifier = Modifier,
     horizontalPad: Dp = 16.dp
 ) {
     Column(
         modifier = modifier
             .navigationBarsPadding()
-            .padding(horizontal = horizontalPad, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .imePadding()
+            .padding(start = horizontalPad, end = horizontalPad, top = 12.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         LiveDetailMessageList(
-            route = route,
             playbackState = playbackState,
             roomSessionState = roomSessionState,
-            showHeader = showHeader,
             modifier = Modifier.weight(1f)
         )
 
-        key(route?.roomId) {
+        key(roomId) {
             LiveDanmakuInputBar(
-                enabled = route?.roomId?.let { it > 0L } == true,
+                enabled = roomId > 0L,
                 onSendDanmaku = onSendDanmaku
             )
         }
@@ -120,51 +117,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.liveMessageItems(
 private const val AUTO_SCROLL_COALESCE_MS = 80L
 
 @Composable
-private fun LiveMetaSection(
-    route: LiveRoute?,
-    playbackState: LivePlaybackViewState,
-    lastError: String?
-) {
-    val tags = remember(route?.roomId, route?.onlineText) {
-        listOfNotNull(
-            route?.roomId?.takeIf { it > 0L }?.let { "房间 $it" },
-            route?.onlineText?.takeIf(String::isNotBlank)
-        )
-    }
+private fun LiveErrorSection(errors: List<String>) {
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (tags.isNotEmpty()) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                tags.forEach { text ->
-                    MetaTag(text)
-                }
-            }
-        }
-
-        playbackState.error?.let { error ->
-            Text(
-                text = error.toUiMessage(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-
-        playbackState.playerError?.let { error ->
+        errors.forEach { error ->
             Text(
                 text = error,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-
-        lastError?.takeIf(String::isNotBlank)?.let { err ->
-            Text(
-                text = err,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error
             )
@@ -227,25 +186,9 @@ private fun LiveMessageCard(
 }
 
 @Composable
-private fun MetaTag(text: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.small
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-        )
-    }
-}
-
-@Composable
 private fun LiveDetailMessageList(
-    route: LiveRoute?,
     playbackState: LivePlaybackViewState,
     roomSessionState: StateFlow<LiveRoomSessionState>,
-    showHeader: Boolean,
     modifier: Modifier = Modifier
 ) {
     val roomSession by roomSessionState.collectAsStateWithLifecycle()
@@ -254,6 +197,17 @@ private fun LiveDetailMessageList(
     }
     val listState = rememberLazyListState()
     val messages = roomSession.messages
+    val errorMessages = remember(
+        playbackState.error,
+        playbackState.playerError,
+        roomSession.lastError
+    ) {
+        listOfNotNull(
+            playbackState.error?.toUiMessage(),
+            playbackState.playerError?.takeIf(String::isNotBlank),
+            roomSession.lastError?.takeIf(String::isNotBlank)
+        )
+    }
     var followNew by remember { mutableStateOf(true) }
     val currentMessages by rememberUpdatedState(messages)
 
@@ -288,32 +242,10 @@ private fun LiveDetailMessageList(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (showHeader) {
-            item("title") {
-                Text(
-                    text = route?.title ?: "直播间 ${route?.roomId ?: 0L}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+        if (errorMessages.isNotEmpty()) {
+            item("errors") {
+                LiveErrorSection(errorMessages)
             }
-
-            route?.ownerName?.let { ownerName ->
-                item("owner") {
-                    Text(
-                        text = ownerName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        item("meta") {
-            LiveMetaSection(
-                route = route,
-                playbackState = playbackState,
-                lastError = roomSession.lastError
-            )
         }
 
         if (messages.isEmpty() && playbackState.playbackSource != null && playbackState.error == null) {
@@ -339,14 +271,18 @@ private fun LiveDanmakuInputBar(
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val ime = WindowInsets.ime
     var input by rememberSaveable { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(imeVisible) {
-        if (!imeVisible) {
-            focusManager.clearFocus(force = true)
+    LaunchedEffect(ime, density) {
+        var imeWasVisible = false
+        snapshotFlow { ime.getBottom(density) > 0 }.collect { imeVisible ->
+            if (imeWasVisible && !imeVisible) {
+                focusManager.clearFocus(force = true)
+            }
+            imeWasVisible = imeVisible
         }
     }
 
@@ -379,51 +315,90 @@ private fun LiveDanmakuInputBar(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = MaterialTheme.shapes.medium
-            )
-            .padding(horizontal = 10.dp, vertical = 0.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            SearchCapsuleField(
-                value = input,
-                onValueChange = {
-                    input = it.take(maxLen)
-                    if (error != null) {
-                        error = null
-                    }
-                },
-                placeholder = "发个弹幕",
-                modifier = Modifier.weight(1f),
-                showClearAction = false,
-                containerColor = Color.Transparent,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { send() })
-            )
-            IconButton(
-                onClick = ::send,
-                enabled = enabled && !sending && input.isNotBlank()
+        error?.takeIf(String::isNotBlank)?.let { err ->
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.errorContainer
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = if (sending) "发送中" else "发送弹幕"
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
         }
 
-        error?.takeIf(String::isNotBlank)?.let { err ->
-            Text(
-                text = err,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error
-            )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.tertiaryContainer
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    BasicTextField(
+                        value = input,
+                        onValueChange = {
+                            input = it.take(maxLen)
+                            if (error != null) {
+                                error = null
+                            }
+                        },
+                        enabled = enabled,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { send() }),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        decorationBox = { innerTextField ->
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (input.isEmpty()) {
+                                    Text(
+                                        text = "发个弹幕",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        }
+                    )
+                }
+                IconButton(
+                    onClick = ::send,
+                    enabled = enabled && !sending && input.isNotBlank(),
+                    colors = IconButtonDefaults.iconButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = if (sending) "发送中" else "发送弹幕"
+                    )
+                }
+            }
         }
     }
 }

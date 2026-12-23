@@ -8,6 +8,7 @@ data class LiveRoute(
     val title: String? = null,
     val cover: String? = null,
     val ownerName: String? = null,
+    val ownerFace: String? = null,
     val onlineText: String? = null,
     val jumpFrom: Int = LiveRouteTool.JUMP_FROM_UNKNOWN
 )
