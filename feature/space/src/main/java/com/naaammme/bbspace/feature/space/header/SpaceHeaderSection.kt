@@ -41,6 +41,7 @@ internal fun LazyListScope.spaceHeaderSection(
     state: SpaceHeaderUiState,
     onOpenFollowings: () -> Unit,
     onOpenFollowers: () -> Unit,
+    onOpenLive: (Long) -> Unit,
     onToggleFollow: () -> Unit,
     onToggleBlock: () -> Unit
 ) {
@@ -61,6 +62,7 @@ internal fun LazyListScope.spaceHeaderSection(
             state = state,
             onOpenFollowings = onOpenFollowings,
             onOpenFollowers = onOpenFollowers,
+            onOpenLive = onOpenLive,
             onToggleFollow = onToggleFollow,
             onToggleBlock = onToggleBlock
         )
@@ -92,6 +94,7 @@ private fun ProfileCard(
     state: SpaceHeaderUiState,
     onOpenFollowings: () -> Unit,
     onOpenFollowers: () -> Unit,
+    onOpenLive: (Long) -> Unit,
     onToggleFollow: () -> Unit,
     onToggleBlock: () -> Unit
 ) {
@@ -307,6 +310,18 @@ private fun ProfileCard(
                         modifier = Modifier.height(32.dp)
                     ) {
                         Text(text = blockText, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                profile.liveEntry?.takeIf { it.roomId > 0L }?.let { entry ->
+                    androidx.compose.material3.Button(
+                        onClick = { onOpenLive(entry.roomId) },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text(
+                            text = if (entry.isLiving) "直播中" else "直播间",
+                            style = MaterialTheme.typography.labelMedium
+                        )
                     }
                 }
             }

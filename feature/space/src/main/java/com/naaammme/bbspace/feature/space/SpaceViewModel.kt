@@ -50,101 +50,26 @@ class SpaceViewModel @Inject constructor(
 
     fun refresh() {
         if (!isValidRoute) return
-        val state = _uiState.value
-        if (
-            state.archive.isRefreshing ||
-            state.archive.isLoadingMore ||
-            state.dynamics.isRefreshing ||
-            state.dynamics.isLoadingMore
-        ) {
-            return
-        }
-        _uiState.update {
-            it.copy(
-                archive = it.archive.copy(
-                    isRefreshing = true,
-                    message = null,
-                    loadMoreError = null
-                ),
-                dynamics = it.dynamics.copy(
-                    isRefreshing = true,
-                    isLoadingMore = false,
-                    message = null,
-                    loadMoreError = null
-                )
-            )
-        }
         viewModelScope.launch {
             try {
                 val home = repo.fetchHome(route)
-                val preferredOrder = state.archive.selectedOrder
-                    .takeIf { selected -> home.orders.any { it.value == selected } }
-                    ?: home.defaultOrder
-                val homeOrderState = resolveSpaceOrderState(home.orders, preferredOrder)
-                val headerState = SpaceHeaderUiState(
-                    profile = home.profile,
-                    bannerUrl = home.bannerUrl,
-                    isLogin = authStore.mid > 0L,
-                    isSelf = authStore.mid > 0L && authStore.mid == home.profile.mid
-                )
-                if (route.mid > 0L && homeOrderState.selectedOrder != home.defaultOrder) {
-                    val page = repo.fetchArchive(
-                        mid = route.mid,
-                        order = homeOrderState.selectedOrder,
-                        fromViewAid = route.fromViewAid
-                    )
-                    val archiveOrderState = resolveSpaceOrderState(
-                        nextOrders = page.orders,
-                        preferred = homeOrderState.selectedOrder
-                    )
-                    _uiState.update {
-                        it.copy(
-                            header = headerState,
-                            archive = it.archive.copy(
-                                videos = page.videos,
-                                orders = archiveOrderState.orders,
-                                selectedOrder = archiveOrderState.selectedOrder,
-                                hasMore = page.hasMore,
-                                isRefreshing = false,
-                                message = null,
-                                loadMoreError = null
-                            )
-                        )
-                    }
-                } else {
-                    _uiState.update {
-                        it.copy(
-                            header = headerState,
-                            archive = it.archive.copy(
-                                videos = home.videos,
-                                orders = homeOrderState.orders,
-                                selectedOrder = homeOrderState.selectedOrder,
-                                hasMore = route.mid > 0L && home.hasMore,
-                                isRefreshing = false,
-                                message = null,
-                                loadMoreError = null
-                            )
-                        )
-                    }
-                }
-                loadDynamics()
-            } catch (e: Exception) {
-                Logger.e(TAG, e) { "加载个人空间失败" }
-                val message = e.message ?: "加载个人空间失败"
                 _uiState.update {
                     it.copy(
-                        archive = it.archive.copy(
-                            isRefreshing = false,
-                            message = message
-                        ),
-                        dynamics = it.dynamics.copy(
-                            isRefreshing = false,
-                            isLoadingMore = false,
-                            message = message
+                        header = SpaceHeaderUiState(
+                            profile = home.profile,
+                            bannerUrl = home.bannerUrl,
+                            isLogin = authStore.mid > 0L,
+                            isSelf = authStore.mid > 0L && authStore.mid == home.profile.mid
                         )
                     )
                 }
+            } catch (e: Exception) {
+                Logger.e(TAG, e) { "加载个人空间失败" }
             }
+        }
+        when (_uiState.value.selectedSection) {
+            SpaceSection.VIDEO -> loadVideos()
+            SpaceSection.DYNAMIC -> loadDynamics()
         }
     }
 
@@ -179,6 +104,7 @@ class SpaceViewModel @Inject constructor(
                             orders = orderState.orders,
                             selectedOrder = orderState.selectedOrder,
                             hasMore = page.hasMore,
+                            loaded = true,
                             isRefreshing = false,
                             message = null,
                             loadMoreError = null
@@ -200,13 +126,12 @@ class SpaceViewModel @Inject constructor(
     }
 
     fun selectSection(section: SpaceSection) {
+        val state = _uiState.value
+        if (state.selectedSection == section) return
         _uiState.update { it.copy(selectedSection = section) }
-    }
-
-    fun loadMore() {
-        when (_uiState.value.selectedSection) {
-            SpaceSection.VIDEO -> loadMoreVideos()
-            SpaceSection.DYNAMIC -> loadMoreDynamics()
+        when (section) {
+            SpaceSection.VIDEO -> if (!state.archive.loaded) loadVideos()
+            SpaceSection.DYNAMIC -> if (!state.dynamics.loaded) loadDynamics()
         }
     }
 
@@ -218,7 +143,9 @@ class SpaceViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 repo.modifyRelation(profile.mid, isFollow)
-                updateProfileRelationState(if (isFollow) 1 else -999)
+                _uiState.update {
+                    it.copy(header = it.header?.copy(profile = it.header.profile.copy(relation = if (isFollow) 1 else -999)))
+                }
             } catch (e: Exception) {
                 Logger.e(TAG, e) { "修改关注状态失败" }
                 // TODO: 可以在这里增加发送 Toast 或 Snackbar 的 SideEffect
@@ -234,7 +161,9 @@ class SpaceViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 repo.modifyBlacklist(profile.mid, isBlack)
-                updateProfileRelationState(if (isBlack) -1 else -999)
+                _uiState.update {
+                    it.copy(header = it.header?.copy(profile = it.header.profile.copy(relation = if (isBlack) -1 else -999)))
+                }
             } catch (e: Exception) {
                 Logger.e(TAG, e) { "修改拉黑状态失败" }
                 // TODO: 可以在这里增加发送 Toast 或 Snackbar 的 SideEffect
@@ -242,18 +171,7 @@ class SpaceViewModel @Inject constructor(
         }
     }
 
-    private fun updateProfileRelationState(newRelation: Int) {
-        _uiState.update { current ->
-            val curProfile = current.header?.profile ?: return@update current
-            current.copy(
-                header = current.header.copy(
-                    profile = curProfile.copy(relation = newRelation)
-                )
-            )
-        }
-    }
-
-    private fun loadMoreVideos() {
+    fun loadMoreVideos() {
         val archive = _uiState.value.archive
         if (route.mid <= 0L || !archive.canLoadMore) return
         val cursorAid = archive.videos.lastOrNull()?.aid ?: return
@@ -270,7 +188,7 @@ class SpaceViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         archive = it.archive.copy(
-                            videos = mergeVideos(it.archive.videos, page.videos),
+                            videos = it.archive.videos + page.videos,
                             orders = orderState.orders,
                             selectedOrder = orderState.selectedOrder,
                             hasMore = page.hasMore,
@@ -293,7 +211,7 @@ class SpaceViewModel @Inject constructor(
         }
     }
 
-    private fun loadMoreDynamics() {
+    fun loadMoreDynamics() {
         val dynamics = _uiState.value.dynamics
         if (route.mid <= 0L || !dynamics.canLoadMore) return
         _uiState.update {
@@ -315,7 +233,7 @@ class SpaceViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         dynamics = it.dynamics.copy(
-                            items = mergeDynamics(it.dynamics.items, page.items),
+                            items = it.dynamics.items + page.items,
                             historyOffset = page.cursor.historyOffset,
                             page = page.cursor.page,
                             hasMore = page.hasMore,
@@ -340,9 +258,61 @@ class SpaceViewModel @Inject constructor(
         }
     }
 
+    private fun loadVideos() {
+        val archive = _uiState.value.archive
+        if (route.mid <= 0L || archive.isRefreshing || archive.isLoadingMore) return
+        _uiState.update {
+            it.copy(archive = it.archive.copy(isRefreshing = true, message = null, loadMoreError = null))
+        }
+        viewModelScope.launch {
+            try {
+                val page = repo.fetchArchive(
+                    mid = route.mid,
+                    order = archive.selectedOrder,
+                    fromViewAid = route.fromViewAid
+                )
+                val orderState = resolveSpaceOrderState(page.orders, archive.selectedOrder)
+                _uiState.update {
+                    it.copy(
+                        archive = it.archive.copy(
+                            videos = page.videos,
+                            orders = orderState.orders,
+                            selectedOrder = orderState.selectedOrder,
+                            hasMore = page.hasMore,
+                            loaded = true,
+                            isRefreshing = false,
+                            message = null,
+                            loadMoreError = null
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                Logger.e(TAG, e) { "加载空间视频失败" }
+                _uiState.update {
+                    it.copy(
+                        archive = it.archive.copy(
+                            isRefreshing = false,
+                            message = e.message ?: "加载视频失败"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     private fun loadDynamics() {
-        val current = _uiState.value.dynamics
-        if (route.mid <= 0L) return
+        val dynamics = _uiState.value.dynamics
+        if (route.mid <= 0L || dynamics.isRefreshing || dynamics.isLoadingMore) return
+        _uiState.update {
+            it.copy(
+                dynamics = it.dynamics.copy(
+                    isRefreshing = true,
+                    isLoadingMore = false,
+                    message = null,
+                    loadMoreError = null
+                )
+            )
+        }
         viewModelScope.launch {
             try {
                 val page = dynamicRepo.fetchSpace(
@@ -358,6 +328,7 @@ class SpaceViewModel @Inject constructor(
                             historyOffset = page.cursor.historyOffset,
                             page = page.cursor.page,
                             hasMore = page.hasMore,
+                            loaded = true,
                             isRefreshing = false,
                             isLoadingMore = false,
                             message = null,
@@ -369,7 +340,7 @@ class SpaceViewModel @Inject constructor(
                 Logger.e(TAG, e) { "加载空间动态失败" }
                 _uiState.update {
                     it.copy(
-                        dynamics = current.copy(
+                        dynamics = it.dynamics.copy(
                             isRefreshing = false,
                             isLoadingMore = false,
                             message = e.message ?: "加载动态失败"
@@ -378,36 +349,6 @@ class SpaceViewModel @Inject constructor(
                 }
             }
         }
-    }
-
-    private fun mergeVideos(
-        current: List<com.naaammme.bbspace.core.model.SpaceVideo>,
-        next: List<com.naaammme.bbspace.core.model.SpaceVideo>
-    ): List<com.naaammme.bbspace.core.model.SpaceVideo> {
-        if (next.isEmpty()) return current
-        val merged = current.toMutableList()
-        val seen = current.asSequence().map { it.aid to it.cid }.toMutableSet()
-        next.forEach { video ->
-            if (seen.add(video.aid to video.cid)) {
-                merged += video
-            }
-        }
-        return merged
-    }
-
-    private fun mergeDynamics(
-        current: List<com.naaammme.bbspace.core.model.DynamicItem>,
-        next: List<com.naaammme.bbspace.core.model.DynamicItem>
-    ): List<com.naaammme.bbspace.core.model.DynamicItem> {
-        if (next.isEmpty()) return current
-        val merged = current.toMutableList()
-        val seen = current.mapTo(HashSet(current.size + next.size)) { it.id }
-        next.forEach { item ->
-            if (seen.add(item.id)) {
-                merged += item
-            }
-        }
-        return merged
     }
 
     private fun SpaceRoute.toInitialHeaderState(): SpaceHeaderUiState? {

@@ -6,6 +6,7 @@ import com.naaammme.bbspace.core.common.media.httpsImageUrl
 import com.naaammme.bbspace.core.auth.AuthStore
 import com.naaammme.bbspace.core.model.SpaceArchivePage
 import com.naaammme.bbspace.core.model.SpaceHome
+import com.naaammme.bbspace.core.model.SpaceLiveEntry
 import com.naaammme.bbspace.core.model.SpaceOrderOption
 import com.naaammme.bbspace.core.model.SpaceProfile
 import com.naaammme.bbspace.core.model.SpaceRoute
@@ -205,22 +206,13 @@ class SpaceRepository @Inject constructor(
     ): SpaceHome {
         val data = json.optJSONObject("data")
             ?: throw IllegalStateException("个人空间首页缺少 data")
-        val archive = data.optJSONObject("archive")
-        val orders = parseOrders(archive?.optJSONArray("order"))
-        val defaultOrder = orders.firstOrNull()?.value ?: DEFAULT_ORDER
-        val videos = parseVideos(archive?.optJSONArray("item"))
-        val total = archive?.optInt("count") ?: videos.size
         return SpaceHome(
             profile = parseProfile(route, data),
             bannerUrl = data.optJSONObject("images")
                 ?.optString("imgUrl")
                 .orEmpty()
                 .httpsImageUrl()
-                .ifBlank { null },
-            videos = videos,
-            orders = orders,
-            defaultOrder = defaultOrder,
-            hasMore = total > videos.size
+                .ifBlank { null }
         )
     }
 
@@ -269,7 +261,16 @@ class SpaceRepository @Inject constructor(
             seriesCount = series?.optInt("count") ?: 0,
             tags = parseTagTitles(card?.optJSONArray("space_tag")),
             relation = data.optInt("relation", -999),
-            guestRelation = data.optInt("guest_relation", -999)
+            guestRelation = data.optInt("guest_relation", -999),
+            liveEntry = data.optJSONObject("live")
+                ?.takeIf { it.optInt("roomStatus") == 1 }
+                ?.let { live ->
+                    val isLiving = live.optInt("liveStatus") == 1
+                    SpaceLiveEntry(
+                        roomId = live.optLongCompat("roomid"),
+                        isLiving = isLiving
+                    )
+                }
         )
     }
 

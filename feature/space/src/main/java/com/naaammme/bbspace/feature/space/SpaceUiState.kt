@@ -43,6 +43,7 @@ data class SpaceArchiveUiState(
     val orders: List<SpaceOrderOption> = DEFAULT_ORDERS,
     val selectedOrder: String = SPACE_DEFAULT_ORDER,
     val hasMore: Boolean = false,
+    val loaded: Boolean = false,
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
     val message: String? = null,
@@ -57,6 +58,7 @@ data class SpaceArchiveUiState(
 
     val showEmpty: Boolean
         get() = videos.isEmpty() &&
+                loaded &&
                 !isRefreshing &&
                 message.isNullOrBlank()
 }
@@ -67,6 +69,7 @@ data class SpaceDynamicUiState(
     val historyOffset: String = "",
     val page: Int = 1,
     val hasMore: Boolean = false,
+    val loaded: Boolean = false,
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
     val message: String? = null,
@@ -81,6 +84,7 @@ data class SpaceDynamicUiState(
 
     val showEmpty: Boolean
         get() = items.isEmpty() &&
+                loaded &&
                 !isRefreshing &&
                 message.isNullOrBlank()
 }

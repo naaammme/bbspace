@@ -41,7 +41,8 @@ internal fun LazyListScope.spaceArchiveSection(
     onSelectOrder: (String) -> Unit,
     onSelectSection: (SpaceSection) -> Unit,
     onRefresh: () -> Unit,
-    onLoadMore: () -> Unit
+    onLoadMoreVideos: () -> Unit,
+    onLoadMoreDynamics: () -> Unit
 ) {
     item(
         key = "space_section_bar",
@@ -62,12 +63,12 @@ internal fun LazyListScope.spaceArchiveSection(
             state = state,
             videoCount = videoCount,
             onSelectOrder = onSelectOrder,
-            onRetryLoadMore = onLoadMore
+            onRetryLoadMore = onLoadMoreVideos
         )
         SpaceSection.DYNAMIC -> spaceDynamicSection(
             state = dynamics,
             onRetry = onRefresh,
-            onLoadMore = onLoadMore
+            onLoadMore = onLoadMoreDynamics
         )
     }
 }

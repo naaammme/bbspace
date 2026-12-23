@@ -25,6 +25,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaammme.bbspace.core.designsystem.component.CollapsingTopBarScaffold
+import com.naaammme.bbspace.core.model.LiveRoute
+import com.naaammme.bbspace.core.model.LiveRouteTool
+import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.feature.space.archive.spaceArchiveSection
 import com.naaammme.bbspace.feature.space.header.spaceHeaderSection
 import com.naaammme.bbspace.feature.space.note.SpaceNoteTitleButton
@@ -40,6 +43,7 @@ fun SpaceScreen(
     onOpenSearch: (Long) -> Unit = {},
     viewModel: SpaceViewModel = hiltViewModel()
 ) {
+    val navigator = LocalContentNavigator.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val videoListState = rememberLazyListState()
     val dynamicListState = rememberLazyListState()
@@ -66,7 +70,12 @@ fun SpaceScreen(
                         total > 0 &&
                         last >= total - LOAD_MORE_TRIGGER_OFFSET
             }
-            .collect { viewModel.loadMore() }
+            .collect {
+                when (selectedSectionState.value) {
+                    SpaceSection.VIDEO -> viewModel.loadMoreVideos()
+                    SpaceSection.DYNAMIC -> viewModel.loadMoreDynamics()
+                }
+            }
     }
 
     LaunchedEffect(state.archive.selectedOrder) {
@@ -148,6 +157,11 @@ fun SpaceScreen(
                     onOpenFollowers = {
                         onOpenRelation(header.profile.mid, 1)
                     },
+                    onOpenLive = { roomId ->
+                        if (roomId > 0L) navigator.openLive(
+                            LiveRoute(roomId = roomId, jumpFrom = LiveRouteTool.JUMP_FROM_SPACE)
+                        )
+                    },
                     onToggleFollow = viewModel::toggleFollow,
                     onToggleBlock = viewModel::toggleBlock
                 )
@@ -159,7 +173,8 @@ fun SpaceScreen(
                     onSelectOrder = viewModel::selectOrder,
                     onSelectSection = viewModel::selectSection,
                     onRefresh = viewModel::refresh,
-                    onLoadMore = viewModel::loadMore
+                    onLoadMoreVideos = viewModel::loadMoreVideos,
+                    onLoadMoreDynamics = viewModel::loadMoreDynamics
                 )
             }
         }

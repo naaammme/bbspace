@@ -18,4 +18,5 @@ object LiveRouteTool {
     const val JUMP_FROM_LIVE_RECOMMEND = 24000
     const val JUMP_FROM_LIVE_MY_IDOL = 24001
     const val JUMP_FROM_HOME_RECOMMEND = 29000
+    const val JUMP_FROM_SPACE = 27002
 }

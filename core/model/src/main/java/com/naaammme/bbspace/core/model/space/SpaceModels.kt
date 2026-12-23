@@ -17,11 +17,7 @@ object SpaceRouteTool {
 @Immutable
 data class SpaceHome(
     val profile: SpaceProfile,
-    val bannerUrl: String?,
-    val videos: List<SpaceVideo>,
-    val orders: List<SpaceOrderOption>,
-    val defaultOrder: String,
-    val hasMore: Boolean
+    val bannerUrl: String?
 )
 
 @Immutable
@@ -41,7 +37,14 @@ data class SpaceProfile(
     val seriesCount: Int,
     val tags: List<String>,
     val relation: Int = -999,
-    val guestRelation: Int = -999
+    val guestRelation: Int = -999,
+    val liveEntry: SpaceLiveEntry? = null
+)
+
+@Immutable
+data class SpaceLiveEntry(
+    val roomId: Long,
+    val isLiving: Boolean
 )
 
 @Immutable
