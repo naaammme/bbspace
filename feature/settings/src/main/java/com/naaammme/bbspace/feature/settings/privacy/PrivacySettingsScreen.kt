@@ -84,21 +84,6 @@ fun PrivacySettingsScreen(
             InfoCard(ticketEntries)
         }
 
-        // Guest 缓存
-        item(key = "header_guest") {
-            SettingSectionHeader("Guest 缓存")
-        }
-        item(key = "guest_info") {
-            val guestEntries = state.guestInfo.map { (k, v) ->
-                if (k == "cacheTime" && v != "0") {
-                    k to formatTimestamp(v.toLongOrNull() ?: 0)
-                } else {
-                    k to v
-                }
-            }
-            InfoCard(guestEntries)
-        }
-
         // 地区码
         item(key = "header_region") {
             SettingSectionHeader("地区码")

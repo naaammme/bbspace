@@ -12,7 +12,7 @@ import com.naaammme.bbspace.core.model.CountryListResponse
 import com.naaammme.bbspace.core.model.QrCodeData
 import com.naaammme.bbspace.core.model.SmsCodeResult
 import com.naaammme.bbspace.core.model.User
-import java.security.MessageDigest
+import com.naaammme.bbspace.infra.crypto.BiliSessionId
 import com.naaammme.bbspace.infra.crypto.DeviceIdentity
 import com.naaammme.bbspace.infra.crypto.GuestIdGenerator
 import com.naaammme.bbspace.core.common.BiliConstants
@@ -43,7 +43,6 @@ class AuthRepository @Inject constructor(
     private val guestIdGenerator: GuestIdGenerator,
     private val deviceIdentity: DeviceIdentity,
     private val restParamBuilder: BiliRestParamBuilder,
-    private val cacheManager: CacheManager,
     private val legalRegionCache: LegalRegionCache
 ) {
 
@@ -125,9 +124,8 @@ class AuthRepository @Inject constructor(
                         false
                     }
                     val serverMessage = invalidTokenError.message
-                        ?.replace(Regex("\\s+"), " ")
-                        ?.take(256)
-                        .orEmpty()
+                        .replace(Regex("\\s+"), " ")
+                        .take(256)
                     ErrorCollector.record(
                         tag = TAG,
                         message = "启动账号校验返回 code=$TOKEN_INVALID，endpoint=$OAUTH_INFO_ENDPOINT，" +
@@ -146,7 +144,7 @@ class AuthRepository @Inject constructor(
                         refreshCredential(account)
                     }.onFailure { error ->
                         val detail = when (error) {
-                            is BiliApiException -> "code=${error.code}，message=${error.message.orEmpty().ifBlank { "<empty>" }}"
+                            is BiliApiException -> "code=${error.code}，message=${error.message.ifBlank { "<empty>" }}"
                             else -> "${error.javaClass.simpleName}：${error.message.orEmpty().ifBlank { "<empty>" }}"
                         }
                         ErrorCollector.record(
@@ -235,7 +233,6 @@ class AuthRepository @Inject constructor(
         val previousMid = authStore.mid
         if (!authStore.clearInvalidCredential(credential)) return false
         if (previousMid != authStore.mid) {
-            cacheManager.clearSession()
             legalRegionCache.clear()
             _currentMidFlow.value = authStore.mid
         }
@@ -265,11 +262,8 @@ class AuthRepository @Inject constructor(
             Logger.w(TAG) { "$action 失败，mid=$mid，$reason" }
         }
 
-    suspend fun getQrCode(): Result<QrCodeData> = runCatching {
-        val guestId = cacheManager.guestId
-
-        val loginSessionId = cacheManager.generateLoginSessionId()
-        cacheManager.saveLoginSession(loginSessionId)
+    suspend fun getQrCode(loginSessionId: String): Result<QrCodeData> = runCatching {
+        val guestId = guestIdGenerator.getCachedGuestId()
 
         val ts = System.currentTimeMillis() / 1000
         val json = restClient.postSigned(
@@ -290,9 +284,8 @@ class AuthRepository @Inject constructor(
         QrCodeData(url = data.getString("url"), authCode = data.getString("auth_code"))
     }
 
-    suspend fun pollQrCode(authCode: String): Result<Pair<Int, HdAccessGrant?>> = runCatching {
+    suspend fun pollQrCode(authCode: String, loginSessionId: String): Result<Pair<Int, HdAccessGrant?>> = runCatching {
         val ts = System.currentTimeMillis() / 1000
-        val loginSessionId = cacheManager.loginSessionId
 
         val (dt, deviceMeta) = guestIdGenerator.generateLoginDtAndDeviceMeta(loginSessionId)
             ?: throw Exception("生成 dt 和 device_meta 失败")
@@ -301,7 +294,7 @@ class AuthRepository @Inject constructor(
             url = "${BiliConstants.BASE_URL_PASSPORT}$QR_POLL_ENDPOINT",
             params = restParamBuilder.passport(BiliRestProfile.HD, ts) + mapOf(
                 "auth_code" to authCode,
-                "device_tourist_id" to cacheManager.guestId,
+                "device_tourist_id" to guestIdGenerator.getCachedGuestId(),
                 "device_meta" to deviceMeta,
                 "dt" to dt,
                 "extend" to "",
@@ -340,7 +333,7 @@ class AuthRepository @Inject constructor(
         val accessToken = current?.accessToken ?: credential.accessToken
         val cookies = current?.cookies ?: credential.cookies
 
-        passportAttempt<Unit>("退出登录", credential.mid) {
+        passportAttempt("退出登录", credential.mid) {
             revokeCredential(
                 mid = credential.mid,
                 accessToken = accessToken,
@@ -353,7 +346,6 @@ class AuthRepository @Inject constructor(
                 authStore.clearUserInfo(credential.mid)
                 if (current != null && authStore.getSavedCredential() == current) {
                     authStore.clearCredential()
-                    cacheManager.clearSession()
                     legalRegionCache.clear()
                     _currentMidFlow.value = authStore.mid
                 }
@@ -526,7 +518,7 @@ class AuthRepository @Inject constructor(
             ),
             profile = profile
         ).getJSONObject("data").getString("key")
-        val (dt, deviceMeta) = guestIdGenerator.encryptLoginDeviceMeta(key, cacheManager.guestId)
+        val (dt, deviceMeta) = guestIdGenerator.encryptLoginDeviceMeta(key, guestIdGenerator.getCachedGuestId())
             ?: throw Exception("生成 dt 和 device_meta 失败")
         val fromAccessKey = authStore.accessToken
         val deviceParams = buildMap {
@@ -580,7 +572,7 @@ class AuthRepository @Inject constructor(
         put("cid", cid.toString())
         put("tel", tel)
         put("login_session_id", loginSessionId)
-        put("device_tourist_id", cacheManager.guestId)
+        put("device_tourist_id", guestIdGenerator.getCachedGuestId())
         put("spm_id", DEFAULT_SMS_SPM_ID)
         put("extend", "")
     }
@@ -631,12 +623,6 @@ class AuthRepository @Inject constructor(
         CountryListResponse(default = default, list = list)
     }
 
-    fun newSmsLoginSessionId(): String {
-        val buvid = deviceIdentity.buvid
-        val tsMs = System.currentTimeMillis().toString()
-        val input = buvid + tsMs
-        val md = MessageDigest.getInstance("MD5")
-        return md.digest(input.toByteArray()).joinToString("") { "%02x".format(it) }
-    }
+    fun newLoginSessionId(): String = BiliSessionId.login(deviceIdentity.buvid)
 
 }

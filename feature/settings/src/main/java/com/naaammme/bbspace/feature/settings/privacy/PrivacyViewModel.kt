@@ -18,7 +18,6 @@ data class PrivacyUiState(
     val deviceInfo: Map<String, String> = emptyMap(),
     val sessionInfo: Map<String, String> = emptyMap(),
     val ticketInfo: Map<String, String> = emptyMap(),
-    val guestInfo: Map<String, String> = emptyMap(),
     val regionCode: String = "",
     val hdInfo: Map<String, String> = emptyMap()
 )
@@ -44,11 +43,9 @@ class PrivacyViewModel @Inject constructor(
             deviceInfo = cacheManager.getDeviceInfo(),
             sessionInfo = mapOf(
                 "guestId" to cacheManager.guestId,
-                "sessionId" to cacheManager.sessionId,
-                "loginSessionId" to cacheManager.loginSessionId
+                "sessionId" to cacheManager.sessionId
             ),
             ticketInfo = cacheManager.getTicketInfo(),
-            guestInfo = mapOf("guestId" to cacheManager.guestId),
             regionCode = cacheManager.getRegionCode(),
             hdInfo = mapOf(
                 "currentMid" to authStore.mid.toString(),

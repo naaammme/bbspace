@@ -261,7 +261,7 @@ private val SearchEntries = listOf(
     SettingSearchEntry("默认音频质量", null, AUDIO_VIDEO_ROUTE, listOf("音质", "杜比", "无损", "hires")),
     SettingSearchEntry("优先编码格式", null, AUDIO_VIDEO_ROUTE, listOf("avc", "h264", "hevc", "h265", "av1")),
     SettingSearchEntry("使用https播放", "强制请求 HTTPS 播放地址", AUDIO_VIDEO_ROUTE, listOf("强制 HTTPS", "https", "加密")),
-    SettingSearchEntry("需要4k", null, AUDIO_VIDEO_ROUTE, listOf("试看", "4k")),
+    SettingSearchEntry("画质试看", "允许请求高画质试看流", AUDIO_VIDEO_ROUTE, listOf("试看", "清晰度", "trial")),
     SettingSearchEntry("免登录看1080p", "打开就算不登录也能看1080p喵", AUDIO_VIDEO_ROUTE, listOf("web", "游客", "1080p")),
     SettingSearchEntry("HD 推荐模式", "切换 HD 推荐接口", FEED_SETTINGS_ROUTE, listOf("平板", "hd")),
     SettingSearchEntry("个性化推荐", "基于观看历史推荐内容", FEED_SETTINGS_ROUTE),

@@ -100,7 +100,7 @@ class Setting<T> internal constructor(
 
 @Singleton
 class SettingStore @Inject constructor(
-    @param:ApplicationContext context: Context
+    @ApplicationContext context: Context
 ) {
     // 直接使用 DataStore 的缓存和数据流
     private val dataStore = context.appSettingsDataStore

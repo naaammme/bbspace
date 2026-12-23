@@ -28,6 +28,7 @@ class LoginViewModel @Inject constructor(
     private val _qrBitmap = MutableStateFlow<Bitmap?>(null)
     val qrBitmap: StateFlow<Bitmap?> = _qrBitmap.asStateFlow()
 
+    private val loginSessionId = loginRepository.newLoginSessionId()
     private var pollJob: Job? = null
 
     init {
@@ -38,7 +39,7 @@ class LoginViewModel @Inject constructor(
         viewModelScope.launch {
             _loginState.value = LoginState.Loading
 
-            loginRepository.getQrCode()
+            loginRepository.getQrCode(loginSessionId)
                 .onSuccess { qrCodeData ->
                     _loginState.value = LoginState.QrCodeReady(qrCodeData)
                     _qrBitmap.value = null
@@ -59,7 +60,7 @@ class LoginViewModel @Inject constructor(
             while (true) {
                 delay(2000)
 
-                loginRepository.pollQrCode(authCode)
+                loginRepository.pollQrCode(authCode, loginSessionId)
                     .onSuccess { (status, grant) ->
                         when (status) {
                             0 -> {

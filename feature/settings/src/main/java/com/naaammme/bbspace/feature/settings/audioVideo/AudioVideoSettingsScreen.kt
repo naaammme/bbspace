@@ -119,7 +119,8 @@ fun AudioVideoSettingsScreen(
         }
         item(key = "need_trial") {
             SettingSwitch(
-                title = "需要4k",
+                title = "画质试看",
+                subtitle = "允许请求高画质试看流",
                 setting = prefs.needTrial
             )
         }

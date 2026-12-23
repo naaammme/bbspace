@@ -31,18 +31,6 @@ class CacheManager @Inject constructor(
 
     val guestId: String get() = guestIdGenerator.getCachedGuestId()
     val sessionId: String get() = BiliSessionId.current
-    val loginSessionId: String get() = guestIdGenerator.getCachedLoginSessionId()
-
-    fun generateLoginSessionId(): String = guestIdGenerator.generateNewLoginSessionId()
-
-    fun saveLoginSession(loginSessionId: String) {
-        guestIdGenerator.saveLoginSession(loginSessionId)
-    }
-
-    fun clearSession() {
-        guestIdGenerator.clearSession()
-        Logger.d(TAG) { "会话信息已清除" }
-    }
 
     // ── 设备信息 ──
 
@@ -93,7 +81,6 @@ class CacheManager @Inject constructor(
     }
 
     fun clearAllCache() {
-        clearSession()
         clearTicketCache()
         clearRegionCache()
         clearDnsCache()

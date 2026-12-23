@@ -26,6 +26,13 @@ object BiliSessionId {
             .toHex()
     }
 
+    fun login(buvid: String): String {
+        val raw = buvid + System.currentTimeMillis()
+        return MessageDigest.getInstance("MD5")
+            .digest(raw.toByteArray())
+            .toHex()
+    }
+
     fun polarisAction(): String {
         val value = UUID.randomUUID().toString().hashCode()
         return String.format(Locale.ROOT, "%08X", value)

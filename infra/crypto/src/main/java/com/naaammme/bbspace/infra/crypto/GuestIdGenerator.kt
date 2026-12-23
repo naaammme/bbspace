@@ -2,6 +2,7 @@ package com.naaammme.bbspace.infra.crypto
 
 import android.content.Context
 import android.util.Base64
+import androidx.core.content.edit
 import com.naaammme.bbspace.core.common.BiliConstants
 import com.naaammme.bbspace.core.common.UserAgentBuilder
 import com.naaammme.bbspace.core.common.log.Logger
@@ -24,7 +25,7 @@ import kotlin.random.Random
  * 这里顺带复用 passport 侧 dt 加密逻辑，但职责仍然以 guestid 流程为主
  */
 class GuestIdGenerator(
-    private val context: Context,
+    context: Context,
     private val deviceIdentity: DeviceIdentity,
     private val okHttpClient: OkHttpClient
 ) {
@@ -171,10 +172,7 @@ class GuestIdGenerator(
         val guestId = getGuestId(ticket)
         if (guestId != null) {
             cachedGuestId = guestId
-            prefs.edit()
-                .putString("guest_id", guestId)
-                .putLong("cache_time", System.currentTimeMillis())
-                .apply()
+            prefs.edit { putString("guest_id", guestId) }
             Logger.d(TAG) { "获取并缓存新的 guestid: $guestId" }
             return guestId
         }
@@ -183,43 +181,19 @@ class GuestIdGenerator(
         return ""
     }
 
-    fun clearSession() {
-        prefs.edit()
-            .remove("login_session_id")
-            .apply()
-        loginDeviceMetaCache = null
-    }
-
     fun getCachedGuestId(): String {
         cachedGuestId?.let { return it }
         val stored = prefs.getString("guest_id", null)
         val valid = if (isValidGuestId(stored)) stored!! else ""
         if (stored != null && valid.isEmpty()) {
-            prefs.edit().remove("guest_id").apply()
+            prefs.edit { remove("guest_id") }
         }
         cachedGuestId = valid
         return valid
     }
 
-    fun getCachedLoginSessionId(): String {
-        return prefs.getString("login_session_id", "") ?: ""
-    }
-
-    fun saveLoginSession(loginSessionId: String) {
-        prefs.edit().apply {
-            if (loginSessionId.isNotEmpty()) {
-                putString("login_session_id", loginSessionId)
-            }
-            apply()
-        }
-    }
-
     private fun isValidGuestId(value: String?): Boolean {
         return !value.isNullOrEmpty() && value != "0" && value != "-2"
-    }
-
-    fun generateNewLoginSessionId(): String {
-        return java.util.UUID.randomUUID().toString().replace("-", "")
     }
 
     private suspend fun generateDtAndEncryptedPayload(payloadJson: String): Pair<String, String>? {
@@ -280,7 +254,7 @@ class GuestIdGenerator(
     }
 
     private fun aesEncrypt(plainBytes: ByteArray): Pair<String, String> {
-        val key = generateRandomKey(16)
+        val key = generateRandomKey()
         val keyBytes = key.toByteArray(Charsets.UTF_8)
         val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
         val secretKey = SecretKeySpec(keyBytes, "AES")
@@ -309,9 +283,7 @@ class GuestIdGenerator(
         }
     }
 
-    private fun generateRandomKey(length: Int = 16): String {
-        return (1..length)
-            .map { AES_LETTER[Random.nextInt(AES_LETTER.length)] }
-            .joinToString("")
+    private fun generateRandomKey(): String {
+        return CharArray(16) { AES_LETTER[Random.nextInt(AES_LETTER.length)] }.concatToString()
     }
 }

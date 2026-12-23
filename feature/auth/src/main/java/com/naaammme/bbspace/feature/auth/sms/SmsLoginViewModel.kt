@@ -29,7 +29,7 @@ class SmsLoginViewModel @Inject constructor(
     val countdown: StateFlow<Int> = _countdown.asStateFlow()
 
     private var countdownJob: Job? = null
-    private val loginSessionId = authRepo.newSmsLoginSessionId()
+    private val loginSessionId = authRepo.newLoginSessionId()
     private val _sentCode = MutableStateFlow<SmsCodeResult?>(null)
     val sentCode: StateFlow<SmsCodeResult?> = _sentCode.asStateFlow()
 
