@@ -62,6 +62,7 @@ fun HomeVideoPage(
     onLoadMore: () -> Unit,
     onDislike: (FeedItem, ThreePointReason) -> Unit,
     onCancelDislike: (FeedItem) -> Unit,
+    onAddToWatchLater: (FeedItem) -> Unit,
     onToastShown: () -> Unit
 ) {
     val navigator = LocalContentNavigator.current
@@ -102,6 +103,7 @@ fun HomeVideoPage(
             dislikedReason = dislikedReasons[item.actionKey()],
             onDislike = onDislike,
             onCancelDislike = onCancelDislike,
+            onAddToWatchLater = onAddToWatchLater,
             onClick = {
                 item.opusId?.let { navigator.openDynamic(it) }
                     ?: item.liveRoute?.let(navigator::openLive)
@@ -118,6 +120,7 @@ private fun FeedCard(
     dislikedReason: String?,
     onDislike: (FeedItem, ThreePointReason) -> Unit,
     onCancelDislike: (FeedItem) -> Unit,
+    onAddToWatchLater: (FeedItem) -> Unit,
     onClick: () -> Unit
 ) {
     val isDisliked = dislikedReason != null
@@ -223,7 +226,8 @@ private fun FeedCard(
                         MoreMenu(
                             item = item,
                             items = threePoint,
-                            onDislike = onDislike
+                            onDislike = onDislike,
+                            onAddToWatchLater = onAddToWatchLater
                         )
                     }
                 }
@@ -254,7 +258,8 @@ private fun FeedCard(
 private fun MoreMenu(
     item: FeedItem,
     items: List<ThreePointItem>,
-    onDislike: (FeedItem, ThreePointReason) -> Unit
+    onDislike: (FeedItem, ThreePointReason) -> Unit,
+    onAddToWatchLater: (FeedItem) -> Unit
 ) {
     var show by remember { mutableStateOf(false) }
     IconButton(
@@ -274,7 +279,12 @@ private fun MoreMenu(
                     items.forEachIndexed { index, menuItem ->
                         if (index > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                         TextButton(
-                            onClick = { show = false },
+                            onClick = {
+                                show = false
+                                if (menuItem.type == "watch_later") {
+                                    onAddToWatchLater(item)
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(menuItem.title, style = MaterialTheme.typography.bodyLarge)

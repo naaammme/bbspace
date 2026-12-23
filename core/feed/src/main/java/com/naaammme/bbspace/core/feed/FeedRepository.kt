@@ -163,14 +163,14 @@ class FeedRepository @Inject constructor(
         }
     }
 
-    private val adCardGotos = setOf("banner", "ad_web_s", "ad_inline_egg", "ad_web", "ad_web_gif")
-
     private fun parseItems(arr: org.json.JSONArray?, useHdProfile: Boolean): List<FeedItem> {
         if (arr == null) return emptyList()
         val result = mutableListOf<FeedItem>()
         for (i in 0 until arr.length()) {
             val obj = arr.getJSONObject(i)
-            if (obj.optString("card_goto") in adCardGotos) continue
+            val cardType = obj.optString("card_type")
+            // cm_v2 也会过滤推广商单视频和番剧推广卡片
+            if (cardType == "cm_v2" || cardType.startsWith("banner")) continue
             result.add(parseFeedItem(obj, useHdProfile))
         }
         return result

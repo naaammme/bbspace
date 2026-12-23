@@ -7,10 +7,14 @@ import com.naaammme.bbspace.core.feed.FeedDislikeRepository
 import com.naaammme.bbspace.core.feed.FeedRepository
 import com.naaammme.bbspace.core.feed.FeedRequestTrigger
 import com.naaammme.bbspace.core.feed.PageActionTracker
+import com.naaammme.bbspace.core.history.WatchLaterRepository
 import com.naaammme.bbspace.core.settings.FeedPrefs
 import com.naaammme.bbspace.core.model.FeedItem
 import com.naaammme.bbspace.core.model.ThreePointReason
+import com.naaammme.bbspace.core.model.VideoTarget
+import com.naaammme.bbspace.core.model.VideoTargetTool
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +27,7 @@ import javax.inject.Inject
 class HomeViewModel @Inject constructor(
     private val feedRepo: FeedRepository,
     private val feedDislikeRepo: FeedDislikeRepository,
+    private val watchLaterRepo: WatchLaterRepository,
     private val feedPrefs: FeedPrefs,
     private val pageActionTracker: PageActionTracker
 ) : ViewModel() {
@@ -208,6 +213,30 @@ class HomeViewModel @Inject constructor(
                         )
                     }
                 }
+        }
+    }
+
+    fun addToWatchLater(item: FeedItem) {
+        val aid = (item.target as? VideoTarget.Ugc)?.aid?.takeIf { it > 0L }
+            ?: item.args?.aid?.takeIf { it > 0L }
+            ?: run {
+                _uiState.update { it.copy(toastMessage = "当前卡片暂不支持此操作") }
+                return
+            }
+        val from = item.target?.src?.from ?: VideoTargetTool.FROM_FEED
+        val spmid = item.target?.src?.fromSpmid ?: VideoTargetTool.FROM_SPMID_FEED
+        viewModelScope.launch {
+            try {
+                val toast = watchLaterRepo.add(aid = aid, from = from, spmid = spmid)
+                _uiState.update { it.copy(toastMessage = toast ?: "已添加至稍后再看") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e(TAG, e) { "添加稍后再看失败" }
+                _uiState.update {
+                    it.copy(toastMessage = e.message?.takeIf(String::isNotBlank) ?: "添加稍后再看失败")
+                }
+            }
         }
     }
 

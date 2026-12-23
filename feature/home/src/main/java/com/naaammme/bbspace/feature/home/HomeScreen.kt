@@ -114,6 +114,7 @@ fun HomeScreen(
                     onLoadMore = viewModel::loadMore,
                     onDislike = viewModel::submitDislike,
                     onCancelDislike = viewModel::cancelDislike,
+                    onAddToWatchLater = viewModel::addToWatchLater,
                     onToastShown = viewModel::consumeToast
                 )
 

@@ -29,6 +29,7 @@ dependencies {
     implementation(project(":core:navigation"))
     implementation(project(":core:article"))
     implementation(project(":core:feed"))
+    implementation(project(":core:history"))
     implementation(project(":core:listen"))
     implementation(project(":core:live"))
     implementation(project(":core:settings"))
