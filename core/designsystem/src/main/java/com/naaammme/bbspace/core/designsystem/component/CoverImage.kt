@@ -21,6 +21,7 @@ fun CoverImage(
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
     shape: Shape? = MaterialTheme.shapes.medium,
+    variant: BiliImageVariant = BiliImageVariant.CardCover,
     badge: String? = null,
     fallbackContent: (@Composable BoxScope.() -> Unit)? = null,
     content: (@Composable BoxScope.() -> Unit)? = null
@@ -43,7 +44,7 @@ fun CoverImage(
                 url = url,
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
-                variant = BiliImageVariant.CardCover
+                variant = variant
             )
         } else {
             fallbackContent?.invoke(this)

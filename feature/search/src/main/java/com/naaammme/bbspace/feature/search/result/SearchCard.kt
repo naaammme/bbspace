@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -34,10 +35,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.naaammme.bbspace.core.designsystem.component.BiliImageVariant
 import com.naaammme.bbspace.core.designsystem.component.CoverImage
 import com.naaammme.bbspace.core.designsystem.component.rememberHighlightedTitle
+import com.naaammme.bbspace.core.model.SearchArticle
 import com.naaammme.bbspace.core.model.SearchAuthor
+import com.naaammme.bbspace.core.model.SearchBangumi
 import com.naaammme.bbspace.core.model.SearchFeedbackSec
+import com.naaammme.bbspace.core.model.SearchLive
 import com.naaammme.bbspace.core.model.SearchVideo
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -188,6 +193,234 @@ fun SearchCard(
                                 MaterialTheme.shapes.extraSmall
                             )
                             .padding(horizontal = 6.dp, vertical = 2.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SearchLiveCard(
+    live: SearchLive,
+    onClick: () -> Unit
+) {
+    val titleText = rememberHighlightedTitle(
+        text = live.title,
+        highlightColor = MaterialTheme.colorScheme.primary
+    )
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CoverImage(
+                url = live.cover,
+                contentDescription = live.title,
+                modifier = Modifier
+                    .weight(0.38f)
+                    .aspectRatio(16f / 10f),
+                badge = if (live.isLiving) "直播中" else null
+            ) {
+                Text(
+                    text = live.onlineText,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White
+                )
+                live.areaName?.let { area ->
+                    Text(
+                        text = area,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(0.62f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = titleText,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (live.ownerName.isNotBlank()) {
+                    Text(
+                        text = live.ownerName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SearchBangumiCard(
+    bangumi: SearchBangumi,
+    onClick: () -> Unit
+) {
+    val titleText = rememberHighlightedTitle(
+        text = bangumi.title,
+        highlightColor = MaterialTheme.colorScheme.primary
+    )
+    val subText = remember(bangumi.typeName, bangumi.ratingText) {
+        listOfNotNull(bangumi.typeName, bangumi.ratingText).joinToString(" · ")
+    }
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            CoverImage(
+                url = bangumi.cover,
+                contentDescription = bangumi.title,
+                modifier = Modifier
+                    .width(84.dp)
+                    .aspectRatio(3f / 4f),
+                variant = BiliImageVariant.PosterCover,
+                badge = bangumi.badge
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = titleText,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subText.isNotBlank()) {
+                    Text(
+                        text = subText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                bangumi.metaText?.let { meta ->
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                bangumi.viewText?.let { views ->
+                    Text(
+                        text = views,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SearchArticleCard(
+    article: SearchArticle,
+    onClick: () -> Unit
+) {
+    val titleText = rememberHighlightedTitle(
+        text = article.title,
+        highlightColor = MaterialTheme.colorScheme.primary
+    )
+    val metaText = remember(article.author, article.publishTimeText) {
+        listOfNotNull(article.author.takeIf(String::isNotBlank), article.publishTimeText)
+            .joinToString(" · ")
+    }
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (!article.cover.isNullOrBlank()) {
+                CoverImage(
+                    url = article.cover,
+                    contentDescription = article.title,
+                    modifier = Modifier
+                        .weight(0.32f)
+                        .aspectRatio(16f / 10f),
+                    badge = article.badge
+                )
+            }
+            Column(
+                modifier = Modifier.weight(if (!article.cover.isNullOrBlank()) 0.68f else 1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = titleText,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                article.desc?.let { desc ->
+                    Text(
+                        text = desc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (metaText.isNotBlank()) {
+                    Text(
+                        text = metaText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                article.statText?.let { stats ->
+                    Text(
+                        text = stats,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

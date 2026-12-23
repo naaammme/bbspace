@@ -12,6 +12,7 @@ import com.naaammme.bbspace.core.common.media.BILI_IMAGE_DEFAULT_Q
 import com.naaammme.bbspace.core.common.media.avatarThumbnailUrl
 import com.naaammme.bbspace.core.common.media.coverThumbnailUrl
 import com.naaammme.bbspace.core.common.media.originImageUrl
+import com.naaammme.bbspace.core.common.media.posterThumbnailUrl
 import com.naaammme.bbspace.core.common.media.thumbnailUrl
 
 enum class BiliImageVariant(
@@ -20,6 +21,7 @@ enum class BiliImageVariant(
 ) {
     Avatar,
     CardCover,
+    PosterCover,
     PreviewThumb,
     Banner,
     Original(original = true)
@@ -37,6 +39,7 @@ fun rememberBiliImageRequest(
             variant.original -> originImageUrl(url)
             variant == BiliImageVariant.Avatar -> avatarThumbnailUrl(url)
             variant == BiliImageVariant.CardCover -> coverThumbnailUrl(url)
+            variant == BiliImageVariant.PosterCover -> posterThumbnailUrl(url)
             else -> thumbnailUrl(url, variant.q)
         }
         ImageRequest.Builder(context)
