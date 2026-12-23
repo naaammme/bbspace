@@ -38,11 +38,7 @@ class BiliGrpcClient @Inject constructor(
     ): Resp {
         val encodeResult = GrpcFrameCodec.encode(requestBytes)
 
-        val headers = if (extraDeviceBin != null) {
-            grpcHeaderBuilder.build(deviceBin = extraDeviceBin, compressed = encodeResult.compressed)
-        } else {
-            grpcHeaderBuilder.build(compressed = encodeResult.compressed)
-        }
+        val headers = grpcHeaderBuilder.build(deviceBin = extraDeviceBin, compressed = encodeResult.compressed)
 
         val requestBuilder = Request.Builder()
             .url("${BiliConstants.BASE_URL_APP}/$endpoint")

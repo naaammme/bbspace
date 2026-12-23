@@ -65,7 +65,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
     )
 
     private val appContext = context.applicationContext
-    private val prefs = appContext.getSharedPreferences("device_info_cache", Context.MODE_PRIVATE)
+    private val prefs = appContext.getSharedPreferences(DEVICE_INFO_CACHE, Context.MODE_PRIVATE)
     private val displayMetrics = appContext.resources.displayMetrics
     private val sensorManager = appContext.getSystemService<SensorManager>()!!
 
@@ -80,7 +80,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
                 this.mid = mid.toString()
             }
             chid = BiliConstants.CHANNEL
-            fts = getStableLong("fts") { System.currentTimeMillis() / 1000 }
+            fts = deviceIdentity.firstRunTimeSeconds
             buvidLocal = deviceIdentity.fp
             first = 0
             proc = "tv.danmaku.bili"
@@ -202,7 +202,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
         return JSONObject().apply {
             put("DeviceType", "Android")
             put("Buvid", deviceIdentity.buvid)
-            put("fts", (System.currentTimeMillis() / 1000 - 30 * 24 * 3600).toString())
+            put("fts", deviceIdentity.firstRunTimeSeconds.toString())
             put("BuildHost", "android-build")
             put("BuildDisplay", deviceIdentity.buildId)
             put("BuildFingerprint", deviceIdentity.buildFingerprint)
@@ -390,7 +390,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
     }
 
     private fun buildDateUtc(): String {
-        return (System.currentTimeMillis() / 1000 - Random.nextInt(86400 * 30, 86400 * 365)).toString()
+        return Build.TIME.takeIf { it > 0L }?.div(1000)?.toString().orEmpty()
     }
 
     private fun readBattery(): Battery {

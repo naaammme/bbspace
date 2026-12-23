@@ -8,6 +8,7 @@ import bilibili.metadata.device.DeviceOuterClass
 import bilibili.metadata.fawkes.Fawkes
 import bilibili.metadata.locale.LocaleOuterClass
 import bilibili.metadata.network.NetworkOuterClass
+import com.bapis.bilibili.metadata.restriction.RestrictionOuterClass
 import com.google.protobuf.ByteString
 import com.naaammme.bbspace.core.common.BiliConstants
 import com.naaammme.bbspace.core.common.UserAgentBuilder
@@ -26,7 +27,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.ByteArrayInputStream
 import androidx.core.content.edit
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPInputStream
 import javax.crypto.Mac
@@ -34,7 +34,8 @@ import javax.crypto.spec.SecretKeySpec
 class TicketGenerator(
     context: Context,
     private val deviceIdentity: DeviceIdentity,
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val guestIdGenerator: GuestIdGenerator
 ) {
     companion object {
         private const val TAG = "TicketGenerator"
@@ -54,6 +55,14 @@ class TicketGenerator(
     private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val deviceInfoCollector = DeviceInfoCollector(context, deviceIdentity)
     private val backgroundRefreshing = AtomicBoolean(false)
+    private val restrictionBase64 by lazy {
+        val bytes = RestrictionOuterClass.Restriction.newBuilder()
+            .setMode(RestrictionOuterClass.ModeType.NORMAL)
+            .setTeenagersAge(-1)
+            .build()
+            .toByteArray()
+        Base64.encodeToString(bytes, Base64.NO_WRAP or Base64.NO_PADDING)
+    }
 
     suspend fun getOrRefresh(mid: Long = 0, accessKey: String = ""): String {
         val now = System.currentTimeMillis()
@@ -140,8 +149,9 @@ class TicketGenerator(
     }
 
     private suspend fun fetchFromServer(mid: Long, accessKey: String = ""): TicketResp {
+        val guestId = guestIdGenerator.getCachedGuestId()
         val fingerprintBytes = buildAndroidDeviceInfo(mid).toByteArray()
-        val deviceBytes = buildDeviceProtobuf()
+        val deviceBytes = buildDeviceProtobuf(guestId)
 
         val hmac = Mac.getInstance("HmacSHA256")
         hmac.init(SecretKeySpec(BiliConstants.HMAC_KEY.toByteArray(), "HmacSHA256"))
@@ -170,33 +180,43 @@ class TicketGenerator(
         val httpRequest = Request.Builder()
             .url("${BiliConstants.BASE_URL_APP}/$TICKET_ENDPOINT")
             .post(grpcFrame.toRequestBody(null))
-            .addHeader("content-type", "application/grpc")
+            .addHeader("accept", "*/*")
             .addHeader("accept-encoding", "gzip")
-            .addHeader(
-                "user-agent",
-                UserAgentBuilder.buildGrpcUserAgent(deviceIdentity.model, deviceIdentity.osVer)
-            )
-            .addHeader("x-bili-metadata-bin", Base64.encodeToString(metadataBytes, Base64.NO_WRAP or Base64.NO_PADDING))
-            .addHeader("x-bili-device-bin", Base64.encodeToString(deviceBytes, Base64.NO_WRAP or Base64.NO_PADDING))
-            .addHeader("x-bili-network-bin", Base64.encodeToString(networkBytes, Base64.NO_WRAP or Base64.NO_PADDING))
-            .addHeader("x-bili-locale-bin", Base64.encodeToString(localeBytes, Base64.NO_WRAP or Base64.NO_PADDING))
-            .addHeader("x-bili-fawkes-req-bin", Base64.encodeToString(fawkesBytes, Base64.NO_WRAP or Base64.NO_PADDING))
-            .addHeader("x-bili-restriction-bin", "")
-            .addHeader("x-bili-exps-bin", "")
-            .addHeader("x-bili-trace-id", TraceIdGenerator.generate())
-            .addHeader("x-bili-aurora-eid", if (mid > 0) AuroraEidGenerator.generate(mid) else "")
-            .addHeader("x-bili-mid", if (mid > 0) mid.toString() else "")
-            .addHeader("x-bili-aurora-zone", "")
-            .addHeader("x-bili-gaia-vtoken", "")
-            .addHeader("x-bili-ticket", oldTicket)
-            .addHeader("buvid", deviceIdentity.buvid)
-            .addHeader("env", BiliConstants.ENV)
             .addHeader("app-key", BiliConstants.APP_KEY_NAME)
             .apply {
                 if (accessKey.isNotEmpty()) {
                     addHeader("authorization", "identify_v1 $accessKey")
                 }
             }
+            .addHeader("bili-http-engine", "ignet")
+            .addHeader("buvid", deviceIdentity.buvid)
+            .addHeader("content-type", "application/grpc")
+            .addHeader("env", BiliConstants.ENV)
+            .addHeader("fp_local", deviceIdentity.fp)
+            .addHeader("fp_remote", deviceIdentity.fp)
+            .apply {
+                if (guestId.isNotEmpty()) {
+                    addHeader("guestid", guestId)
+                }
+            }
+            .addHeader("session_id", BiliSessionId.current)
+            .addHeader(
+                "user-agent",
+                UserAgentBuilder.buildGrpcUserAgent(deviceIdentity.model, deviceIdentity.osVer)
+            )
+            .addHeader("x-bili-aurora-eid", if (mid > 0) AuroraEidGenerator.generate(mid) else "")
+            .addHeader("x-bili-aurora-zone", "")
+            .addHeader("x-bili-device-bin", Base64.encodeToString(deviceBytes, Base64.NO_WRAP or Base64.NO_PADDING))
+            .addHeader("x-bili-exps-bin", "")
+            .addHeader("x-bili-fawkes-req-bin", Base64.encodeToString(fawkesBytes, Base64.NO_WRAP or Base64.NO_PADDING))
+            .addHeader("x-bili-gaia-vtoken", "")
+            .addHeader("x-bili-locale-bin", Base64.encodeToString(localeBytes, Base64.NO_WRAP or Base64.NO_PADDING))
+            .addHeader("x-bili-metadata-bin", Base64.encodeToString(metadataBytes, Base64.NO_WRAP or Base64.NO_PADDING))
+            .addHeader("x-bili-mid", if (mid > 0) mid.toString() else "")
+            .addHeader("x-bili-network-bin", Base64.encodeToString(networkBytes, Base64.NO_WRAP or Base64.NO_PADDING))
+            .addHeader("x-bili-restriction-bin", restrictionBase64)
+            .addHeader("x-bili-ticket", oldTicket)
+            .addHeader("x-bili-trace-id", TraceIdGenerator.generate())
             .build()
 
         val response = withContext(Dispatchers.IO) {
@@ -242,8 +262,7 @@ class TicketGenerator(
         }
     }
 
-    private fun buildDeviceProtobuf(): ByteArray {
-        val fts = System.currentTimeMillis() / 1000 - (30 * 24 * 3600)
+    private fun buildDeviceProtobuf(guestId: String): ByteArray {
         return DeviceOuterClass.Device.newBuilder().apply {
             appId = BiliConstants.APP_ID
             build = BiliConstants.BUILD
@@ -259,13 +278,18 @@ class TicketGenerator(
             fpRemote = deviceIdentity.fp
             versionName = BiliConstants.VERSION
             fp = deviceIdentity.fp
-            this.fts = fts
+            fts = deviceIdentity.firstRunTimeSeconds
+            if (guestId.isNotEmpty()) {
+                this.guestId = guestId
+            }
         }.build().toByteArray()
     }
 
     private fun buildMetadataProtobuf(accessKey: String = ""): ByteArray {
         return MetadataOuterClass.Metadata.newBuilder().apply {
-            this.accessKey = accessKey
+            if (accessKey.isNotEmpty()) {
+                this.accessKey = accessKey
+            }
             mobiApp = BiliConstants.MOBI_APP
             device = ""
             build = BiliConstants.BUILD
@@ -276,36 +300,42 @@ class TicketGenerator(
     }
 
     private fun buildNetworkProtobuf(): ByteArray {
+        val quality = NetworkOuterClass.NetQuality.newBuilder()
+            .setSuccessRate(-1.0f)
+            .build()
         return NetworkOuterClass.Network.newBuilder().apply {
             type = NetworkOuterClass.NetworkType.WIFI
             tf = NetworkOuterClass.TFType.TF_UNKNOWN
             oid = "46000"
+            this.quality = quality
         }.build().toByteArray()
     }
 
     private fun buildLocaleProtobuf(): ByteArray {
         val cLocale = LocaleOuterClass.LocaleIds.newBuilder()
             .setLanguage("zh")
+            .setScript("Hans")
             .setRegion("CN")
             .build()
         val sLocale = LocaleOuterClass.LocaleIds.newBuilder()
             .setLanguage("zh")
+            .setScript("Hans")
             .setRegion("CN")
             .build()
 
         return LocaleOuterClass.Locale.newBuilder().apply {
             this.cLocale = cLocale
             this.sLocale = sLocale
-            timezone = ""
+            timezone = "Asia/Shanghai"
+            utcOffset = "+08:00"
         }.build().toByteArray()
     }
 
     private fun buildFawkesProtobuf(): ByteArray {
-        val sessionId = UUID.randomUUID().toString().replace("-", "").substring(0, 8)
         return Fawkes.FawkesReq.newBuilder().apply {
             appkey = BiliConstants.APP_KEY_NAME
             env = BiliConstants.ENV
-            this.sessionId = sessionId
+            sessionId = BiliSessionId.current
         }.build().toByteArray()
     }
 

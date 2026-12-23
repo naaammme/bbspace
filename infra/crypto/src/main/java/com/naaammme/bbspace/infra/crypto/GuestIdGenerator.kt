@@ -36,7 +36,10 @@ class GuestIdGenerator(
         private const val AES_LETTER = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     }
 
+    private val prefs = context.getSharedPreferences("guest_info", Context.MODE_PRIVATE)
     private var rsaPublicKey: String? = null
+    @Volatile
+    private var cachedGuestId: String? = null
     @Volatile
     private var loginDeviceMetaCache: CachedLoginDeviceMeta? = null
     private val deviceInfoCollector = DeviceInfoCollector(context, deviceIdentity)
@@ -104,7 +107,7 @@ class GuestIdGenerator(
                 .post(requestBody)
                 .addHeader("fp_local", deviceIdentity.fp)
                 .addHeader("fp_remote", deviceIdentity.fp)
-                .addHeader("session_id", BiliSessionId.header())
+                .addHeader("session_id", BiliSessionId.current)
                 .addHeader("buvid", deviceIdentity.buvid)
                 .addHeader("env", BiliConstants.ENV)
                 .addHeader("app-key", BiliConstants.APP_KEY_NAME)
@@ -129,6 +132,7 @@ class GuestIdGenerator(
 
                         if (json.getInt("code") == 0) {
                             val guestId = json.getJSONObject("data").getLong("guest_id").toString()
+                            if (!isValidGuestId(guestId)) return@withContext null
                             Logger.d(TAG) { "成功获取 guestid: $guestId" }
                             guestId
                         } else {
@@ -158,16 +162,15 @@ class GuestIdGenerator(
      * guestId 应该永久保存，除非重新安装应用
      */
     suspend fun getOrGenerateGuestId(ticket: String = ""): String {
-        val prefs = context.getSharedPreferences("guest_info", Context.MODE_PRIVATE)
-        val cached = prefs.getString("guest_id", null)
-
-        if (!cached.isNullOrEmpty()) {
+        val cached = getCachedGuestId()
+        if (cached.isNotEmpty()) {
             Logger.d(TAG) { "使用缓存的 guestid: $cached" }
             return cached
         }
 
         val guestId = getGuestId(ticket)
         if (guestId != null) {
+            cachedGuestId = guestId
             prefs.edit()
                 .putString("guest_id", guestId)
                 .putLong("cache_time", System.currentTimeMillis())
@@ -176,38 +179,34 @@ class GuestIdGenerator(
             return guestId
         }
 
-        val fallback = System.currentTimeMillis().toString()
-        Logger.w(TAG) { "获取 guestid 失败，使用备用值: $fallback" }
-        return fallback
+        Logger.w(TAG) { "获取 guestid 失败" }
+        return ""
     }
 
     fun clearSession() {
-        context.getSharedPreferences("guest_info", Context.MODE_PRIVATE).edit()
-            .remove("session_id")
+        prefs.edit()
             .remove("login_session_id")
             .apply()
         loginDeviceMetaCache = null
     }
 
     fun getCachedGuestId(): String {
-        return context.getSharedPreferences("guest_info", Context.MODE_PRIVATE)
-            .getString("guest_id", "") ?: ""
-    }
-
-    fun getCachedSessionId(): String {
-        return context.getSharedPreferences("guest_info", Context.MODE_PRIVATE)
-            .getString("session_id", "") ?: ""
+        cachedGuestId?.let { return it }
+        val stored = prefs.getString("guest_id", null)
+        val valid = if (isValidGuestId(stored)) stored!! else ""
+        if (stored != null && valid.isEmpty()) {
+            prefs.edit().remove("guest_id").apply()
+        }
+        cachedGuestId = valid
+        return valid
     }
 
     fun getCachedLoginSessionId(): String {
-        return context.getSharedPreferences("guest_info", Context.MODE_PRIVATE)
-            .getString("login_session_id", "") ?: ""
+        return prefs.getString("login_session_id", "") ?: ""
     }
 
-    fun saveSession(guestId: String, sessionId: String, loginSessionId: String = "") {
-        context.getSharedPreferences("guest_info", Context.MODE_PRIVATE).edit().apply {
-            putString("guest_id", guestId)
-            putString("session_id", sessionId)
+    fun saveLoginSession(loginSessionId: String) {
+        prefs.edit().apply {
             if (loginSessionId.isNotEmpty()) {
                 putString("login_session_id", loginSessionId)
             }
@@ -215,8 +214,8 @@ class GuestIdGenerator(
         }
     }
 
-    fun generateNewSessionId(): String {
-        return BiliSessionId.header()
+    private fun isValidGuestId(value: String?): Boolean {
+        return !value.isNullOrEmpty() && value != "0" && value != "-2"
     }
 
     fun generateNewLoginSessionId(): String {

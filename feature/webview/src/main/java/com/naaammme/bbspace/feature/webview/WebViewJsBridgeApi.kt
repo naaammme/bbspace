@@ -3,8 +3,8 @@ package com.naaammme.bbspace.feature.webview
 import com.naaammme.bbspace.core.auth.AuthRepository
 import com.naaammme.bbspace.core.auth.WebViewCookies
 import com.naaammme.bbspace.core.common.BiliConstants
+import com.naaammme.bbspace.infra.crypto.BiliSessionId
 import com.naaammme.bbspace.infra.crypto.DeviceIdentity
-import com.naaammme.bbspace.infra.crypto.GuestIdGenerator
 import com.naaammme.bbspace.infra.crypto.LegalRegionCache
 import com.naaammme.bbspace.infra.crypto.RegionCodeCache
 import com.naaammme.bbspace.infra.network.BiliHeaderBuilder
@@ -42,7 +42,6 @@ class WebViewJsBridgeApi @Inject constructor(
     okHttpClient: OkHttpClient,
     private val headerBuilder: BiliHeaderBuilder,
     private val deviceIdentity: DeviceIdentity,
-    private val guestIdGenerator: GuestIdGenerator,
     private val regionCodeCache: RegionCodeCache,
     private val legalRegionCache: LegalRegionCache,
     private val webViewCookies: WebViewCookies,
@@ -108,7 +107,7 @@ class WebViewJsBridgeApi @Inject constructor(
             .put("fingerprint", deviceIdentity.fp)
             .put("deviceName", deviceName)
             .put("devicePlatform", devicePlatform)
-            .put("sessionID", guestIdGenerator.getCachedSessionId())
+            .put("sessionID", BiliSessionId.current)
             .put("isPad", false)
             .put("extra", JSONObject())
             .put("containerStartTime", -1L)

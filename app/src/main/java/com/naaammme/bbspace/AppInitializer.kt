@@ -4,6 +4,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.naaammme.bbspace.core.common.AuthProvider
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
 import com.naaammme.bbspace.core.settings.SystemPrefs
@@ -43,6 +44,7 @@ class AppInitializer @Inject constructor(
     private val gaiaReporter: GaiaReporter,
     private val systemPrefs: SystemPrefs,
     private val playbackPrefs: PlaybackPrefs,
+    private val authProvider: AuthProvider,
     private val authRepository: AuthRepository,
     private val cacheManager: CacheManager,
     private val playbackOwnership: PlaybackOwnership,
@@ -88,7 +90,10 @@ class AppInitializer @Inject constructor(
 
                     playbackPrefs.needTrial.set(false)
 
-                    val ticket = ticketGenerator.getOrRefresh()
+                    val ticket = ticketGenerator.getOrRefresh(
+                        mid = authProvider.mid,
+                        accessKey = authProvider.accessToken
+                    )
                     Logger.d(TAG) { "Ticket 初始化完成: ${if (ticket.isEmpty()) "空" else "已缓存"}" }
 
                     val remoteBuvid = buvidFetcher.fetchAndUpdate()
@@ -107,13 +112,7 @@ class AppInitializer @Inject constructor(
                     Logger.d(TAG) { "冷启动数据获取完成: IP=${coldStartData.ipInfo?.addr}" }
 
                     val guestId = guestIdGenerator.getOrGenerateGuestId(ticket)
-                    Logger.d(TAG) { "GuestId 初始化完成: $guestId" }
-
-                    if (cacheManager.sessionId.isEmpty()) {
-                        val sessionId = cacheManager.generateSessionId()
-                        cacheManager.saveSession(guestId, sessionId, "")
-                        Logger.d(TAG) { "SessionId 初始化完成: $sessionId" }
-                    }
+                    Logger.d(TAG) { "GuestId 初始化完成: $guestId, SessionId: ${cacheManager.sessionId}" }
 
                     if (!systemPrefs.blockGaia.get()) {
                         gaiaReporter.reportIfNeeded()

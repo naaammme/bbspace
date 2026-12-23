@@ -14,6 +14,8 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.random.Random
 
+internal const val DEVICE_INFO_CACHE = "device_info_cache"
+
 /**
  * 设备身份生成器
  * 生成本地 buvid: DRM ID(XU) > MAC(XY) > Android ID(XX) > UUID(XW)
@@ -44,6 +46,13 @@ class DeviceIdentity(context: Context) {
         get() = remoteBuvid.ifEmpty { localBuvid }
 
     val fp: String
+
+    val firstRunTimeSeconds: Long by lazy {
+        val cache = appContext.getSharedPreferences(DEVICE_INFO_CACHE, Context.MODE_PRIVATE)
+        cache.getLong("fts", 0L).takeIf { it > 0L } ?: (System.currentTimeMillis() / 1000).also { seconds ->
+            cache.edit { putLong("fts", seconds) }
+        }
+    }
 
     init {
         mac = prefs.getString("mac", null) ?: getRealMac().also { save("mac", it) }

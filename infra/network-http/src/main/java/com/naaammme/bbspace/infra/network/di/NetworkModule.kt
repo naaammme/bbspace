@@ -69,9 +69,10 @@ object NetworkModule {
     fun provideTicketGenerator(
         @ApplicationContext context: Context,
         deviceIdentity: DeviceIdentity,
-        okHttpClient: OkHttpClient
+        okHttpClient: OkHttpClient,
+        guestIdGenerator: GuestIdGenerator
     ): TicketGenerator {
-        return TicketGenerator(context, deviceIdentity, okHttpClient)
+        return TicketGenerator(context, deviceIdentity, okHttpClient, guestIdGenerator)
     }
 
     @Provides

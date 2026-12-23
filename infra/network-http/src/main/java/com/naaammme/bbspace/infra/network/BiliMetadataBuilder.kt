@@ -6,6 +6,7 @@ import bilibili.metadata.device.DeviceOuterClass
 import bilibili.metadata.fawkes.Fawkes
 import bilibili.metadata.locale.LocaleOuterClass
 import bilibili.metadata.network.NetworkOuterClass
+import com.bapis.bilibili.metadata.restriction.RestrictionOuterClass
 import com.naaammme.bbspace.core.common.BiliConstants
 import com.naaammme.bbspace.infra.crypto.BiliSessionId
 import com.naaammme.bbspace.infra.crypto.DeviceIdentity
@@ -16,16 +17,16 @@ import javax.inject.Singleton
 class BiliMetadataBuilder @Inject constructor(
     private val deviceIdentity: DeviceIdentity
 ) {
-    private val fawkesBytes by lazy {
-        val sessionId = BiliSessionId.header()
-        Fawkes.FawkesReq.newBuilder().apply {
+    val fawkesBase64 by lazy {
+        val bytes = Fawkes.FawkesReq.newBuilder().apply {
             appkey = BiliConstants.APP_KEY_NAME
             env = BiliConstants.ENV
-            this.sessionId = sessionId
+            sessionId = BiliSessionId.current
         }.build().toByteArray()
+        Base64.encodeToString(bytes, BASE64_FLAGS)
     }
 
-    private val localeBytes by lazy {
+    val localeBase64 by lazy {
         val cLocale = LocaleOuterClass.LocaleIds.newBuilder()
             .setLanguage("zh")
             .setScript("Hans")
@@ -37,37 +38,37 @@ class BiliMetadataBuilder @Inject constructor(
             .setRegion("CN")
             .build()
 
-        LocaleOuterClass.Locale.newBuilder().apply {
+        val bytes = LocaleOuterClass.Locale.newBuilder().apply {
             this.cLocale = cLocale
             this.sLocale = sLocale
             timezone = "Asia/Shanghai"
             utcOffset = "+08:00"
         }.build().toByteArray()
+        Base64.encodeToString(bytes, BASE64_FLAGS)
     }
 
-    private val networkBytes by lazy {
+    // TODO 动态化 type用ConnectivityManager检测WiFi或蜂窝 oid用TelephonyManager.getNetworkOperator读运营商 cellular读蜂窝代数 tf等免流模块实现后接入
+    val networkBase64 by lazy {
         val quality = NetworkOuterClass.NetQuality.newBuilder()
             .setSuccessRate(-1.0f)
             .build()
 
-        NetworkOuterClass.Network.newBuilder().apply {
+        val bytes = NetworkOuterClass.Network.newBuilder().apply {
             type = NetworkOuterClass.NetworkType.WIFI
             tf = NetworkOuterClass.TFType.TF_UNKNOWN
             oid = "46000"
             this.quality = quality
         }.build().toByteArray()
+        Base64.encodeToString(bytes, BASE64_FLAGS)
     }
 
-    private val localeBase64 by lazy {
-        Base64.encodeToString(localeBytes, BASE64_FLAGS)
-    }
-
-    private val fawkesBase64 by lazy {
-        Base64.encodeToString(fawkesBytes, BASE64_FLAGS)
-    }
-
-    private val networkBase64 by lazy {
-        Base64.encodeToString(networkBytes, BASE64_FLAGS)
+    val restrictionBase64 by lazy {
+        val bytes = RestrictionOuterClass.Restriction.newBuilder()
+            .setMode(RestrictionOuterClass.ModeType.NORMAL)
+            .setTeenagersAge(-1)
+            .build()
+            .toByteArray()
+        Base64.encodeToString(bytes, BASE64_FLAGS)
     }
 
     fun buildMetadata(accessKey: String = ""): ByteArray {
@@ -84,8 +85,7 @@ class BiliMetadataBuilder @Inject constructor(
         }.build().toByteArray()
     }
 
-    fun buildDevice(): ByteArray {
-        val fts = System.currentTimeMillis() / 1000 - (30 * 24 * 3600)
+    fun buildDevice(guestId: String): ByteArray {
         return DeviceOuterClass.Device.newBuilder().apply {
             appId = BiliConstants.APP_ID
             build = BiliConstants.BUILD
@@ -101,24 +101,12 @@ class BiliMetadataBuilder @Inject constructor(
             fpRemote = deviceIdentity.fp
             versionName = BiliConstants.VERSION
             fp = deviceIdentity.fp
-            this.fts = fts
+            fts = deviceIdentity.firstRunTimeSeconds
+            if (guestId.isNotEmpty()) {
+                this.guestId = guestId
+            }
         }.build().toByteArray()
     }
-    fun buildLocale(): ByteArray {
-        return localeBytes
-    }
-
-    fun buildLocaleBase64(): String = localeBase64
-
-    fun buildFawkes(): ByteArray = fawkesBytes
-
-    fun buildFawkesBase64(): String = fawkesBase64
-
-    // TODO 动态化 type用ConnectivityManager检测WiFi或蜂窝 oid用TelephonyManager.getNetworkOperator读运营商 cellular读蜂窝代数 tf等免流模块实现后接入
-    fun buildNetwork(): ByteArray = networkBytes
-
-    fun buildNetworkBase64(): String = networkBase64
-
     private companion object {
         const val BASE64_FLAGS = Base64.NO_WRAP or Base64.NO_PADDING
     }

@@ -7,12 +7,12 @@ import java.util.UUID
 import kotlin.random.Random
 
 object BiliSessionId {
+    private val HEX = "0123456789abcdef".toCharArray()
     private val secureRandom = SecureRandom()
 
-    fun header(): String {
-        val bytes = ByteArray(4)
-        secureRandom.nextBytes(bytes)
-        return bytes.joinToString("") { "%02x".format(it) }
+    /** 进程级 8 位小写 hex session_id，对齐官方 DefaultApps.getSessionId()。 */
+    val current: String by lazy {
+        ByteArray(4).also { secureRandom.nextBytes(it) }.toHex()
     }
 
     fun view(buvid: String): String {
@@ -40,6 +40,4 @@ object BiliSessionId {
         }
         return String(out)
     }
-
-    private val HEX = "0123456789abcdef".toCharArray()
 }

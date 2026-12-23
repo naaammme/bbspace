@@ -66,7 +66,7 @@ class BuvidFetcher(
             .addHeader("content-type", "application/x-www-form-urlencoded; charset=utf-8")
             .addHeader("env", BiliConstants.ENV)
             .addHeader("fp_local", deviceIdentity.fp)
-            .addHeader("session_id", BiliSessionId.header())
+            .addHeader("session_id", BiliSessionId.current)
             .addHeader("user-agent", UserAgentBuilder.buildRestfulUserAgent(deviceIdentity.model, deviceIdentity.osVer))
             .addHeader("x-bili-locale-bin", Base64.encodeToString(localeBytes, Base64.NO_WRAP or Base64.NO_PADDING))
             .addHeader("x-bili-redirect", "1")

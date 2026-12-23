@@ -4,6 +4,7 @@ import android.content.Context
 import com.naaammme.bbspace.infra.crypto.RegionCodeCache
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.infra.coldstart.ColdStartClient
+import com.naaammme.bbspace.infra.crypto.BiliSessionId
 import com.naaammme.bbspace.infra.crypto.DeviceIdentity
 import com.naaammme.bbspace.infra.crypto.GuestIdGenerator
 import com.naaammme.bbspace.infra.crypto.TicketGenerator
@@ -26,17 +27,16 @@ class CacheManager @Inject constructor(
         private const val TAG = "CacheManager"
     }
 
-    // ── 会话信息（转发到 GuestIdGenerator）──
+    // ── 会话信息 ──
 
     val guestId: String get() = guestIdGenerator.getCachedGuestId()
-    val sessionId: String get() = guestIdGenerator.getCachedSessionId()
+    val sessionId: String get() = BiliSessionId.current
     val loginSessionId: String get() = guestIdGenerator.getCachedLoginSessionId()
 
-    fun generateSessionId(): String = guestIdGenerator.generateNewSessionId()
     fun generateLoginSessionId(): String = guestIdGenerator.generateNewLoginSessionId()
 
-    fun saveSession(guestId: String, sessionId: String, loginSessionId: String) {
-        guestIdGenerator.saveSession(guestId, sessionId, loginSessionId)
+    fun saveLoginSession(loginSessionId: String) {
+        guestIdGenerator.saveLoginSession(loginSessionId)
     }
 
     fun clearSession() {

@@ -267,10 +267,9 @@ class AuthRepository @Inject constructor(
 
     suspend fun getQrCode(): Result<QrCodeData> = runCatching {
         val guestId = cacheManager.guestId
-        val sessionId = cacheManager.sessionId
 
         val loginSessionId = cacheManager.generateLoginSessionId()
-        cacheManager.saveSession(guestId, sessionId, loginSessionId)
+        cacheManager.saveLoginSession(loginSessionId)
 
         val ts = System.currentTimeMillis() / 1000
         val json = restClient.postSigned(

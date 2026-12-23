@@ -5,6 +5,7 @@ import com.naaammme.bbspace.core.common.BiliConstants
 import com.naaammme.bbspace.core.common.UserAgentBuilder
 import com.naaammme.bbspace.infra.crypto.RegionCodeCache
 import com.naaammme.bbspace.infra.crypto.AuroraEidGenerator
+import com.naaammme.bbspace.infra.crypto.BiliSessionId
 import com.naaammme.bbspace.infra.crypto.DeviceIdentity
 import com.naaammme.bbspace.infra.crypto.GuestIdGenerator
 import com.naaammme.bbspace.infra.crypto.LegalRegionCache
@@ -46,15 +47,12 @@ class BiliHeaderBuilder @Inject constructor(
             if (guestId.isNotEmpty()) {
                 put("guestid", guestId)
             }
-            val sessionId = guestIdGenerator.getCachedSessionId()
-            if (sessionId.isNotEmpty()) {
-                put("session_id", sessionId)
-            }
+            put("session_id", BiliSessionId.current)
             put("user-agent", userAgent)
             if (mid > 0) {
                 put("x-bili-aurora-eid", AuroraEidGenerator.generate(mid))
             }
-            put("x-bili-locale-bin", metadataBuilder.buildLocaleBase64())
+            put("x-bili-locale-bin", metadataBuilder.localeBase64)
             put("x-bili-metadata-ip-region", regionCodeCache.get())
             val legalRegion = legalRegionCache.get()
             if (mid > 0 && legalRegion.isNotEmpty()) {
@@ -63,7 +61,7 @@ class BiliHeaderBuilder @Inject constructor(
             if (mid > 0) {
                 put("x-bili-mid", mid.toString())
             }
-            put("x-bili-network-bin", metadataBuilder.buildNetworkBase64())
+            put("x-bili-network-bin", metadataBuilder.networkBase64)
             val ticket = ticketGenerator.getTicketForHeader(mid, authProvider.accessToken)
             if (ticket.isNotEmpty()) {
                 put("x-bili-ticket", ticket)
