@@ -1,5 +1,8 @@
 package com.naaammme.bbspace.feature.download
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -35,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -230,6 +234,7 @@ private fun QueueTab(
     val tasks = state.tasks.sortedWith(
         compareBy<VideoDownloadTask>({ taskOrder(it) }, { it.id })
     )
+    var actionTaskId by remember { mutableStateOf<Long?>(null) }
     var pendingDelete by remember { mutableStateOf<VideoDownloadTask?>(null) }
 
     LazyColumn(
@@ -251,17 +256,28 @@ private fun QueueTab(
                 items = tasks,
                 key = { it.id }
             ) { task ->
+                val exporting = state.export.taskId == task.id
                 TaskCard(
                     task = task,
-                    onPauseTask = onPauseTask,
-                    onResumeTask = onResumeTask,
-                    onDeleteTask = { pendingDelete = task },
-                    onExportTask = onExportTask,
-                    export = state.export,
-                    onOpenPlayer = onOpenPlayer
+                    exporting = exporting,
+                    exportProgress = state.export.progress.takeIf { exporting },
+                    onOpenPlayer = onOpenPlayer,
+                    onLongPress = { actionTaskId = task.id }
                 )
             }
         }
+    }
+
+    actionTaskId?.let { id -> tasks.firstOrNull { it.id == id } }?.let { task ->
+        TaskActionDialog(
+            task = task,
+            export = state.export,
+            onDismiss = { actionTaskId = null },
+            onPauseTask = onPauseTask,
+            onResumeTask = onResumeTask,
+            onExportTask = onExportTask,
+            onDeleteTask = { pendingDelete = it }
+        )
     }
 
     pendingDelete?.let { task ->
@@ -411,40 +427,25 @@ private fun QualityCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TaskCard(
     task: VideoDownloadTask,
-    onPauseTask: (Long) -> Unit,
-    onResumeTask: (Long) -> Unit,
-    onDeleteTask: (Long) -> Unit,
-    onExportTask: (VideoDownloadTask) -> Unit,
-    export: DownloadExportState,
-    onOpenPlayer: (Long) -> Unit
+    exporting: Boolean,
+    exportProgress: Int?,
+    onOpenPlayer: (Long) -> Unit,
+    onLongPress: () -> Unit
 ) {
-    val canToggle = task.status != VideoDownloadTaskStatus.DONE &&
-            task.status != VideoDownloadTaskStatus.FAILED
-    val exporting = export.taskId == task.id
-    val exportProgress = export.progress.takeIf { exporting }
-    val exportEnabled = export.taskId == null
-
-    @Composable
-    fun DeleteButton(modifier: Modifier) {
-        OutlinedButton(
-            onClick = { onDeleteTask(task.id) },
-            modifier = modifier
-        ) {
-            Text("删除")
-        }
-    }
-
-    Card(
-        onClick = { onOpenPlayer(task.id) },
-        enabled = task.isPlayable,
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Card(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = { if (task.isPlayable) onOpenPlayer(task.id) },
+                    onLongClick = onLongPress,
+                    onLongClickLabel = "更多操作"
+                )
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -509,56 +510,18 @@ private fun TaskCard(
 
                 else -> Unit
             }
-            if (canToggle) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (task.status == VideoDownloadTaskStatus.PAUSED) {
-                        Button(
-                            onClick = { onResumeTask(task.id) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("继续")
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = { onPauseTask(task.id) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("暂停")
-                        }
-                    }
-                    DeleteButton(Modifier.weight(1f))
-                }
-            } else if (task.status == VideoDownloadTaskStatus.DONE && task.isPlayable) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = { onExportTask(task) },
-                        enabled = exportEnabled,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            if (exporting) {
-                                exportProgress?.let { "导出中 $it%" } ?: "导出中"
-                            } else {
-                                "导出"
-                            }
-                        )
-                    }
-                    DeleteButton(Modifier.weight(1f))
-                }
+            if (exporting) {
+                Text(
+                    text = exportProgress?.let { "导出中 $it%" } ?: "导出中",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 exportProgress?.let { progress ->
                     LinearProgressIndicator(
                         progress = { progress.coerceIn(0, 100) / 100f },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-            } else {
-                DeleteButton(Modifier.fillMaxWidth())
             }
             task.error?.takeIf(String::isNotBlank)?.let { message ->
                 Text(
@@ -569,6 +532,81 @@ private fun TaskCard(
             }
         }
     }
+}
+
+@Composable
+private fun TaskActionDialog(
+    task: VideoDownloadTask,
+    export: DownloadExportState,
+    onDismiss: () -> Unit,
+    onPauseTask: (Long) -> Unit,
+    onResumeTask: (Long) -> Unit,
+    onExportTask: (VideoDownloadTask) -> Unit,
+    onDeleteTask: (VideoDownloadTask) -> Unit
+) {
+    val canToggle = task.status != VideoDownloadTaskStatus.DONE &&
+            task.status != VideoDownloadTaskStatus.FAILED
+    val exporting = export.taskId == task.id
+    val exportProgress = export.progress.takeIf { exporting }
+    val exportEnabled = export.taskId == null
+
+    val options = buildList<Triple<String, Boolean, () -> Unit>> {
+        if (canToggle) {
+            if (task.status == VideoDownloadTaskStatus.PAUSED) {
+                add(Triple("继续", true) { onResumeTask(task.id) })
+            } else {
+                add(Triple("暂停", true) { onPauseTask(task.id) })
+            }
+        } else if (task.status == VideoDownloadTaskStatus.DONE && task.isPlayable) {
+            val label = if (exporting) {
+                exportProgress?.let { "导出中 $it%" } ?: "导出中"
+            } else {
+                "导出"
+            }
+            add(Triple(label, exportEnabled) { onExportTask(task) })
+        }
+        add(Triple("删除", true) { onDeleteTask(task) })
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = task.title,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                options.forEachIndexed { index, (label, enabled, action) ->
+                    val isDelete = index == options.lastIndex
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = when {
+                            !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                            isDelete -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable(enabled = enabled) {
+                                onDismiss()
+                                action()
+                            }
+                            .padding(horizontal = 4.dp, vertical = 12.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消")
+            }
+        }
+    )
 }
 
 private fun taskOrder(task: VideoDownloadTask): Int {

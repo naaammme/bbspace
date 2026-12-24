@@ -67,11 +67,12 @@ internal class HistoryNameViewModel : ViewModel() {
         val state = _uiState.value
         val trimmed = state.input.trim()
         val uid = if (state.tab == HistoryNameTab.UID_TO_NAME) {
-            trimmed.takeIf { it.length in 1..16 && it.all(Char::isDigit) }
+            trimmed.filter { it in '0'..'9' }
+                .takeIf { it.length in 1..16 }
                 ?.toLongOrNull()
                 ?.takeIf { it > 0L }
                 ?: run {
-                    _uiState.update { it.copy(error = "请输入 1~16 位纯数字 UID") }
+                    _uiState.update { it.copy(error = "请输入包含 1~16 位数字的 UID") }
                     return
                 }
         } else {

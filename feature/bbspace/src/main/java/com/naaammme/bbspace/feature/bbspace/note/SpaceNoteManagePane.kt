@@ -1,5 +1,7 @@
 package com.naaammme.bbspace.feature.bbspace.note
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -126,6 +128,7 @@ internal fun SpaceNoteManagePane(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SpaceNoteCard(
     item: SpaceNoteEntity,
@@ -135,12 +138,16 @@ private fun SpaceNoteCard(
     val displayName = item.name.ifBlank { "UID ${item.uid}" }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onOpenSpace
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .combinedClickable(
+                    onClick = onOpenSpace,
+                    onLongClick = onDelete,
+                    onLongClickLabel = "删除备注"
+                )
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -171,9 +178,6 @@ private fun SpaceNoteCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-                TextButton(onClick = onDelete) {
-                    Text("删除")
                 }
             }
 

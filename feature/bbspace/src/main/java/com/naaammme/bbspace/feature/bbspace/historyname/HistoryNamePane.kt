@@ -82,7 +82,7 @@ internal fun HistoryNamePane(
                 value = state.input,
                 onValueChange = vm::updateInput,
                 placeholder = when (state.tab) {
-                    HistoryNameTab.UID_TO_NAME -> "输入纯数字 UID"
+                    HistoryNameTab.UID_TO_NAME -> "输入 UID"
                     HistoryNameTab.NAME_TO_UID -> "输入历史昵称"
                 },
                 modifier = Modifier.weight(1f),
