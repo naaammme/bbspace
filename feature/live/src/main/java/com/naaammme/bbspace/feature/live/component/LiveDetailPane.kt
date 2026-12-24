@@ -1,10 +1,13 @@
 package com.naaammme.bbspace.feature.live.component
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -27,23 +30,28 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,13 +60,11 @@ import com.naaammme.bbspace.core.model.LivePlaybackViewState
 import com.naaammme.bbspace.core.model.LiveRoomMessage
 import com.naaammme.bbspace.core.model.LiveRoomSessionState
 import com.naaammme.bbspace.feature.live.toUiMessage
-import java.text.DateFormat
-import java.util.Date
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
+
+private const val MAX_UNREAD_BADGE = 999
 
 @Composable
 internal fun LiveDetailPane(
@@ -76,11 +82,16 @@ internal fun LiveDetailPane(
             .padding(start = horizontalPad, end = horizontalPad, top = 12.dp, bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        LiveDetailMessageList(
-            playbackState = playbackState,
-            roomSessionState = roomSessionState,
-            modifier = Modifier.weight(1f)
-        )
+        key(roomId) {
+            LiveDetailMessageList(
+                roomId = roomId,
+                playbackState = playbackState,
+                roomSessionState = roomSessionState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+        }
 
         key(roomId) {
             LiveDanmakuInputBar(
@@ -90,31 +101,6 @@ internal fun LiveDetailPane(
         }
     }
 }
-
-private fun androidx.compose.foundation.lazy.LazyListScope.liveMessageItems(
-    messages: List<LiveRoomMessage>,
-    timeFmt: DateFormat
-) {
-    items(
-        items = messages,
-        key = { it.msgId ?: "live_msg_${it.localId}" },
-        contentType = { "live_message" }
-    ) { msg ->
-        val timeText = remember(msg.sendTimeMs) {
-            if (msg.sendTimeMs <= 0L) {
-                "--:--"
-            } else {
-                timeFmt.format(Date(msg.sendTimeMs))
-            }
-        }
-        LiveMessageCard(
-            message = msg,
-            timeText = timeText
-        )
-    }
-}
-
-private const val AUTO_SCROLL_COALESCE_MS = 80L
 
 @Composable
 private fun LiveErrorSection(errors: List<String>) {
@@ -132,132 +118,154 @@ private fun LiveErrorSection(errors: List<String>) {
 }
 
 @Composable
-private fun LiveMessageCard(
-    message: LiveRoomMessage,
-    timeText: String
-) {
-    val user = message.user
-    val headText = remember(
-        user?.name,
-        message.medal?.name,
-        message.medal?.level
+private fun LiveDanmakuBubble(message: LiveRoomMessage) {
+    val medalColor = MaterialTheme.colorScheme.tertiary
+    val nameColor = MaterialTheme.colorScheme.primary
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    val medalFontSize = MaterialTheme.typography.labelSmall.fontSize
+    val styledText = remember(
+        message,
+        medalColor,
+        nameColor,
+        contentColor,
+        medalFontSize
     ) {
-        listOfNotNull(
-            user?.name?.takeIf(String::isNotBlank),
-            message.medal?.let { "${it.name} ${it.level}" }
-        ).joinToString(" · ").ifBlank { "匿名用户" }
-    }
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.medium
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = headText,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = timeText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        val userName = message.user?.name?.takeIf(String::isNotBlank) ?: "匿名用户"
+        val medal = message.medal
+        buildAnnotatedString {
+            if (medal != null) {
+                withStyle(
+                    SpanStyle(
+                        color = medalColor,
+                        fontSize = medalFontSize,
+                        fontWeight = FontWeight.Medium
+                    )
+                ) {
+                    append("[${medal.name} ${medal.level}] ")
+                }
             }
-
-            Text(
-                text = message.content,
-                style = MaterialTheme.typography.bodyMedium
-            )
+            withStyle(
+                SpanStyle(
+                    color = nameColor,
+                    fontWeight = FontWeight.Medium
+                )
+            ) {
+                append(userName)
+                append("：")
+            }
+            withStyle(SpanStyle(color = contentColor)) {
+                append(message.content)
+            }
         }
+    }
+    Box(
+        modifier = Modifier
+            .background(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = MaterialTheme.shapes.large
+            )
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text = styledText,
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}
+
+@Composable
+private fun LiveUnreadBadge(
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (count <= 0) return
+    Box(
+        modifier = modifier
+            .padding(bottom = 4.dp)
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = if (count >= MAX_UNREAD_BADGE) "999+ 条新弹幕" else "$count 条新弹幕",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer
+        )
     }
 }
 
 @Composable
 private fun LiveDetailMessageList(
+    roomId: Long,
     playbackState: LivePlaybackViewState,
     roomSessionState: StateFlow<LiveRoomSessionState>,
     modifier: Modifier = Modifier
 ) {
     val roomSession by roomSessionState.collectAsStateWithLifecycle()
-    val timeFmt = remember {
-        DateFormat.getTimeInstance(DateFormat.SHORT)
-    }
+    val fromRoom = roomSession.roomId == roomId
+    val messages = if (fromRoom) roomSession.messages else emptyList()
+    val lastError = if (fromRoom) roomSession.lastError else null
     val listState = rememberLazyListState()
-    val messages = roomSession.messages
+    val scope = rememberCoroutineScope()
+    val atBottom by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    val latestId = messages.lastOrNull()?.localId ?: 0L
+    var lastSeenId by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(atBottom, latestId) {
+        if (atBottom || latestId < lastSeenId) lastSeenId = latestId
+    }
+    val unreadCount = if (atBottom) 0 else messages.count { it.localId > lastSeenId }
+
     val errorMessages = remember(
         playbackState.error,
         playbackState.playerError,
-        roomSession.lastError
+        lastError
     ) {
         listOfNotNull(
             playbackState.error?.toUiMessage(),
             playbackState.playerError?.takeIf(String::isNotBlank),
-            roomSession.lastError?.takeIf(String::isNotBlank)
+            lastError?.takeIf(String::isNotBlank)
         )
     }
-    var followNew by remember { mutableStateOf(true) }
-    val currentMessages by rememberUpdatedState(messages)
 
-    LaunchedEffect(listState) {
-        snapshotFlow { currentMessages.lastOrNull()?.localId }
-            .conflate()
-            .collect { id ->
-                if (id != null && followNew) {
-                    delay(AUTO_SCROLL_COALESCE_MS)
-                    if (!followNew || listState.isScrollInProgress) return@collect
-                    val total = listState.layoutInfo.totalItemsCount
-                    if (total > 0) {
-                        listState.scrollToItem(total - 1)
-                    }
+    Box(modifier = modifier) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            reverseLayout = true,
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)
+        ) {
+            item(key = "bottom_anchor", contentType = "anchor") {
+                Box(modifier = Modifier)
+            }
+
+            if (messages.isEmpty() && playbackState.playbackSource != null && playbackState.error == null) {
+                item(key = "empty_msg", contentType = "state") {
+                    StateMessageCard(text = "暂时还没有收到弹幕")
+                }
+            } else if (messages.isNotEmpty()) {
+                items(
+                    items = messages.asReversed(),
+                    key = { it.localId },
+                    contentType = { "live_message" }
+                ) { message ->
+                    LiveDanmakuBubble(message = message)
                 }
             }
-    }
 
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }
-            .collect { scrolling ->
-                if (!scrolling) {
-                    val layout = listState.layoutInfo
-                    val lastVisibleIdx = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
-                    followNew = lastVisibleIdx >= layout.totalItemsCount - 1
+            if (errorMessages.isNotEmpty()) {
+                item(key = "errors", contentType = "errors") {
+                    LiveErrorSection(errorMessages)
                 }
-            }
-    }
-
-    LazyColumn(
-        state = listState,
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        if (errorMessages.isNotEmpty()) {
-            item("errors") {
-                LiveErrorSection(errorMessages)
             }
         }
 
-        if (messages.isEmpty() && playbackState.playbackSource != null && playbackState.error == null) {
-            item("empty_msg") {
-                StateMessageCard(text = "暂时还没有收到弹幕")
-            }
-        } else if (messages.isNotEmpty()) {
-            liveMessageItems(
-                messages = messages,
-                timeFmt = timeFmt
-            )
-        }
+        LiveUnreadBadge(
+            count = unreadCount,
+            onClick = { scope.launch { listState.scrollToItem(0) } },
+            modifier = Modifier.align(Alignment.BottomStart)
+        )
     }
 }
 

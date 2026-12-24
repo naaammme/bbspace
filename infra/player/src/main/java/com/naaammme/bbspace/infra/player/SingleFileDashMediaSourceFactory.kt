@@ -97,8 +97,8 @@ internal class SingleFileDashMediaSourceFactory(
             null,
             null,
             null,
-            null,
-            listOf(Period(null, 0, adaptationSets))
+            listOf(Period(null, 0, adaptationSets)),
+            emptyList()
         )
         return DashMediaSource.Factory(
             DefaultDashChunkSource.Factory(dataSourceFactory, DASH_MAX_SEGMENTS_PER_LOAD),
