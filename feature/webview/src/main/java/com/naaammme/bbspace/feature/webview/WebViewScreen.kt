@@ -361,6 +361,7 @@ fun WebViewScreen(
                             javaScriptEnabled = true
                             domStorageEnabled = true
                             allowFileAccess = false
+                            allowContentAccess = false
                             useWideViewPort = true
                             loadWithOverviewMode = true
                             setSupportZoom(true)

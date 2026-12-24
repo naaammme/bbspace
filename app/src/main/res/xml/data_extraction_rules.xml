@@ -16,4 +16,7 @@
         <exclude .../>
     </device-transfer>
     -->
+    <device-transfer>
+        <exclude domain="sharedpref" path="auth.xml" />
+    </device-transfer>
 </data-extraction-rules>

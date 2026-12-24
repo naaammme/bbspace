@@ -67,7 +67,7 @@ class WebViewCookies @Inject constructor(
                         append("; Max-Age=0; Secure")
                     } else {
                         if (cookie.expires > 0) append("; Max-Age=${cookie.expires - now}")
-                        if (cookie.secure) append("; Secure")
+                        append("; Secure")
                         if (cookie.httpOnly) append("; HttpOnly")
                     }
                 }

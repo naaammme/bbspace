@@ -1,6 +1,7 @@
 package com.naaammme.bbspace.feature.auth.sms
 
 import android.annotation.SuppressLint
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,26 +40,44 @@ fun GeetestDialog(
                     WebView(ctx).apply {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
-
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         addJavascriptInterface(object {
+                            @Suppress("unused")
                             @JavascriptInterface
-                            fun onSuccess(jsonStr: String) {
-                                val obj = JSONObject(jsonStr)
-                                val result = GeetestResult(
-                                    validate = obj.optString("geetest_validate", ""),
-                                    seccode = obj.optString("geetest_seccode", ""),
-                                    challenge = obj.optString("geetest_challenge", "")
-                                )
-                                post { onResult(result) }
+                            fun onSuccess(jsonStr: String?) {
+                                val result = jsonStr?.let { raw ->
+                                    runCatching {
+                                        val obj = JSONObject(raw)
+                                        GeetestResult(
+                                            validate = obj.optString("geetest_validate", ""),
+                                            seccode = obj.optString("geetest_seccode", ""),
+                                            challenge = obj.optString("geetest_challenge", "")
+                                        )
+                                    }.getOrNull()
+                                }?.takeIf {
+                                    it.validate.isNotEmpty() && it.seccode.isNotEmpty() &&
+                                        it.challenge.isNotEmpty()
+                                }
+                                post {
+                                    if (result == null) {
+                                        onDismiss()
+                                    } else {
+                                        onResult(result)
+                                    }
+                                }
                             }
 
-                            @Suppress("UNUSED_PARAMETER")
+                            @Suppress("UNUSED_PARAMETER", "unused")
                             @JavascriptInterface
-                            fun onError(ignored: String) {
+                            fun onError(ignored: String?) {
                                 post { onDismiss() }
                             }
                         }, "GeetestBridge")
 
+                        val gtLiteral = JSONObject.quote(gt)
+                        val challengeLiteral = JSONObject.quote(challenge)
                         val html = """
                             <!DOCTYPE html>
                             <html>
@@ -75,8 +94,8 @@ fun GeetestDialog(
                                 <script src="https://static.geetest.com/static/js/gt.0.4.9.js"></script>
                                 <script>
                                     initGeetest({
-                                        gt: "$gt",
-                                        challenge: "$challenge",
+                                        gt: $gtLiteral,
+                                        challenge: $challengeLiteral,
                                         offline: false,
                                         new_captcha: true,
                                         product: "bind",
