@@ -1,31 +1,83 @@
 package com.naaammme.bbspace.infra.network.dns
 
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.net.HttpURLConnection
+import java.io.IOException
 import java.net.InetAddress
-import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ThreadLocalRandom
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
-// 2s 超时的 HTTPDNS/DoH GET, 失败抛异常由调用方记录
-internal fun httpDnsGet(
-    url: String,
-    timeoutMs: Int = 1000,
-    headers: Map<String, String> = emptyMap()
-): String {
-    var conn: HttpURLConnection? = null
-    try {
-        conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = timeoutMs
-            readTimeout = timeoutMs
-            requestMethod = "GET"
-            headers.forEach { (name, value) ->
-                setRequestProperty(name, value)
+private const val HTTP_DNS_TIMEOUT_MS = 1000L
+private const val MAX_ATTEMPTS_PER_POOL = 2
+
+// 独立短超时 HTTP 客户端，固定走系统 DNS 防止与 BiliDns 递归，并复用 TCP/TLS 连接
+// 保留默认 retryOnConnectionFailure=true，以便复用连接失效时透明重连，总耗时仍受 callTimeout 限制
+private val httpDnsClient: OkHttpClient = OkHttpClient.Builder()
+    .dns(Dns.SYSTEM)
+    .connectTimeout(HTTP_DNS_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+    .readTimeout(HTTP_DNS_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+    .callTimeout(HTTP_DNS_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .build()
+
+internal fun evictHttpDnsConnections() {
+    httpDnsClient.connectionPool.evictAll()
+}
+
+// 1s 超时的 HTTPDNS/DoH GET，失败抛异常由调用方记录
+internal fun httpDnsGet(url: String): String {
+    val request = Request.Builder().url(url).build()
+    httpDnsClient.newCall(request).execute().use { response ->
+        if (!response.isSuccessful) {
+            throw IOException("HTTP ${response.code}")
+        }
+        return response.body?.string().orEmpty()
+    }
+}
+
+internal sealed interface HttpDnsOutcome {
+    data class Hit(val result: DnsResult) : HttpDnsOutcome
+    data object Empty : HttpDnsOutcome
+    data object Failed : HttpDnsOutcome
+}
+
+// 随机起点 + 最少失败优先轮询
+internal class HttpDnsServerPool {
+    private val failureCounts = ConcurrentHashMap<String, AtomicInteger>()
+
+    fun resolve(servers: List<String>, attempt: (String) -> HttpDnsOutcome): DnsResult? {
+        val start = ThreadLocalRandom.current().nextInt(servers.size)
+        val candidates = List(servers.size) { offset ->
+            val server = servers[(start + offset) % servers.size]
+            server to (failureCounts[server]?.get() ?: 0)
+        }
+            .sortedBy { it.second }
+            .take(MAX_ATTEMPTS_PER_POOL)
+        for ((server) in candidates) {
+            when (val outcome = attempt(server)) {
+                is HttpDnsOutcome.Hit -> {
+                    failureCounts.remove(server)
+                    return outcome.result
+                }
+                HttpDnsOutcome.Empty -> {
+                    failureCounts.remove(server)
+                    return null
+                }
+                HttpDnsOutcome.Failed -> {
+                    failureCounts.computeIfAbsent(server) { AtomicInteger(0) }.incrementAndGet()
+                }
             }
         }
-        return BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
-    } finally {
-        conn?.disconnect()
+        return null
+    }
+
+    fun reset() {
+        failureCounts.clear()
     }
 }
 

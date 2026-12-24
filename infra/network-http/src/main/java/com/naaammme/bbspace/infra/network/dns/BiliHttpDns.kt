@@ -7,8 +7,8 @@ import java.security.MessageDigest
  * 官方 native bili_single_isp_services 的 Java 版实现, 来自 HttpDnsResolver
  *
  * bili provider 请求格式:
- *   http://<server>/resolve?host=<hostname>&sign=<md5>&query=4,6
- * sign = MD5(host + "*-Bili-dns^*-Http")
+ *   http://<server>/resolve?host=<hostname>&sign=<6位hex>&query=4,6
+ * sign = 取 MD5(host + "*-Bili-dns^*-Http") 小写 hex 的 [1, 5, 8, 16, 22, 27] 位
  *
  * ISP 语义的唯一 owner: 运营商码(mcc+mnc, 如 46001)到服务器池的映射在此完成,
  * 外部只需传运营商码, 不需要知道 ct/cu/cm 这些内部标识
@@ -19,6 +19,8 @@ object BiliHttpDns {
     private const val ISP_CU = "cu"
     private const val ISP_CM = "cm"
     private const val SIGN_SUFFIX = "*-Bili-dns^*-Http"
+    private val SIGN_INDICES = intArrayOf(1, 5, 8, 16, 22, 27)
+    private val serverPool = HttpDnsServerPool()
 
     private val DEFAULT_SERVERS = listOf(
         "116.63.10.135",
@@ -48,12 +50,16 @@ object BiliHttpDns {
             ISP_CM -> CM_SERVERS
             else -> DEFAULT_SERVERS
         }
-        for (server in servers) {
-            resolveByServer(server, hostname, sign)?.let { return it }
+        return serverPool.resolve(servers) { server ->
+            resolveByServer(server, hostname, sign)
+        }.also { result ->
+            if (result == null) {
+                Logger.d(TAG) { "Bili HTTPDNS resolve failed for $hostname on operator=$operatorCode" }
+            }
         }
-        Logger.d(TAG) { "Bili HTTPDNS resolve failed for $hostname on operator=$operatorCode" }
-        return null
     }
+
+    fun resetFailures() = serverPool.reset()
 
     // 运营商码(mcc+mnc) → ISP 池标识, 非 Cellular 或未知返回 null 走默认池
     private fun ispForOperator(operator: String?): String? = when {
@@ -65,19 +71,22 @@ object BiliHttpDns {
         else -> null
     }
 
-    private fun resolveByServer(server: String, hostname: String, sign: String): DnsResult? {
+    private fun resolveByServer(server: String, hostname: String, sign: String): HttpDnsOutcome {
         return try {
             val url = "http://$server/resolve?host=$hostname&sign=$sign&query=4,6"
-            parseDnsResultJson(httpDnsGet(url))
+            parseDnsResultJson(httpDnsGet(url))?.let(HttpDnsOutcome::Hit) ?: HttpDnsOutcome.Empty
         } catch (e: Exception) {
             Logger.d(TAG) { "Bili HTTPDNS server $server failed for $hostname: ${e.message}" }
-            null
+            HttpDnsOutcome.Failed
         }
     }
 
     private fun computeSign(hostname: String): String {
         val digest = MessageDigest.getInstance("MD5")
-        val bytes = digest.digest((hostname + SIGN_SUFFIX).toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { "%02x".format(it) }
+        val hex = digest.digest((hostname + SIGN_SUFFIX).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return buildString(SIGN_INDICES.size) {
+            for (index in SIGN_INDICES) append(hex[index])
+        }
     }
 }

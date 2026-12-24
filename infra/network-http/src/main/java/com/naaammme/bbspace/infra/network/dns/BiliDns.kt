@@ -12,18 +12,22 @@ import okhttp3.Dns
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.Inet6Address
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * B站 HTTPDNS 加速
  *
  * B站业务域名
- *   B站运营商 HTTPDNS → 腾讯 HTTPDNS → Cloudflare DoH → 系统 DNS
+ *   国内/未知地区：B站运营商 HTTPDNS → 阿里 HTTPDNS → 系统 DNS
+ *   海外地区：Google DoH → B站运营商 HTTPDNS → 阿里 HTTPDNS → 系统 DNS
  *
  * 视频 CDN 域名
- *   阿里 HTTPDNS → Cloudflare DoH → 系统 DNS
+ *   国内/未知地区：阿里 HTTPDNS → 系统 DNS
+ *   海外地区：Google DoH → 阿里 HTTPDNS → 系统 DNS
  *
  * 其他域名
  *   系统 DNS
@@ -75,16 +79,26 @@ class BiliDns(
         val hasIpv6: Boolean,
     )
 
+    private data class InFlightKey(
+        val hostname: String,
+        val networkHandle: Long
+    )
+
     private val cache = ConcurrentHashMap<String, CacheEntry>()
     private val refreshing = ConcurrentHashMap.newKeySet<String>()
+    private val inFlight = ConcurrentHashMap<InFlightKey, CompletableFuture<DnsResult?>>()
     private val refreshExecutor: ExecutorService = Executors.newFixedThreadPool(3) { r ->
         Thread(r, "bili-dns-refresh").apply { isDaemon = true }
+    }
+    // 独立单线程处理切网回调，避免预热或刷新阻塞时延迟清缓存和状态切换
+    private val networkExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "bili-dns-network").apply { isDaemon = true }
     }
     private val appContext = context.applicationContext
     private val connectivityManager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            refreshExecutor.execute {
+            networkExecutor.execute {
                 handleNetworkChanged(network)
             }
         }
@@ -99,8 +113,7 @@ class BiliDns(
     @Volatile
     private var systemDnsEnabled = true
 
-    @Volatile
-    private var networkState: NetworkState? = null
+    private val networkState = AtomicReference<NetworkState?>(null)
 
     /**
      * 启动 DNS 预热和网络监听
@@ -118,37 +131,50 @@ class BiliDns(
     // 懒解析,首次访问时在调用线程完成 IPC
     @SuppressLint("MissingPermission")
     private fun currentNetworkState(): NetworkState {
-        networkState?.let { return it }
+        networkState.get()?.let { return it }
         val resolved = buildNetworkState(connectivityManager?.activeNetwork, connectivityManager)
-        networkState = resolved
-        return resolved
+        return if (networkState.compareAndSet(null, resolved)) resolved else networkState.get()!!
     }
 
     /**
      * 手动清空缓存
      */
     fun clearCache() {
+        resetCaches()
+        Logger.d(TAG) { "DNS cache cleared" }
+    }
+
+    private fun resetCaches() {
         cache.clear()
         refreshing.clear()
-        Logger.d(TAG) { "DNS cache cleared" }
+        BiliHttpDns.resetFailures()
+        AlibabaHttpDns.resetFailures()
+        evictHttpDnsConnections()
     }
 
     private fun handleNetworkChanged(network: Network) {
         val newNetworkHandle = network.networkHandle
-        if (newNetworkHandle == networkState?.networkHandle) return
-        val isFirstNetworkCallback = networkState == null
-        // 同步切状态:立即更新 handle + 清缓存,确保切网后首批请求不命中旧缓存
-        // 运营商码和 IPv6 能力先用保守值,后台异步补齐,避免在回调线程做网络 IPC
-        networkState = NetworkState(newNetworkHandle, operatorCode = null, hasIpv6 = false)
-        cache.clear()
-        refreshing.clear()
-        Logger.d(TAG) { "Network changed, handle=$newNetworkHandle, cache cleared, network state pending" }
-        // 异步补网络状态并预热,带 handle 校验,网络再变则旧任务直接丢弃,避免状态回退
-        if (networkState?.networkHandle != newNetworkHandle) return
-        val resolved = buildNetworkState(network)
-        if (networkState?.networkHandle != newNetworkHandle) return
-        networkState = resolved
-        if (isFirstNetworkCallback) return
+        val previous = networkState.get()
+        if (newNetworkHandle == previous?.networkHandle) return
+
+        val resolved = if (previous == null) {
+            // 首次回调无旧缓存可清，直接构建完整状态，避免冷启动预热读到半成品
+            val initial = buildNetworkState(network)
+            if (networkState.compareAndSet(null, initial)) {
+                Logger.d(TAG) { "Initial network ready, handle=$newNetworkHandle, operator=${initial.operatorCode}, ipv6=${initial.hasIpv6}" }
+                return
+            }
+            if (networkState.get()?.networkHandle == newNetworkHandle) return
+            networkState.set(initial)
+            resetCaches()
+            initial
+        } else {
+            // 先切换 handle 并清缓存，确保切网后首批请求不命中旧缓存，再补齐运营商和 IPv6 状态
+            networkState.set(NetworkState(newNetworkHandle, operatorCode = null, hasIpv6 = false))
+            resetCaches()
+            buildNetworkState(network).also { networkState.set(it) }
+        }
+        Logger.d(TAG) { "Network changed, handle=$newNetworkHandle, cache cleared" }
         prefetch(resolved)
         networkChanged?.invoke()
     }
@@ -167,13 +193,13 @@ class BiliDns(
     }
 
     private fun prefetch(state: NetworkState) {
+        if (systemDnsEnabled) return
         Logger.d(TAG) { "DNS prefetch start operator=${state.operatorCode}, ipv6=${state.hasIpv6}" }
         for (host in PREFETCH_DOMAINS) {
             refreshExecutor.execute {
                 try {
                     if (cache.containsKey(host)) return@execute
-                    queryHttpDns(host, state.operatorCode)?.let { result ->
-                        cacheResult(host, result.addresses, result.ttlSeconds, state.networkHandle)
+                    resolveCoalesced(host, DomainType.HTTPDNS, state)?.let { result ->
                         Logger.d(TAG) { "Prefetched $host: ${orderAddresses(result.addresses, state.hasIpv6)}" }
                     }
                 } catch (e: Exception) {
@@ -184,24 +210,16 @@ class BiliDns(
     }
 
     override fun lookup(hostname: String): List<InetAddress> {
-        return when (classifyDomain(hostname)) {
-            DomainType.HTTPDNS -> lookupHttpDns(hostname)
-            DomainType.VIDEO_CDN -> lookupVideoCdn(hostname)
-            DomainType.OTHER -> Dns.SYSTEM.lookup(hostname)
-        }
-    }
+        val domainType = classifyDomain(hostname)
+        if (domainType == DomainType.OTHER) return Dns.SYSTEM.lookup(hostname)
+        if (systemDnsEnabled) return Dns.SYSTEM.lookup(hostname).distinct()
 
-    /**
-     * B站业务域名：Bili → 腾讯 → Cloudflare DoH → 系统 DNS
-     */
-    private fun lookupHttpDns(hostname: String): List<InetAddress> {
         val state = currentNetworkState()
         cachedOrNull(hostname, state.hasIpv6)?.let { return it }
 
-        queryHttpDns(hostname, state.operatorCode)?.let { result ->
-            cacheResult(hostname, result.addresses, result.ttlSeconds, state.networkHandle)
+        resolveCoalesced(hostname, domainType, state)?.let { result ->
             val ordered = orderAddresses(result.addresses, state.hasIpv6)
-            Logger.d(TAG) { "HTTPDNS resolved $hostname: $ordered (ttl=${result.ttlSeconds}s)" }
+            Logger.d(TAG) { "HTTPDNS resolved $hostname ($domainType): $ordered (ttl=${result.ttlSeconds}s)" }
             return ordered
         }
 
@@ -209,22 +227,38 @@ class BiliDns(
         return Dns.SYSTEM.lookup(hostname).distinct()
     }
 
-    /**
-     * 视频 CDN 域名：阿里 → Cloudflare DoH → 系统 DNS
-     */
-    private fun lookupVideoCdn(hostname: String): List<InetAddress> {
-        val state = currentNetworkState()
-        cachedOrNull(hostname, state.hasIpv6)?.let { return it }
-
-        queryVideoHttpDns(hostname)?.let { result ->
-            cacheResult(hostname, result.addresses, result.ttlSeconds, state.networkHandle)
-            val ordered = orderAddresses(result.addresses, state.hasIpv6)
-            Logger.d(TAG) { "HTTPDNS resolved video CDN $hostname: $ordered (ttl=${result.ttlSeconds}s)" }
-            return ordered
+    // 按 (host, networkHandle) 合并并发解析，避免冷启动重复请求且隔离切网前后的结果
+    private fun resolveCoalesced(
+        hostname: String,
+        domainType: DomainType,
+        state: NetworkState
+    ): DnsResult? {
+        val key = InFlightKey(hostname, state.networkHandle)
+        val created = CompletableFuture<DnsResult?>()
+        val existing = inFlight.putIfAbsent(key, created)
+        if (existing != null) {
+            return try {
+                existing.get()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                null
+            }
         }
-
-        Logger.d(TAG) { "Falling back to system DNS for video CDN $hostname" }
-        return Dns.SYSTEM.lookup(hostname).distinct()
+        var result: DnsResult? = null
+        return try {
+            result = when (domainType) {
+                DomainType.HTTPDNS -> queryHttpDns(hostname, state.operatorCode)
+                DomainType.VIDEO_CDN -> queryVideoHttpDns(hostname)
+                DomainType.OTHER -> null
+            }
+            if (result != null) {
+                cacheResult(hostname, domainType, result.addresses, result.ttlSeconds, state.networkHandle)
+            }
+            result
+        } finally {
+            created.complete(result)
+            inFlight.remove(key, created)
+        }
     }
 
     private fun classifyDomain(hostname: String): DomainType {
@@ -250,15 +284,11 @@ class BiliDns(
     private fun scheduleRefresh(hostname: String) {
         if (!refreshing.add(hostname)) return // 已在刷新中
         val state = currentNetworkState()
+        val domainType = classifyDomain(hostname)
         refreshExecutor.execute {
             try {
-                val result = when (classifyDomain(hostname)) {
-                    DomainType.HTTPDNS -> queryHttpDns(hostname, state.operatorCode)
-                    DomainType.VIDEO_CDN -> queryVideoHttpDns(hostname)
-                    DomainType.OTHER -> null
-                }
+                val result = resolveCoalesced(hostname, domainType, state)
                 if (result != null) {
-                    cacheResult(hostname, result.addresses, result.ttlSeconds, state.networkHandle)
                     Logger.d(TAG) { "Async refresh done for $hostname: ${orderAddresses(result.addresses, state.hasIpv6)}" }
                 } else if (state.networkHandle == currentNetworkState().networkHandle) {
                     // 刷新失败且网络未变,顺延 TTL 保留旧值,避免反复同步阻塞
@@ -277,13 +307,14 @@ class BiliDns(
 
     private fun cacheResult(
         hostname: String,
+        domainType: DomainType,
         addresses: List<InetAddress>,
         ttlSeconds: Long,
         networkHandle: Long
     ) {
         if (networkHandle != currentNetworkState().networkHandle) return
         val remoteTtlMs = if (ttlSeconds > 0) ttlSeconds * 1000 else FALLBACK_TTL_MS
-        val ttlMs = when (classifyDomain(hostname)) {
+        val ttlMs = when (domainType) {
             DomainType.HTTPDNS -> maxOf(remoteTtlMs, MIN_HTTPDNS_TTL_MS)
             DomainType.VIDEO_CDN,
             DomainType.OTHER -> remoteTtlMs
@@ -302,33 +333,28 @@ class BiliDns(
     }
 
     private fun queryHttpDns(hostname: String, operatorCode: String?): DnsResult? {
-        return if (!systemDnsEnabled && preferCloudflare()) {
-            CloudflareDoh.resolve(hostname)
+        return if (preferGoogleDoh()) {
+            GoogleDoh.resolve(hostname)
                 ?: BiliHttpDns.resolve(hostname, operatorCode)
-                ?: TencentHttpDns.resolve(hostname)
-        } else if (!systemDnsEnabled) {
-            BiliHttpDns.resolve(hostname, operatorCode)
-                ?: TencentHttpDns.resolve(hostname)
-                ?: CloudflareDoh.resolve(hostname)
+                ?: AlibabaHttpDns.resolve(hostname)
         } else {
-            null
+            BiliHttpDns.resolve(hostname, operatorCode)
+                ?: AlibabaHttpDns.resolve(hostname)
         }
     }
 
     private fun queryVideoHttpDns(hostname: String): DnsResult? {
-        return if (!systemDnsEnabled && preferCloudflare()) {
-            CloudflareDoh.resolve(hostname)
+        return if (preferGoogleDoh()) {
+            GoogleDoh.resolve(hostname)
                 ?: AlibabaHttpDns.resolve(hostname)
-        } else if (!systemDnsEnabled) {
-            AlibabaHttpDns.resolve(hostname)
-                ?: CloudflareDoh.resolve(hostname)
         } else {
-            null
+            AlibabaHttpDns.resolve(hostname)
         }
     }
 
-    private fun preferCloudflare(): Boolean {
-        return regionCodeCache.get().takeIf { it.isNotBlank() } != "CN"
+    private fun preferGoogleDoh(): Boolean {
+        val region = regionCodeCache.get()
+        return region.isNotBlank() && region != "CN"
     }
 
     @SuppressLint("MissingPermission")

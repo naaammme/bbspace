@@ -18,6 +18,7 @@ import com.naaammme.bbspace.core.common.log.Logger
 object AlibabaHttpDns {
     private const val TAG = "AlibabaHttpDns"
     private const val ACCOUNT_ID = "191607"
+    private val serverPool = HttpDnsServerPool()
     private val SERVERS = listOf(
         "203.119.206.8",
         "203.119.206.9",
@@ -31,20 +32,24 @@ object AlibabaHttpDns {
      * @return DnsResult 包含 IP 列表和 TTL，失败返回 null
      */
     fun resolve(hostname: String): DnsResult? {
-        for (server in SERVERS) {
-            resolveByServer(server, hostname)?.let { return it }
+        return serverPool.resolve(SERVERS) { server ->
+            resolveByServer(server, hostname)
+        }.also { result ->
+            if (result == null) {
+                Logger.w(TAG) { "Alibaba HTTPDNS resolve failed for $hostname" }
+            }
         }
-        Logger.w(TAG) { "Alibaba HTTPDNS resolve failed for $hostname" }
-        return null
     }
 
-    private fun resolveByServer(server: String, hostname: String): DnsResult? {
+    fun resetFailures() = serverPool.reset()
+
+    private fun resolveByServer(server: String, hostname: String): HttpDnsOutcome {
         return try {
             val url = "http://$server/$ACCOUNT_ID/resolve?host=$hostname&query=4,6"
-            parseDnsResultJson(httpDnsGet(url))
+            parseDnsResultJson(httpDnsGet(url))?.let(HttpDnsOutcome::Hit) ?: HttpDnsOutcome.Empty
         } catch (e: Exception) {
             Logger.d(TAG) { "Alibaba HTTPDNS server $server failed for $hostname: ${e.message}" }
-            null
+            HttpDnsOutcome.Failed
         }
     }
 }
