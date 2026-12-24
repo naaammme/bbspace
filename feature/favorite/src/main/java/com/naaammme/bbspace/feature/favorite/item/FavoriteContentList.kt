@@ -1,6 +1,8 @@
 package com.naaammme.bbspace.feature.favorite.item
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,15 +14,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,12 +52,14 @@ fun FavoriteContentList(
     canLoadMore: Boolean,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
+    onDeleteItem: (FavoriteContentItem) -> Unit,
     listState: LazyListState,
     modifier: Modifier = Modifier
 ) {
     val navigator = LocalContentNavigator.current
     val shouldLoadMore by rememberUpdatedState(canLoadMore)
     val hasLoadMoreError by rememberUpdatedState(errorOnLoadMore)
+    var pendingDelete by remember { mutableStateOf<FavoriteContentItem?>(null) }
 
     LaunchedEffect(listState) {
         snapshotFlow {
@@ -84,7 +92,8 @@ fun FavoriteContentList(
         ) { item ->
             FavoriteContentCard(
                 item = item,
-                onOpenContent = navigator::open
+                onOpenContent = navigator::open,
+                onLongClick = { pendingDelete = item }
             )
         }
 
@@ -112,35 +121,53 @@ fun FavoriteContentList(
             }
         }
     }
+
+    pendingDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("删除收藏") },
+            text = { Text("确认删除 ${item.title} 吗？") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDelete = null
+                        onDeleteItem(item)
+                    }
+                ) {
+                    Text("删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text("取消")
+                }
+            }
+        )
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FavoriteContentCard(
     item: FavoriteContentItem,
     onOpenContent: (FavoriteContentTarget) -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardModifier = modifier.fillMaxWidth()
-    val colors = CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    )
-    val target = item.target
-    if (target != null) {
-        Card(
-            onClick = { onOpenContent(target) },
-            modifier = cardModifier,
-            colors = colors
-        ) {
-            FavoriteContent(item = item)
-        }
-    } else {
-        Card(
-            modifier = cardModifier,
-            colors = colors
-        ) {
-            FavoriteContent(item = item)
-        }
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        FavoriteContent(
+            item = item,
+            modifier = Modifier.combinedClickable(
+                onClick = { item.target?.let(onOpenContent) },
+                onLongClick = onLongClick,
+                onLongClickLabel = "删除收藏"
+            )
+        )
     }
 }
 

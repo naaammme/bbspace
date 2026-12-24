@@ -1,5 +1,6 @@
 package com.naaammme.bbspace.feature.favorite.folderdetail
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -13,6 +14,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaammme.bbspace.core.designsystem.component.BiliPullToRefreshBox
@@ -29,6 +31,7 @@ fun FavoriteFolderDetailScreen(
     viewModel: FavoriteFolderDetailViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val appContext = LocalContext.current.applicationContext
     val listState = rememberLazyListState()
 
     CollapsingTopBarScaffold(
@@ -93,6 +96,9 @@ fun FavoriteFolderDetailScreen(
                         canLoadMore = state.canLoadMore,
                         onLoadMore = viewModel::loadMore,
                         onRetry = if (state.errorOnLoadMore) viewModel::loadMore else viewModel::refresh,
+                        onDeleteItem = { item ->
+                            viewModel.deleteItem(item) { Toast.makeText(appContext, it, Toast.LENGTH_SHORT).show() }
+                        },
                         listState = listState
                     )
                 }

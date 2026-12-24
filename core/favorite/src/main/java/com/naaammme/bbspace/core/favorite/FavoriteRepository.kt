@@ -197,6 +197,26 @@ class FavoriteRepository @Inject constructor(
         }
     }
 
+    suspend fun deleteFavoriteItem(
+        oid: Long,
+        otype: Int,
+        mediaId: Long? = null
+    ) {
+        val accessToken = authStore.accessToken
+        check(accessToken.isNotBlank()) { "请先登录" }
+        val ts = System.currentTimeMillis() / 1000
+        val params = buildMap {
+            putAll(restParamBuilder.app(BiliRestProfile.APP, ts, accessToken))
+            put("resources", "$oid:$otype")
+            mediaId?.takeIf { it > 0L }?.let { put("media_id", it.toString()) }
+        }
+        restClient.postSigned(
+            url = "${BiliConstants.BASE_URL_API}$FAV_DELETE_ENDPOINT",
+            params = params,
+            profile = BiliRestProfile.APP
+        )
+    }
+
     private fun mapFolder(item: JSONObject?): FavoriteFolder? {
         item ?: return null
         val fid = item.optLong("fid")
@@ -310,6 +330,7 @@ class FavoriteRepository @Inject constructor(
         const val MY_FAV_ENDPOINT = "/x/v3/fav/tab/my_fav"
         const val FAV_CONTENT_ENDPOINT = "/x/v3/fav/tab/fav"
         const val FAV_FOLDER_RESOURCES_ENDPOINT = "/x/v3/fav/folder/resources"
+        const val FAV_DELETE_ENDPOINT = "/x/v3/fav/tab/dels"
         const val FAVORITE_FOLDER_LIST_ENDPOINT = "/x/v3/fav/folder/created/list-all"
         const val FAVORITE_BATCH_DEAL_ENDPOINT = "/x/v3/fav/resource/batch-deal"
         const val ALL_FAVORITE_TAB_ID = 101

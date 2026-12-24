@@ -21,13 +21,13 @@ object BiliConstants {
     const val APP_KEY_SMS = "783bbb7264451d82"
     const val APP_SEC_SMS = "2653583c8873dea268ab9386918b1d65"
 
-    const val BUILD = 8620300
-    const val BUILD_STR = "8620300"
+    const val BUILD = 8700300
+    const val BUILD_STR = "8700300"
 
     const val BUILD_HD = 2031100
 
     const val BUILD_STR_HD = "2031100"
-    const val VERSION = "8.62.0"
+    const val VERSION = "8.70.0"
 
     const val VERSION_HD = "2.3.1"
     const val MOBI_APP = "android"
@@ -51,7 +51,7 @@ object BiliConstants {
     const val BASE_URL_PASSPORT = "https://passport.bilibili.com"
 
     // Statistics JSON
-    const val STATISTICS_JSON = """{"appId":1,"platform":3,"version":"8.62.0","abtest":""}"""
+    const val STATISTICS_JSON = """{"appId":1,"platform":3,"version":"8.70.0","abtest":""}"""
 
     const val STATISTICS_JSON_HD = """{"appId":5,"platform":3,"version":"2.3.1","abtest":""}"""
 

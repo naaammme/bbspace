@@ -1,5 +1,6 @@
 package com.naaammme.bbspace.feature.favorite
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +19,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -26,6 +28,7 @@ import com.naaammme.bbspace.core.designsystem.component.CollapsingTopBarScaffold
 import com.naaammme.bbspace.core.designsystem.component.FilledTabRow
 import com.naaammme.bbspace.core.designsystem.component.StateMessageCard
 import com.naaammme.bbspace.core.designsystem.component.VideoListCardSkeleton
+import com.naaammme.bbspace.core.model.FavoriteContentItem
 import com.naaammme.bbspace.feature.favorite.folder.FavoriteFolderList
 import com.naaammme.bbspace.feature.favorite.item.FavoriteContentList
 
@@ -37,6 +40,7 @@ fun FavoriteScreen(
     viewModel: FavoriteViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val appContext = LocalContext.current.applicationContext
     val contentListState = rememberLazyListState()
     val folderListState = rememberLazyListState()
 
@@ -79,7 +83,10 @@ fun FavoriteScreen(
                     folderListState = folderListState,
                     onOpenFolder = onOpenFolder,
                     onRetry = viewModel::refresh,
-                    onLoadMore = viewModel::loadMore
+                    onLoadMore = viewModel::loadMore,
+                    onDeleteItem = { item ->
+                        viewModel.deleteItem(item) { Toast.makeText(appContext, it, Toast.LENGTH_SHORT).show() }
+                    }
                 )
             }
         }
@@ -93,7 +100,8 @@ private fun FavoriteBody(
     folderListState: LazyListState,
     onOpenFolder: (Long) -> Unit,
     onRetry: () -> Unit,
-    onLoadMore: () -> Unit
+    onLoadMore: () -> Unit,
+    onDeleteItem: (FavoriteContentItem) -> Unit
 ) {
     val content = state.content
     val folder = state.folder
@@ -140,6 +148,7 @@ private fun FavoriteBody(
                 canLoadMore = content.canLoadMore,
                 onLoadMore = onLoadMore,
                 onRetry = if (content.errorOnLoadMore) onLoadMore else onRetry,
+                onDeleteItem = onDeleteItem,
                 listState = contentListState
             )
         }

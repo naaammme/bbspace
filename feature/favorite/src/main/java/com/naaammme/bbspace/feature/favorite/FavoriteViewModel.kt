@@ -5,8 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.favorite.FavoriteRepository
 import com.naaammme.bbspace.core.model.FavoriteContentCursor
+import com.naaammme.bbspace.core.model.FavoriteContentItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -66,6 +68,28 @@ class FavoriteViewModel @Inject constructor(
         val state = _uiState.value.content
         if (!state.canLoadMore) return
         loadContent(reset = false, refreshing = false)
+    }
+
+    fun deleteItem(item: FavoriteContentItem, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                repo.deleteFavoriteItem(item.oid, item.otype)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e(TAG, e) { "删除收藏失败 oid=${item.oid} otype=${item.otype}" }
+                onError(e.message ?: "删除收藏失败")
+                return@launch
+            }
+
+            _uiState.update { state ->
+                val content = state.content
+                val remaining = content.items.filterNot {
+                    it.oid == item.oid && it.otype == item.otype
+                }
+                state.copy(content = content.copy(items = remaining))
+            }
+        }
     }
 
     private fun loadFolders(refreshing: Boolean) {
