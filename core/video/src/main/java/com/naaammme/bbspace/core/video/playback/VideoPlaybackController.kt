@@ -387,6 +387,11 @@ class VideoPlaybackController @Inject internal constructor(
                 if (openId != token) return@coroutineScope
 
                 val playbackState = vodSession.value.copy(
+                    biz = source.biz,
+                    ids = vodSession.value.ids.copy(
+                        aid = vodSession.value.ids.aid.takeIf { it > 0L } ?: source.aid,
+                        cid = vodSession.value.ids.cid.takeIf { it > 0L } ?: source.cid
+                    ),
                     playbackSource = source,
                     currentStream = stream,
                     currentAudio = audio,
@@ -417,7 +422,9 @@ class VideoPlaybackController @Inject internal constructor(
                     withContext(Dispatchers.IO) {
                         detailRepository.fetchVideoDetail(
                             ids = request.ids,
-                            src = target.src
+                            src = target.src,
+                            playbackAid = source.aid,
+                            playbackCid = source.cid
                         )
                     }
                 }.getOrElse { error ->
@@ -518,7 +525,13 @@ class VideoPlaybackController @Inject internal constructor(
     }
 
     private fun applyDetailResult(detailResult: VideoDetailResult) {
-        vodSession.value = vodSession.value.copy(
+        val current = vodSession.value
+        val updatedRequest = current.request?.let { req ->
+            val subType = req.biz.subType ?: detailResult.subType
+            if (subType == req.biz.subType) req else req.copy(biz = req.biz.copy(subType = subType))
+        }
+        vodSession.value = current.copy(
+            request = updatedRequest,
             biz = detailResult.biz,
             ids = detailResult.ids,
             detail = detailResult.detail,

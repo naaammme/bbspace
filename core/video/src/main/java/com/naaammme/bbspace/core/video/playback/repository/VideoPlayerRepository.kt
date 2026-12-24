@@ -2,6 +2,7 @@ package com.naaammme.bbspace.core.video.playback.repository
 
 import com.bapis.bilibili.app.playerunite.v1.PlayViewUniteReply
 import com.bapis.bilibili.app.playerunite.v1.PlayViewUniteReq
+import com.bapis.bilibili.playershared.BizType
 import com.bapis.bilibili.playershared.CodeType
 import com.bapis.bilibili.playershared.DashItem
 import com.bapis.bilibili.playershared.DolbyItem
@@ -14,6 +15,7 @@ import com.bapis.bilibili.playershared.VideoVod
 import com.naaammme.bbspace.core.common.AuthProvider
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
+import com.naaammme.bbspace.core.model.PlayBiz
 import com.naaammme.bbspace.core.model.PlaybackAudio
 import com.naaammme.bbspace.core.model.PlaybackControlMode
 import com.naaammme.bbspace.core.model.PlaybackRequest
@@ -118,7 +120,16 @@ internal class VideoPlayerRepository @Inject constructor(
 
     private fun mapReply(request: PlaybackRequest, reply: PlayViewUniteReply): PlaybackSource {
         val vodInfo = reply.vodInfo
-        val biz = request.biz.biz
+        val biz = if (reply.hasPlayArc()) {
+            when (reply.playArc.videoType) {
+                BizType.BIZ_TYPE_UGC -> PlayBiz.UGC
+                BizType.BIZ_TYPE_PGC -> PlayBiz.PGC
+                BizType.BIZ_TYPE_PUGV -> PlayBiz.PUGV
+                else -> request.biz.biz
+            }
+        } else {
+            request.biz.biz
+        }
         val audios = buildList {
             addAll(vodInfo.dashAudioList.map(::mapAudio))
             if (vodInfo.hasDolby() && vodInfo.dolby.type != DolbyItem.Type.NONE) {
@@ -150,6 +161,8 @@ internal class VideoPlayerRepository @Inject constructor(
 
         return PlaybackSource(
             biz = biz,
+            aid = if (reply.hasPlayArc()) reply.playArc.aid else 0L,
+            cid = if (reply.hasPlayArc()) reply.playArc.cid else 0L,
             durationMs = if (reply.hasPlayArc() && reply.playArc.durationMs > 0) {
                 reply.playArc.durationMs
             } else {

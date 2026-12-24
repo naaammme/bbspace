@@ -25,7 +25,8 @@ data class VideoDetail(
 data class VideoDetailResult(
     val detail: VideoDetail,
     val ids: ResolvedVideoIds,
-    val biz: PlayBiz
+    val biz: PlayBiz,
+    val subType: Int? = null
 )
 
 @Immutable
@@ -86,7 +87,7 @@ data class VideoPagePart(
 
 @Immutable
 data class VideoRelate(
-    val target: VideoTarget.Ugc,
+    val target: VideoTarget,
     val title: String,
     val cover: String,
     val author: String?,
@@ -94,4 +95,11 @@ data class VideoRelate(
     val viewText: String?,
     val danmakuText: String?,
     val reason: String?
-)
+) {
+    val key: String
+        get() = when (target) {
+            is VideoTarget.Ugc -> "ugc_${target.aid}_${target.cid}"
+            is VideoTarget.Pgc -> "pgc_${target.seasonId ?: 0L}_${target.epId}"
+            is VideoTarget.Pugv -> "pugv_${target.seasonId ?: 0L}_${target.epId}"
+        }
+}

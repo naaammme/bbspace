@@ -408,7 +408,7 @@ private fun LazyListScope.detailItems(
             if (detail.relates.isNotEmpty()) {
                 items(
                     items = detail.relates,
-                    key = { "${it.target.aid}_${it.target.cid}" },
+                    key = { it.key },
                     contentType = { "relate" }
                 ) { relate ->
                     RelateRow(

@@ -224,6 +224,8 @@ data class PlaybackAudio(
 @Immutable
 data class PlaybackSource(
     val biz: PlayBiz,
+    val aid: Long = 0L,
+    val cid: Long = 0L,
     val durationMs: Long,
     val streams: List<PlaybackStream>,
     val audios: List<PlaybackAudio>,

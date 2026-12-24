@@ -48,7 +48,7 @@ internal fun VideoActions(
     val state = viewModel.detail ?: return
     val context = LocalContext.current
     val stat = state.stat
-    val reactionTarget = target?.takeIf { biz == PlayBiz.UGC }
+    val reactionTarget = target?.takeIf { biz != PlayBiz.PUGV }
     val liked = reactionTarget != null && state.isLiked
     val hasCoin = reactionTarget != null && state.hasCoin
     val canShare = ids.aid > 0L || !ids.bvid.isNullOrBlank() || ids.epId > 0L || ids.seasonId > 0L
@@ -71,11 +71,11 @@ internal fun VideoActions(
                     value = stat?.like,
                     selected = liked,
                     onClick = reactionTarget?.let { { viewModel.toggleLike(it) } },
-                    onLongClick = reactionTarget?.let { { viewModel.triple(it) } }
+                    onLongClick = reactionTarget?.takeIf { biz == PlayBiz.UGC }?.let { { viewModel.triple(it) } }
                 )
             }
         }
-        if (reactionTarget != null) {
+        if (reactionTarget != null && biz == PlayBiz.UGC) {
             ActionChip(
                 label = if (state.isDisliked) "已点踩" else "点踩",
                 selected = state.isDisliked,
