@@ -7,7 +7,6 @@ import com.naaammme.bbspace.core.model.ThreePointReason
 import com.naaammme.bbspace.core.model.ThreePointReasonKind
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,9 +27,9 @@ class FeedDislikeRepository @Inject constructor(
         context: FeedDislikeContext,
         reason: ThreePointReason
     ): FeedActionResult {
-        val profile = context.restProfile()
+        val (profile, accessKey) = authStore.resolveFeedAuth(context.useHdProfile)
         val ts = System.currentTimeMillis() / 1000
-        val params = restParamBuilder.app(profile, ts, context.accessKey()) + buildMap {
+        val params = restParamBuilder.app(profile, ts, accessKey) + buildMap {
             putBaseContext(context)
             put("action_id", pageActionTracker.currentActionId())
             putReason(reason)
@@ -48,9 +47,9 @@ class FeedDislikeRepository @Inject constructor(
     }
 
     suspend fun cancelDislike(context: FeedDislikeContext): FeedActionResult {
-        val profile = context.restProfile()
+        val (profile, accessKey) = authStore.resolveFeedAuth(context.useHdProfile)
         val ts = System.currentTimeMillis() / 1000
-        val params = restParamBuilder.app(profile, ts, context.accessKey()) + buildMap {
+        val params = restParamBuilder.app(profile, ts, accessKey) + buildMap {
             putBaseContext(context)
             put("action_id", pageActionTracker.currentActionId())
         }
@@ -80,18 +79,6 @@ class FeedDislikeRepository @Inject constructor(
         when (reason.kind) {
             ThreePointReasonKind.DISLIKE -> put("reason_id", reason.id.toString())
             ThreePointReasonKind.FEEDBACK -> put("feedback_id", reason.id.toString())
-        }
-    }
-
-    private fun FeedDislikeContext.restProfile(): BiliRestProfile {
-        return if (useHdProfile) BiliRestProfile.HD else BiliRestProfile.APP
-    }
-
-    private fun FeedDislikeContext.accessKey(): String {
-        return if (useHdProfile) {
-            authStore.getHdAccessKeyForCurrent()
-        } else {
-            authStore.accessToken
         }
     }
 

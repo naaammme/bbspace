@@ -2,7 +2,6 @@ package com.naaammme.bbspace.infra.network
 
 import com.naaammme.bbspace.core.common.BiliConstants
 import com.naaammme.bbspace.infra.crypto.DeviceIdentity
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -55,21 +54,11 @@ class BiliRestParamBuilder @Inject constructor(
             val buvid = deviceIdentity.buvid
             put("buvid", buvid)
             put("local_id", buvid)
-            val isSms = profile == BiliRestProfile.SMS
-            if (isSms) {
-                val current = Locale.getDefault()
-                val script = current.script
-                val language = if (script.isBlank()) current.language else "${current.language}-$script"
-                val locale = "${language}_${current.country}".trimEnd('-', '_')
-                put("c_locale", locale)
-                put("s_locale", locale)
-            }
             if (includeDeviceDetails) {
                 put("bili_local_id", deviceIdentity.fp)
                 put("device", PHONE)
                 put("device_id", deviceIdentity.fp)
-                val manufacturer = if (isSms) deviceIdentity.manufacturer else deviceIdentity.brand
-                val deviceName = manufacturer + deviceIdentity.model
+                val deviceName = deviceIdentity.manufacturer + deviceIdentity.model
                 put("device_name", deviceName)
                 put("device_platform", "Android${deviceIdentity.osVer}$deviceName")
             }

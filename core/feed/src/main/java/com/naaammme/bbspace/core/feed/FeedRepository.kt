@@ -58,14 +58,13 @@ class FeedRepository @Inject constructor(
 
     suspend fun fetchFeed(idx: Long, trigger: FeedRequestTrigger): FeedResult {
         val settings = feedPrefs.readRequestSettings()
-        val hdFeed = settings.hdFeed
-        val profile = if (hdFeed) BiliRestProfile.HD else BiliRestProfile.APP
+        val (profile, token) = authStore.resolveFeedAuth(settings.hdFeed)
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_APP}$FEED_ENDPOINT",
-            params = buildParams(idx, trigger, profile, settings),
+            params = buildParams(idx, trigger, profile, token, settings),
             profile = profile
         )
-        return parseResponse(json, hdFeed)
+        return parseResponse(json, profile == BiliRestProfile.HD)
     }
 
     suspend fun fetchFeedWithInterest(
@@ -74,18 +73,17 @@ class FeedRepository @Inject constructor(
         interestPosIds: String
     ): FeedResult {
         val settings = feedPrefs.readRequestSettings()
-        val hdFeed = settings.hdFeed
-        val profile = if (hdFeed) BiliRestProfile.HD else BiliRestProfile.APP
+        val (profile, token) = authStore.resolveFeedAuth(settings.hdFeed)
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_APP}$FEED_ENDPOINT",
-            params = buildParams(0L, FeedRequestTrigger.INTEREST, profile, settings) + mapOf(
+            params = buildParams(0L, FeedRequestTrigger.INTEREST, profile, token, settings) + mapOf(
                 "interest_id" to interestId.toString(),
                 "interest_result" to interestResult,
                 "interest_pos_ids" to interestPosIds
             ),
             profile = profile
         )
-        return parseResponse(json, hdFeed)
+        return parseResponse(json, profile == BiliRestProfile.HD)
     }
 
     private fun parseResponse(json: JSONObject, useHdProfile: Boolean): FeedResult {
@@ -108,10 +106,10 @@ class FeedRepository @Inject constructor(
         idx: Long,
         trigger: FeedRequestTrigger,
         profile: BiliRestProfile,
+        token: String,
         settings: FeedPrefs.RequestSettings
     ): Map<String, String> {
         val ts = System.currentTimeMillis() / 1000
-        val token = if (settings.hdFeed) authStore.getHdAccessKeyForCurrent() else authStore.accessToken
         val isColdStart = idx == 0L
         return restParamBuilder.app(profile, ts, token) + buildMap {
             put("auto_refresh_state", "1")
@@ -477,5 +475,14 @@ class FeedRepository @Inject constructor(
         return player?.optLong("room_id")?.takeIf { it > 0L }
             ?: args?.optLong("room_id")?.takeIf { it > 0L }
             ?: param.toLongOrNull()
+    }
+}
+
+internal fun AuthStore.resolveFeedAuth(useHd: Boolean): Pair<BiliRestProfile, String> {
+    val hdKey = if (useHd) getHdAccessKeyForCurrent() else ""
+    return if (hdKey.isNotEmpty()) {
+        BiliRestProfile.HD to hdKey
+    } else {
+        BiliRestProfile.APP to accessToken
     }
 }

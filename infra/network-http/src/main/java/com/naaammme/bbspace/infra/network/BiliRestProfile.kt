@@ -13,6 +13,7 @@ enum class BiliRestProfile(
     val appSec: String,
     val appKeyName: String,
     val build: String,
+    val version: String,
     val mobiApp: String,
     val statistics: String
 ) {
@@ -21,6 +22,7 @@ enum class BiliRestProfile(
         appSec = BiliConstants.APP_SEC,
         appKeyName = BiliConstants.APP_KEY_NAME,
         build = BiliConstants.BUILD_STR,
+        version = BiliConstants.VERSION,
         mobiApp = BiliConstants.MOBI_APP,
         statistics = BiliConstants.STATISTICS_JSON
     ),
@@ -29,6 +31,7 @@ enum class BiliRestProfile(
         appSec = BiliConstants.APP_SEC_HD,
         appKeyName = BiliConstants.APP_KEY_NAME_HD,
         build = BiliConstants.BUILD_STR_HD,
+        version = BiliConstants.VERSION_HD,
         mobiApp = BiliConstants.MOBI_APP_HD,
         statistics = BiliConstants.STATISTICS_JSON_HD
     ),
@@ -37,6 +40,7 @@ enum class BiliRestProfile(
         appSec = BiliConstants.APP_SEC_SMS,
         appKeyName = BiliConstants.APP_KEY_NAME,
         build = BiliConstants.BUILD_STR,
+        version = BiliConstants.VERSION,
         mobiApp = BiliConstants.MOBI_APP,
         statistics = BiliConstants.STATISTICS_JSON
     )

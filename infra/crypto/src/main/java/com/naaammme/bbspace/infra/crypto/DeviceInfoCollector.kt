@@ -1,14 +1,18 @@
 package com.naaammme.bbspace.infra.crypto
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import android.location.LocationManager
 import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
+import android.os.Process
 import android.os.StatFs
 import android.os.SystemClock
 import android.provider.Settings
@@ -18,15 +22,75 @@ import androidx.core.content.getSystemService
 import com.naaammme.bbspace.core.common.BiliConstants
 import com.naaammme.bbspace.core.common.UserAgentBuilder
 import datacenter.hakase.protobuf.AndroidDeviceInfoOuterClass
+import java.util.Locale
+import java.util.UUID
+import kotlin.random.Random
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.random.Random
-import java.util.UUID
 
 class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceIdentity) {
+    @SuppressLint("SdCardPath", "PrivateApi")
     companion object {
         private const val BILI_FILES_PATH = "/data/user/0/tv.danmaku.bili/files"
         private const val DEFAULT_OAID = "00000000-0000-0000-0000-000000000000"
+
+        private val systemPropertiesGetMethod by lazy {
+            runCatching {
+                Class.forName("android.os.SystemProperties")
+                    .getMethod("get", String::class.java, String::class.java)
+            }.getOrNull()
+        }
+
+        private val cachedRoSerialNo by lazy {
+            readSystemProp("ro.serialno").ifEmpty { Build.UNKNOWN }
+        }
+
+        private val cachedUiVersion by lazy {
+            readUiVersion()
+        }
+
+        private fun readUiVersion(): String {
+            val brand = Build.BRAND.orEmpty().lowercase(Locale.ROOT)
+            val manufacturer = Build.MANUFACTURER.orEmpty().lowercase(Locale.ROOT)
+            fun matches(vararg names: String) = names.any { it in brand || it in manufacturer }
+
+            val propKey = when {
+                matches("huawei") -> "ro.build.version.emui"
+                matches("vivo") -> "ro.vivo.os.build.display.id"
+                matches("xiaomi") -> "ro.build.version.incremental"
+                matches("oppo") -> "ro.build.version.opporom"
+                matches("leeco", "letv") -> "ro.letv.release.version"
+                matches("360", "qiku") -> "ro.build.uiversion"
+                matches("zte") -> "ro.build.MiFavor_version"
+                matches("oneplus") -> "ro.rom.version"
+                matches("nubia") -> "ro.build.rom.id"
+                else -> ""
+            }
+            val raw = if (propKey.isNotEmpty()) readSystemProp(propKey) else ""
+            val parsed = if (propKey == "ro.build.version.emui" && '_' in raw) {
+                raw.substringAfter('_').substringBefore('_')
+            } else {
+                raw
+            }
+            if (parsed.isNotEmpty() && parsed != Build.UNKNOWN) return parsed
+            return Build.DISPLAY.orEmpty().lowercase(Locale.ROOT).ifEmpty { Build.UNKNOWN }
+        }
+
+        private fun readSystemProp(name: String): String {
+            systemPropertiesGetMethod?.let { method ->
+                runCatching {
+                    return (method.invoke(null, name, "") as? String)?.trim().orEmpty()
+                }
+            }
+            return runCatching {
+                val process = Runtime.getRuntime().exec(arrayOf("getprop", name))
+                try {
+                    process.inputStream.bufferedReader().use { it.readLine()?.trim().orEmpty() }
+                } finally {
+                    process.destroy()
+                }
+            }.getOrDefault("")
+        }
     }
 
     private data class Battery(
@@ -47,7 +111,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
 
     private data class Snapshot(
         val battery: Battery,
-        val light: Int,
+        val brightness: Int,
         val totalMem: Long,
         val freeMem: Long,
         val totalSpace: Long,
@@ -57,7 +121,14 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
         val cpuFreq: Long,
         val cpuModel: String,
         val cpuVendor: String,
-        val roSerialNo: String,
+        val language: String,
+        val countryIso: String,
+        val systemVolume: Int,
+        val gpsSensor: Long,
+        val speedSensor: Long,
+        val linearSpeedSensor: Long,
+        val gyroscopeSensor: Long,
+        val biometrics: List<String>,
         val lightIntensity: String,
         val deviceAngles: List<Float>,
         val uid: String,
@@ -104,11 +175,11 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
             cpuFreq = snapshot.cpuFreq
             cpuVendor = snapshot.cpuVendor
             sim = ""
-            brightness = snapshot.light
+            brightness = snapshot.brightness
 
             putProps("ro.build.date.utc", buildDateUtc())
             putProps("ro.product.device", deviceIdentity.device)
-            putProps("ro.serialno", snapshot.roSerialNo)
+            putProps("ro.serialno", cachedRoSerialNo)
             putProps("ro.build.fingerprint", deviceIdentity.buildFingerprint)
             putProps("ro.product.manufacturer", deviceIdentity.manufacturer)
             putProps("ro.build.display.id", deviceIdentity.buildId)
@@ -132,7 +203,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
             gadid = ""
             glimit = ""
             apps = "[]"
-            guid = getStableString("guid") { UUID.randomUUID().toString() }
+            guid = readGuid()
             uid = snapshot.uid
             root = 0
             camzoom = ""
@@ -149,18 +220,18 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
             batteryState = snapshot.battery.state
             bssid = ""
             buildId = deviceIdentity.buildId
-            countryIso = "CN"
+            countryIso = snapshot.countryIso
             freeMemory = snapshot.freeMem
             fstorage = snapshot.freeStorage.toString()
             kernelVersion = System.getProperty("os.version") ?: ""
-            languages = "zh"
+            languages = snapshot.language
             ssid = ""
-            systemvolume = 0
+            systemvolume = snapshot.systemVolume
             wifimaclist = ""
             memory = snapshot.totalMem
             strBattery = snapshot.battery.capacity.toString()
             isRoot = false
-            strBrightness = snapshot.light.toString()
+            strBrightness = snapshot.brightness.toString()
             strAppId = BiliConstants.APP_ID.toString()
             ip = ""
             userAgent = ""
@@ -168,12 +239,12 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
 
             snapshot.deviceAngles.forEach(::addDeviceAngle)
 
-            gpsSensor = 1
-            speedSensor = 1
-            linearSpeedSensor = 1
-            gyroscopeSensor = 1
-            biometric = 1
-            addBiometrics("touchid")
+            gpsSensor = snapshot.gpsSensor
+            speedSensor = snapshot.speedSensor
+            linearSpeedSensor = snapshot.linearSpeedSensor
+            gyroscopeSensor = snapshot.gyroscopeSensor
+            biometric = if (snapshot.biometrics.isNotEmpty()) 1L else 0L
+            snapshot.biometrics.forEach(::addBiometrics)
             lastDumpTs = snapshot.lastDumpTs
             location = ""
             country = ""
@@ -185,7 +256,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
             voiceServiceState = 0
             usbConnected = 0
             adbEnabled = readAdbEnabled()
-            uiVersion = "14.0.0"
+            uiVersion = cachedUiVersion
             addAllSensorsInfo(snapshot.sensorInfoList)
 
             drmid = DeviceIdentity.getDrmId()
@@ -203,7 +274,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
             put("DeviceType", "Android")
             put("Buvid", deviceIdentity.buvid)
             put("fts", deviceIdentity.firstRunTimeSeconds.toString())
-            put("BuildHost", "android-build")
+            put("BuildHost", Build.HOST)
             put("BuildDisplay", deviceIdentity.buildId)
             put("BuildFingerprint", deviceIdentity.buildFingerprint)
             put("BuildBrand", deviceIdentity.brand)
@@ -258,7 +329,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
             put("axposed", info.axposed)
             put("maps", info.maps)
             put("files", info.files)
-            put("virtual", info.getVirtual())
+            put("virtual", info.virtual)
             put("virtualproc", info.virtualproc)
             put("gadid", info.gadid)
             put("glimit", info.glimit)
@@ -347,25 +418,22 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
                 put("ts", System.currentTimeMillis())
                 val appInfo = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
                 put("app_install_time", appInfo.firstInstallTime.toString())
-                put("languages", appContext.resources.configuration.locales[0]?.language.orEmpty())
                 put("free_memory", info.freeMemory.toString())
                 val storage = runCatching { StatFs(Environment.getExternalStorageDirectory().path) }.getOrNull()
                 put("totalSpace", storage?.totalBytes ?: 0L)
                 put("fstorage", storage?.availableBytes ?: 0L)
                 put("countryIso", appContext.getSystemService<TelephonyManager>()?.simCountryIso.orEmpty())
-                val audioManager = appContext.getSystemService<AudioManager>()
-                put("systemvolume", audioManager?.getStreamVolume(AudioManager.STREAM_SYSTEM) ?: 0)
             }
         }.toString()
     }
 
     private fun snapshot(): Snapshot {
         val battery = readBattery()
-        val light = getStableInt("light") { Random.nextInt(50, 200) }
         val sensors = readSensors()
+        val (language, countryIso) = readLocale()
         return Snapshot(
             battery = battery,
-            light = light,
+            brightness = readBrightness(),
             totalMem = readTotalMem(),
             freeMem = readFreeMem(),
             totalSpace = readTotalSpace(),
@@ -375,18 +443,66 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
             cpuFreq = readCpuMaxFreq(),
             cpuModel = readCpuModel(),
             cpuVendor = readCpuVendor(),
-            roSerialNo = getStableString("ro.serialno") {
-                (0..7).joinToString("") { Random.nextInt(16).toString(16) }
-            },
-            lightIntensity = "%.3f".format(getStableFloat("light_intensity") { Random.nextDouble(50.0, 600.0) }),
+            language = language,
+            countryIso = countryIso,
+            systemVolume = readSystemVolume(),
+            gpsSensor = readGpsSensor(),
+            speedSensor = hasSensor(Sensor.TYPE_ACCELEROMETER),
+            linearSpeedSensor = hasSensor(Sensor.TYPE_LINEAR_ACCELERATION),
+            gyroscopeSensor = hasSensor(Sensor.TYPE_GYROSCOPE),
+            biometrics = readBiometrics(),
+            lightIntensity = readLightIntensity(),
             deviceAngles = listOf(
                 Random.nextDouble(-180.0, 180.0).toFloat(),
                 Random.nextDouble(-180.0, 180.0).toFloat(),
                 Random.nextDouble(-180.0, 180.0).toFloat()
             ),
-            uid = getStableString("uid") { Random.nextInt(10000, 10053).toString() },
-            lastDumpTs = getStableLong("last_dump_ts") { System.currentTimeMillis() }
+            uid = Process.myUid().toString(),
+            lastDumpTs = readLastDumpTs()
         )
+    }
+
+    private fun readBrightness(): Int {
+        return runCatching {
+            Settings.System.getInt(appContext.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 125)
+        }.getOrDefault(125)
+    }
+
+    private fun readLocale(): Pair<String, String> {
+        val locale = Locale.getDefault()
+        return locale.language to locale.country
+    }
+
+    private fun readSystemVolume(): Int {
+        return runCatching {
+            appContext.getSystemService<AudioManager>()
+                ?.getStreamVolume(AudioManager.STREAM_SYSTEM)
+                ?: 0
+        }.getOrDefault(0)
+    }
+
+    private fun readGpsSensor(): Long {
+        return runCatching {
+            val providers = appContext.getSystemService<LocationManager>()?.allProviders ?: return -1L
+            if (providers.any { it.contains("gps", ignoreCase = true) }) 1L else 0L
+        }.getOrDefault(-1L)
+    }
+
+    private fun hasSensor(type: Int): Long {
+        return runCatching {
+            if (sensorManager.getDefaultSensor(type) != null) 1L else 0L
+        }.getOrDefault(-1L)
+    }
+
+    private fun readBiometrics(): List<String> {
+        val pm = appContext.packageManager
+        return buildList {
+            if (pm.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)) add("touchid")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                if (pm.hasSystemFeature(PackageManager.FEATURE_FACE)) add("faceid")
+                if (pm.hasSystemFeature(PackageManager.FEATURE_IRIS)) add("irisid")
+            }
+        }
     }
 
     private fun buildDateUtc(): String {
@@ -517,26 +633,24 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
         return if (Settings.Global.getInt(appContext.contentResolver, Settings.Global.ADB_ENABLED, 0) != 0) 1 else 0
     }
 
-    private fun getStableString(key: String, generate: () -> String): String {
-        val cached = prefs.getString(key, null)
-        if (cached != null) return cached
-        return generate().also { prefs.edit { putString(key, it) } }
+    private fun readGuid(): String {
+        return prefs.getString("guid", null)
+            ?: UUID.randomUUID().toString().also { prefs.edit { putString("guid", it) } }
     }
 
-    private fun getStableInt(key: String, generate: () -> Int): Int {
-        if (prefs.contains(key)) return prefs.getInt(key, 0)
-        return generate().also { prefs.edit { putInt(key, it) } }
+    private fun readLastDumpTs(): Long {
+        if (prefs.contains("last_dump_ts")) return prefs.getLong("last_dump_ts", 0)
+        return System.currentTimeMillis().also { prefs.edit { putLong("last_dump_ts", it) } }
     }
 
-    private fun getStableLong(key: String, generate: () -> Long): Long {
-        if (prefs.contains(key)) return prefs.getLong(key, 0)
-        return generate().also { prefs.edit { putLong(key, it) } }
-    }
-
-    private fun getStableFloat(key: String, generate: () -> Double): Double {
-        if (prefs.contains(key)) return java.lang.Double.longBitsToDouble(prefs.getLong(key, 0))
-        val value = generate()
-        prefs.edit { putLong(key, java.lang.Double.doubleToRawLongBits(value)) }
-        return value
+    private fun readLightIntensity(): String {
+        val value = if (prefs.contains("light_intensity")) {
+            java.lang.Double.longBitsToDouble(prefs.getLong("light_intensity", 0))
+        } else {
+            Random.nextDouble(50.0, 600.0).also {
+                prefs.edit { putLong("light_intensity", java.lang.Double.doubleToRawLongBits(it)) }
+            }
+        }
+        return "%.3f".format(value)
     }
 }

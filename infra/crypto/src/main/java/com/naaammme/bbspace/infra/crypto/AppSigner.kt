@@ -39,8 +39,8 @@ object AppSigner {
     /**
      * 对参数进行签名
      * @param params 参数 Map（原始值，未 URL 编码）
-     * @param appKey APP Key（默认使用 TV 版 android_hd）
-     * @param appSec APP Secret（默认使用 TV 版 android_hd）
+     * @param appKey APP Key（默认使用粉版 android）
+     * @param appSec APP Secret（默认使用粉版 android）
      * @return 签名后的查询字符串（值已 URL 编码，包含 sign 参数）
      */
     fun sign(

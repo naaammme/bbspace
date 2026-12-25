@@ -8,13 +8,28 @@ import android.os.Build
 object UserAgentBuilder {
 
     fun buildGrpcUserAgent(model: String, osVer: String): String {
-        return "Dalvik/2.1.0 (Linux; U; Android $osVer; $model Build/PQ3A.190605.07021633) " +
-                "${BiliConstants.VERSION} ${buildBiliAppTail(model, osVer)}"
+        val systemAgent = System.getProperty("http.agent")
+            ?.takeIf { it.isNotBlank() }
+            ?: run {
+                val vmVersion = System.getProperty("java.vm.version")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "2.1.0"
+                "Dalvik/$vmVersion (Linux; U; Android $osVer; $model Build/${Build.ID.orEmpty()})"
+            }
+        return sanitizeHeaderValue("$systemAgent ${BiliConstants.VERSION} ${buildBiliAppTail(model, osVer)}")
     }
 
-    fun buildRestfulUserAgent(model: String, osVer: String): String {
-        return "Mozilla/5.0 BiliDroid/${BiliConstants.VERSION} (bbcallen@gmail.com) " +
-                buildBiliAppTail(model, osVer)
+    fun buildRestfulUserAgent(
+        model: String,
+        osVer: String,
+        version: String = BiliConstants.VERSION,
+        mobiApp: String = BiliConstants.MOBI_APP,
+        build: String = BiliConstants.BUILD_STR
+    ): String {
+        return sanitizeHeaderValue(
+            "Mozilla/5.0 BiliDroid/$version (bbcallen@gmail.com) " +
+                buildBiliAppTail(model, osVer, mobiApp, build)
+        )
     }
 
     fun buildPlayerUserAgent(): String {
@@ -42,9 +57,26 @@ object UserAgentBuilder {
         }
     }
 
-    private fun buildBiliAppTail(model: String, osVer: String): String {
-        return "os/android model/$model mobi_app/${BiliConstants.MOBI_APP} " +
-                "build/${BiliConstants.BUILD_STR} channel/${BiliConstants.CHANNEL} " +
-                "innerVer/${BiliConstants.BUILD_STR} osVer/$osVer network/2"
+    private fun buildBiliAppTail(
+        model: String,
+        osVer: String,
+        mobiApp: String = BiliConstants.MOBI_APP,
+        build: String = BiliConstants.BUILD_STR
+    ): String {
+        return "os/android model/$model mobi_app/$mobiApp " +
+                "build/$build channel/${BiliConstants.CHANNEL} " +
+                "innerVer/$build osVer/$osVer network/2"
+    }
+
+    private fun sanitizeHeaderValue(value: String): String {
+        if (value.all { it.code in 0x20..0x7E }) return value
+        return buildString(value.length) {
+            var i = 0
+            while (i < value.length) {
+                val cp = value.codePointAt(i)
+                append(if (cp in 0x20..0x7E) cp.toChar() else '?')
+                i += Character.charCount(cp)
+            }
+        }
     }
 }

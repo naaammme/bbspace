@@ -28,8 +28,16 @@ class BiliHeaderBuilder @Inject constructor(
     private val ticketGenerator: TicketGenerator,
     private val guestIdGenerator: GuestIdGenerator
 ) {
-    private val userAgent by lazy {
-        UserAgentBuilder.buildRestfulUserAgent(deviceIdentity.model, deviceIdentity.osVer)
+    private val userAgents by lazy {
+        BiliRestProfile.entries.associateWith { profile ->
+            UserAgentBuilder.buildRestfulUserAgent(
+                model = deviceIdentity.model,
+                osVer = deviceIdentity.osVer,
+                version = profile.version,
+                mobiApp = profile.mobiApp,
+                build = profile.build
+            )
+        }
     }
 
     fun build(profile: BiliRestProfile = BiliRestProfile.APP): Map<String, String> {
@@ -48,7 +56,7 @@ class BiliHeaderBuilder @Inject constructor(
                 put("guestid", guestId)
             }
             put("session_id", BiliSessionId.current)
-            put("user-agent", userAgent)
+            put("user-agent", userAgents.getValue(profile))
             if (mid > 0) {
                 put("x-bili-aurora-eid", AuroraEidGenerator.generate(mid))
             }
