@@ -135,7 +135,7 @@ private fun SettingsHomePane(
                 FEED_SETTINGS_ROUTE
             ),
             SettingsHomeItem(Icons.Default.Lock, "隐私安全", "历史记录和缓存管理", PRIVACY_ROUTE),
-            SettingsHomeItem(Icons.Default.Refresh, "其他设置", "搜索建议", OTHER_SETTINGS_ROUTE),
+            SettingsHomeItem(Icons.Default.Refresh, "其他设置", "搜索建议 直播进房上报", OTHER_SETTINGS_ROUTE),
             SettingsHomeItem(Icons.Default.Info, "关于", "版本信息和开源许可", ABOUT_ROUTE),
             SettingsHomeItem(
                 Icons.Default.Warning,
@@ -398,6 +398,12 @@ private val SearchEntries = listOf(
         "输入搜索关键词时显示联想建议",
         OTHER_SETTINGS_ROUTE,
         listOf("搜索", "联想", "其他")
+    ),
+    SettingSearchEntry(
+        "直播进房上报",
+        "进入直播间时上报进房提示和直播观看历史",
+        OTHER_SETTINGS_ROUTE,
+        listOf("直播", "进房", "隐身", "上报", "历史")
     ),
     SettingSearchEntry(
         "自动检查更新",

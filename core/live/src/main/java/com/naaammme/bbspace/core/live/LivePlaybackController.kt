@@ -161,7 +161,10 @@ class LivePlaybackController @Inject constructor(
                 if (_liveState.value.playbackSource == null) playerEngine.stopForReuse()
                 return@launch
             }
-            if (reportEntry) reportRoomEntryAction(route)
+            if (reportEntry && playbackPrefs.reportLiveEntry.get()) {
+                reportRoomEntryAction(route)
+                fetchRoomUserInfo(route)
+            }
         }
     }
 
@@ -172,6 +175,17 @@ class LivePlaybackController @Inject constructor(
             if (error is CancellationException) throw error
             Logger.w(TAG) {
                 "report room entry failed roomId=${route.roomId} jumpFrom=${route.jumpFrom} msg=${error.message}"
+            }
+        }
+    }
+
+    private suspend fun fetchRoomUserInfo(route: LiveRoute) {
+        runCatching {
+            repository.fetchRoomUserInfo(roomId = route.roomId, jumpFrom = route.jumpFrom)
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            Logger.w(TAG) {
+                "fetch room user info failed roomId=${route.roomId} jumpFrom=${route.jumpFrom} msg=${error.message}"
             }
         }
     }

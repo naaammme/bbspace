@@ -100,7 +100,8 @@ class SettingsNavigation @Inject constructor(
             )
             OTHER_SETTINGS_ROUTE -> OtherSettingsScreen(
                 onBack = onBack,
-                searchSuggestion = systemPrefs.searchSuggestion
+                searchSuggestion = systemPrefs.searchSuggestion,
+                reportLiveEntry = playbackPrefs.reportLiveEntry
             )
             ERROR_LOG_ROUTE -> ErrorLogScreen(onBack)
             ABOUT_ROUTE -> {

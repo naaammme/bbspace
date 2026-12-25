@@ -55,6 +55,30 @@ class LiveRepository @Inject constructor(
         )
     }
 
+    suspend fun fetchRoomUserInfo(
+        roomId: Long,
+        jumpFrom: Int
+    ) {
+        val token = authStore.accessToken.takeIf(String::isNotBlank) ?: return
+        val ts = System.currentTimeMillis() / 1000L
+        restClient.getSigned(
+            url = "${BiliConstants.BASE_URL_LIVE_API}$ROOM_USER_INFO_ENDPOINT",
+            params = restParamBuilder.app(BiliRestProfile.APP, ts, token) + buildMap {
+                put("action", "1")
+                put("actionKey", "appkey")
+                put("device", BiliConstants.PLATFORM)
+                put("from", "0")
+                put("jump_from", jumpFrom.toString())
+                put("not_mock_enter_effect", "0")
+                put("room_id", roomId.toString())
+                put("support_type", "0")
+                put("task_id", "0")
+                put("version", BiliConstants.VERSION)
+            },
+            profile = BiliRestProfile.APP
+        )
+    }
+
     private fun buildParams(
         roomId: Long,
         qn: Int
@@ -206,6 +230,7 @@ class LiveRepository @Inject constructor(
     private companion object {
         const val ROOM_PLAY_INFO_ENDPOINT = "/xlive/app-room/v2/index/getRoomPlayInfo"
         const val ROOM_ENTRY_ACTION_ENDPOINT = "/xlive/app-room/v1/index/roomEntryAction"
+        const val ROOM_USER_INFO_ENDPOINT = "/xlive/app-room/v1/index/getInfoByUser"
     }
 }
 

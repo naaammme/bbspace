@@ -301,6 +301,7 @@ class PlaybackPrefs @Inject constructor(
     val backgroundPlayback = store.boolean("bg_play", true)
     val inAppMiniPlayer = store.boolean("in_app_mini_player", true)
     val reportPlayback = store.boolean("report_playback", true)
+    val reportLiveEntry = store.boolean("report_live_entry", true)
     val preferSoftwareDecode = store.boolean("prefer_soft_dec", false)
     val decoderFallback = store.boolean("dec_fallback", true)
     val autoRotateFullscreen = store.boolean("auto_rotate_fullscreen", false)
