@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -59,6 +60,7 @@ import com.naaammme.bbspace.feature.search.result.SearchBangumiCard
 import com.naaammme.bbspace.feature.search.result.SearchCard
 import com.naaammme.bbspace.feature.search.result.SearchContentCard
 import com.naaammme.bbspace.feature.search.result.SearchLiveCard
+import com.naaammme.bbspace.feature.search.suggest.SearchSuggestList
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,12 +70,15 @@ fun SearchScreen(
 ) {
     val navigator = LocalContentNavigator.current
     val results by viewModel.items.collectAsStateWithLifecycle()
+    val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val histories by viewModel.histories.collectAsStateWithLifecycle()
     val historyOrder by viewModel.currentHistoryOrder.collectAsStateWithLifecycle()
+    val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
     val itemCount = results.size
     val hasItems = itemCount > 0
+    val showSuggestions = viewModel.showSuggestions
     val handleBack = {
         if (!viewModel.consumeBack()) {
             onBack()
@@ -90,6 +95,7 @@ fun SearchScreen(
             viewModel.canLoadMore &&
                     !viewModel.isLoading &&
                     !viewModel.isLoadingMore &&
+                    viewModel.errorMessage == null &&
                     itemCount > 0 &&
                     last >= itemCount - 3
         }
@@ -114,6 +120,7 @@ fun SearchScreen(
                 text = viewModel.input,
                 autoFocus = viewModel.keyword.isBlank() && viewModel.input.isBlank(),
                 onTextChange = viewModel::updateInput,
+                onFocus = viewModel::onInputFocus,
                 onBack = handleBack,
                 onSearch = {
                     viewModel.submitSearch()
@@ -131,7 +138,7 @@ fun SearchScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (viewModel.navs.isNotEmpty() || viewModel.filters.isNotEmpty()) {
+            if (!showSuggestions && (viewModel.navs.isNotEmpty() || viewModel.filters.isNotEmpty())) {
                 SearchCategoryBar(
                     navs = viewModel.navs,
                     selectedType = viewModel.selectedType,
@@ -150,6 +157,18 @@ fun SearchScreen(
             }
 
             when {
+                showSuggestions -> {
+                    SearchSuggestList(
+                        items = suggestions,
+                        onSelect = { keyword ->
+                            focusManager.clearFocus(force = true)
+                            keyboard?.hide()
+                            viewModel.submitSearch(keyword)
+                        },
+                        onDismissKeyboard = { keyboard?.hide() }
+                    )
+                }
+
                 viewModel.isLoading && !hasItems -> SearchLoadingList()
 
                 viewModel.errorMessage != null && !hasItems -> {
@@ -175,6 +194,7 @@ fun SearchScreen(
                             order = historyOrder,
                             onToggleOrder = viewModel::toggleHistoryOrder,
                             onSearch = { keyword ->
+                                focusManager.clearFocus(force = true)
                                 keyboard?.hide()
                                 viewModel.submitSearch(keyword)
                             },
@@ -249,8 +269,11 @@ fun SearchScreen(
                             }
                         }
 
-                        if (viewModel.errorMessage != null && itemCount > 0) {
-                            item {
+                        if (viewModel.errorMessage != null) {
+                            item(
+                                key = "load_more_error",
+                                contentType = "error"
+                            ) {
                                 StateMessageCard(
                                     text = viewModel.errorMessage.orEmpty().ifBlank { "搜索失败" },
                                     isError = true,

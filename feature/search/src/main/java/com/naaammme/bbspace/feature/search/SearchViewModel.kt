@@ -1,5 +1,6 @@
 package com.naaammme.bbspace.feature.search
 
+import android.util.LruCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -14,29 +15,45 @@ import com.naaammme.bbspace.core.model.SearchNav
 import com.naaammme.bbspace.core.model.SearchOp
 import com.naaammme.bbspace.core.model.SearchOrder
 import com.naaammme.bbspace.core.model.SearchReq
+import com.naaammme.bbspace.core.model.SearchSuggest
 import com.naaammme.bbspace.core.model.SearchTime
 import com.naaammme.bbspace.core.model.SearchType
 import com.naaammme.bbspace.core.search.SearchRepository
+import com.naaammme.bbspace.core.settings.SystemPrefs
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class SearchViewModel @Inject constructor(
-    private val repo: SearchRepository
+    private val repo: SearchRepository,
+    systemPrefs: SystemPrefs
 ) : ViewModel() {
 
     var input by mutableStateOf("")
         private set
+
+    private var isEditing by mutableStateOf(true)
+    private var suggestionEnabled by mutableStateOf(systemPrefs.searchSuggestion.current)
+
+    val showSuggestions: Boolean
+        get() = suggestionEnabled && isEditing && input.isNotBlank()
 
     var keyword by mutableStateOf("")
         private set
@@ -75,6 +92,28 @@ class SearchViewModel @Inject constructor(
     val items = _items.asStateFlow()
     private val itemKeys = hashSetOf<String>()
 
+    private val suggestQuery = MutableStateFlow("")
+    // 依赖 android.util.LruCache，若后续补纯 JVM 单测需替换或 mock
+    private val suggestCache = LruCache<String, List<SearchSuggest>>(SUGGEST_CACHE_SIZE)
+    val suggestions = combine(
+        suggestQuery.map { it.trim() },
+        systemPrefs.searchSuggestion.flow.onEach { suggestionEnabled = it }
+    ) { query, enabled ->
+        if (enabled) query else ""
+    }
+        .distinctUntilChanged()
+        .debounce { query ->
+            if (query.isEmpty() || suggestCache[query] != null) 0L else SUGGEST_DEBOUNCE_MS
+        }
+        .transformLatest { query ->
+            loadSuggestions(query)?.let { emit(it) }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
     private val historyOrder = MutableStateFlow(SearchHistoryOrder.TIME)
     val currentHistoryOrder = historyOrder.asStateFlow()
     val histories = historyOrder
@@ -91,6 +130,16 @@ class SearchViewModel @Inject constructor(
 
     fun updateInput(value: String) {
         input = value
+        isEditing = true
+        suggestQuery.value = value
+    }
+
+    fun onInputFocus() {
+        if (isEditing) return
+        isEditing = true
+        if (input.isNotBlank()) {
+            suggestQuery.value = input
+        }
     }
 
     fun submitSearch(
@@ -100,6 +149,8 @@ class SearchViewModel @Inject constructor(
         val query = value.trim()
         input = query
         if (query.isEmpty()) return
+        isEditing = false
+        suggestQuery.value = ""
         if (query != keyword) {
             clearSearchState()
         } else if (isLoading) {
@@ -157,6 +208,12 @@ class SearchViewModel @Inject constructor(
     }
 
     fun consumeBack(): Boolean {
+        if (showSuggestions && keyword.isNotBlank()) {
+            isEditing = false
+            input = keyword
+            suggestQuery.value = ""
+            return true
+        }
         val hasState = keyword.isNotBlank() ||
             _items.value.isNotEmpty() ||
             isLoading ||
@@ -164,6 +221,9 @@ class SearchViewModel @Inject constructor(
             errorMessage != null
         if (!hasState) return false
         clearSearchState()
+        input = ""
+        isEditing = true
+        suggestQuery.value = ""
         return true
     }
 
@@ -193,6 +253,19 @@ class SearchViewModel @Inject constructor(
                     isLoadingMore = false
                 }
             }
+        }
+    }
+
+    private suspend fun loadSuggestions(query: String): List<SearchSuggest>? {
+        if (query.isEmpty()) return emptyList()
+        suggestCache[query]?.let { return it }
+        return try {
+            repo.fetchSuggestions(query).also { suggestCache.put(query, it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.e(TAG, e) { "获取搜索建议失败" }
+            null
         }
     }
 
@@ -311,6 +384,8 @@ class SearchViewModel @Inject constructor(
 
     internal companion object {
         private const val TAG = "SearchViewModel"
+        private const val SUGGEST_DEBOUNCE_MS = 160L
+        private const val SUGGEST_CACHE_SIZE = 50
         const val SORT_KEY = "sort"
         const val SINCE_KEY = "since"
         const val CUSTOM_TIME = "custom"

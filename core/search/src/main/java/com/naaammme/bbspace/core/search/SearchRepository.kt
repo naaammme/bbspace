@@ -2,6 +2,8 @@ package com.naaammme.bbspace.core.search
 
 import android.content.Context
 import androidx.room.Room
+import com.bapis.bilibili.app.interfaces.v1.SuggestionResult3Reply
+import com.bapis.bilibili.app.interfaces.v1.SuggestionResult3Req
 import com.bapis.bilibili.pagination.Pagination
 import com.bapis.bilibili.polymer.app.search.v1.FilterEntries
 import com.bapis.bilibili.polymer.app.search.v1.FeedbackItem
@@ -30,6 +32,7 @@ import com.naaammme.bbspace.core.model.SearchOp
 import com.naaammme.bbspace.core.model.SearchOrder
 import com.naaammme.bbspace.core.model.SearchPage
 import com.naaammme.bbspace.core.model.SearchReq
+import com.naaammme.bbspace.core.model.SearchSuggest
 import com.naaammme.bbspace.core.model.SearchType
 import com.naaammme.bbspace.core.model.SearchVideo
 import com.naaammme.bbspace.core.model.VideoTarget
@@ -52,6 +55,36 @@ class SearchRepository @Inject constructor(
     private val grpcClient: BiliGrpcClient,
     private val searchHistoryDao: SearchHistoryDao
 ) {
+    suspend fun fetchSuggestions(keyword: String): List<SearchSuggest> {
+        val query = keyword.trim()
+        if (query.isEmpty()) return emptyList()
+
+        val reqBody = SuggestionResult3Req.newBuilder()
+            .setKeyword(query)
+            .setHighlight(1)
+            .setTeenagersMode(0)
+            .setUserAct(USER_ACT)
+            .build()
+
+        val resp = grpcClient.call(
+            endpoint = SUGGEST_ENDPOINT,
+            requestBytes = reqBody.toByteArray(),
+            parser = SuggestionResult3Reply.parser()
+        )
+        return resp.listList.mapNotNull { item ->
+            val word = item.keyword.ifBlank {
+                item.title.replace("<em class=\"keyword\">", "").replace("</em>", "")
+            }.trim()
+            if (word.isEmpty()) {
+                null
+            } else {
+                SearchSuggest(
+                    title = item.title.ifBlank { word },
+                    keyword = word
+                )
+            }
+        }.distinctBy { it.keyword }
+    }
 
     suspend fun search(req: SearchReq): SearchPage {
         return if (req.type == SearchType.ALL) {
@@ -502,6 +535,7 @@ class SearchRepository @Inject constructor(
     private companion object {
         const val ENDPOINT = "bilibili.polymer.app.search.v1.Search/SearchAll"
         const val TYPE_ENDPOINT = "bilibili.polymer.app.search.v1.Search/SearchByType"
+        const val SUGGEST_ENDPOINT = "bilibili.app.interface.v1.Search/Suggest3"
         const val FROM_SOURCE = "app_search"
         const val PAGE_SIZE = 20
         const val USER_ACT = "{\"act_seq\":[]}"

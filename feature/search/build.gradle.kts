@@ -27,6 +27,7 @@ android {
 
 dependencies {
     implementation(project(":core:search"))
+    implementation(project(":core:settings"))
     implementation(project(":core:model"))
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))

@@ -469,4 +469,5 @@ class SystemPrefs @Inject constructor(
     val autoCheckUpdate = store.boolean("auto_check_update", true)
     val useSystemDns = store.boolean("use_system_dns", false)
     val blockGaia = store.boolean("block_gaia", false)
+    val searchSuggestion = store.boolean("search_suggestion", false)
 }

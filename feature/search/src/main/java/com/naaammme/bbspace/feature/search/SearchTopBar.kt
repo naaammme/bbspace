@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -43,6 +44,7 @@ internal fun SearchTopBar(
     text: String,
     autoFocus: Boolean,
     onTextChange: (String) -> Unit,
+    onFocus: () -> Unit,
     onBack: () -> Unit,
     onSearch: () -> Unit,
     onOpenSpace: (Long) -> Unit,
@@ -92,7 +94,8 @@ internal fun SearchTopBar(
                     placeholder = "搜索视频",
                     modifier = Modifier
                         .weight(1f)
-                        .focusRequester(focusRequester),
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { if (it.isFocused) onFocus() },
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.None,
                         autoCorrectEnabled = true,

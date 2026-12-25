@@ -190,3 +190,9 @@ data class SearchPage(
     val filters: List<SearchFilter>,
     val navs: List<SearchNav> = emptyList(),
 )
+
+@Immutable
+data class SearchSuggest(
+    val title: String,
+    val keyword: String,
+)

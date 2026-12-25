@@ -14,6 +14,7 @@ import com.naaammme.bbspace.feature.settings.appearance.AppearanceSettingsScreen
 import com.naaammme.bbspace.feature.settings.audioVideo.AudioVideoSettingsScreen
 import com.naaammme.bbspace.feature.settings.errorlog.ErrorLogScreen
 import com.naaammme.bbspace.feature.settings.feed.FeedSettingsScreen
+import com.naaammme.bbspace.feature.settings.other.OtherSettingsScreen
 import com.naaammme.bbspace.feature.settings.performance.PerformanceSettingsScreen
 import com.naaammme.bbspace.feature.settings.privacy.PrivacySettingsScreen
 import javax.inject.Inject
@@ -24,6 +25,7 @@ const val PERFORMANCE_ROUTE = "settings/performance"
 const val PRIVACY_ROUTE = "settings/privacy"
 const val FEED_SETTINGS_ROUTE = "settings/feed"
 const val AUDIO_VIDEO_ROUTE = "settings/audio_video"
+const val OTHER_SETTINGS_ROUTE = "settings/other"
 const val ERROR_LOG_ROUTE = "settings/error_log"
 const val ABOUT_ROUTE = "settings/about"
 const val HOME_INTEREST_ROUTE = "home/interest"
@@ -64,6 +66,10 @@ class SettingsNavigation @Inject constructor(
             SettingsDetailScreen(FEED_SETTINGS_ROUTE, { navController.popBackStack() }, navController)
         }
 
+        composable(OTHER_SETTINGS_ROUTE) {
+            SettingsDetailScreen(OTHER_SETTINGS_ROUTE, { navController.popBackStack() }, navController)
+        }
+
         composable(ERROR_LOG_ROUTE) {
             SettingsDetailScreen(ERROR_LOG_ROUTE, { navController.popBackStack() }, navController)
         }
@@ -91,6 +97,10 @@ class SettingsNavigation @Inject constructor(
             FEED_SETTINGS_ROUTE -> FeedSettingsScreen(
                 onBack = onBack,
                 onNavigateToInterest = { navController.navigate(HOME_INTEREST_ROUTE) }
+            )
+            OTHER_SETTINGS_ROUTE -> OtherSettingsScreen(
+                onBack = onBack,
+                searchSuggestion = systemPrefs.searchSuggestion
             )
             ERROR_LOG_ROUTE -> ErrorLogScreen(onBack)
             ABOUT_ROUTE -> {
