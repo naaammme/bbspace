@@ -157,7 +157,7 @@ class DynamicRepository @Inject constructor(
         val paragraphs = modules.mapNotNull { module ->
             if (!module.hasModuleParagraph()) return@mapNotNull null
             val p = module.moduleParagraph.paragraph
-            when (p.paraType.number) {
+            when (p.paraTypeValue) {
                 1 -> { // TEXT
                     val text = p.text.nodesList.toRichText()
                     DynamicDetailParagraph(

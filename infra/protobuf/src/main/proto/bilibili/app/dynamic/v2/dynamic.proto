@@ -3552,6 +3552,7 @@ message Paragraph {
     UNSORTED_LIST = 6;
     LINK_CARD = 7;
     CODE = 8;
+    HEADING = 9;
   }
 
   message ListFormat {

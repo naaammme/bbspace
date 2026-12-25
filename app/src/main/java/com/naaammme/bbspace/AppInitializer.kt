@@ -65,6 +65,7 @@ class AppInitializer @Inject constructor(
         initScope.launch {
             val useSystemDns = systemPrefs.useSystemDns.get()
             biliDns.start(useSystemDns) {
+                okHttpClient.connectionPool.evictAll()
                 if (!initialized) return@start
                 initScope.launch {
                     cacheManager.clearColdStartCache()
