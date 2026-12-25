@@ -38,6 +38,7 @@ internal fun CommentDialogPane(
     state: CommentDialogState,
     listState: LazyListState,
     currentMid: Long,
+    upMid: Long,
     busyReplyIds: Set<Long>,
     onReplyAction: (CommentReplyAction) -> Unit,
     onDismiss: () -> Unit,
@@ -97,6 +98,7 @@ internal fun CommentDialogPane(
                         ThreadReplyCard(
                             reply = reply,
                             currentMid = currentMid,
+                            upMid = upMid,
                             isBusy = reply.rpid in busyReplyIds,
                             onAction = onReplyAction
                         )

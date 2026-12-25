@@ -15,10 +15,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -63,8 +61,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaammme.bbspace.core.designsystem.component.EmotePickerPanel
@@ -220,62 +220,89 @@ internal fun CommentEditorSheet(
                     }
                 }
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextField(
-                    value = state.input,
-                    onValueChange = onValueChange,
-                    enabled = !busy,
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(focusRequester)
-                        .onFocusChanged { if (it.isFocused) showEmotePanel = false },
-                    shape = MaterialTheme.shapes.large,
-                    minLines = 4,
-                    maxLines = 8,
-                    placeholder = {
+            Layout(
+                modifier = Modifier.fillMaxWidth(),
+                content = {
+                    TextField(
+                        value = state.input,
+                        onValueChange = onValueChange,
+                        enabled = !busy,
+                        modifier = Modifier
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { if (it.isFocused) showEmotePanel = false },
+                        shape = MaterialTheme.shapes.large,
+                        minLines = 1,
+                        maxLines = 8,
+                        placeholder = {
+                            Text(
+                                if (state.target.isReply) {
+                                    "输入你的回复"
+                                } else {
+                                    "发一条友善的评论"
+                                }
+                            )
+                        },
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            errorContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            disabledIndicatorColor = Color.Transparent,
+                            errorIndicatorColor = Color.Transparent
+                        )
+                    )
+                    Button(
+                        onClick = onSubmit,
+                        enabled = !busy && state.input.text.isNotBlank(),
+                        modifier = Modifier.padding(start = 8.dp),
+                        shape = MaterialTheme.shapes.extraLarge,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    ) {
                         Text(
-                            if (state.target.isReply) {
-                                "输入你的回复"
-                            } else {
-                                "发一条友善的评论"
+                            when {
+                                state.uploading -> "上传中"
+                                state.loading -> "发送中"
+                                else -> "发送"
                             }
                         )
-                    },
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        errorContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent,
-                        errorIndicatorColor = Color.Transparent
+                    }
+                }
+            ) { measurables, constraints ->
+                val textFieldMeasurable = measurables[0]
+                val buttonMeasurable = measurables[1]
+                val buttonWidth = buttonMeasurable
+                    .maxIntrinsicWidth(constraints.maxHeight)
+                    .coerceAtMost(constraints.maxWidth)
+                val textFieldWidth = if (constraints.hasBoundedWidth) {
+                    (constraints.maxWidth - buttonWidth).coerceAtLeast(0)
+                } else {
+                    constraints.maxWidth
+                }
+                val textFieldPlaceable = textFieldMeasurable.measure(
+                    constraints.copy(
+                        minWidth = if (constraints.hasBoundedWidth) textFieldWidth else 0,
+                        maxWidth = textFieldWidth,
+                        minHeight = 0
                     )
                 )
-                Button(
-                    onClick = onSubmit,
-                    enabled = !busy && state.input.text.isNotBlank(),
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .fillMaxHeight(),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                val buttonPlaceable = buttonMeasurable.measure(
+                    Constraints.fixed(
+                        width = buttonWidth,
+                        height = textFieldPlaceable.height
                     )
-                ) {
-                    Text(
-                        when {
-                            state.uploading -> "上传中"
-                            state.loading -> "发送中"
-                            else -> "发送"
-                        }
-                    )
+                )
+                val totalWidth = (textFieldPlaceable.width + buttonPlaceable.width)
+                    .coerceIn(constraints.minWidth, constraints.maxWidth)
+                val totalHeight = textFieldPlaceable.height
+                    .coerceIn(constraints.minHeight, constraints.maxHeight)
+                layout(totalWidth, totalHeight) {
+                    textFieldPlaceable.placeRelative(0, 0)
+                    buttonPlaceable.placeRelative(textFieldPlaceable.width, 0)
                 }
             }
             if (showEmotePanel) {

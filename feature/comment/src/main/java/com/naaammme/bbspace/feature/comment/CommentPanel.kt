@@ -212,6 +212,7 @@ fun CommentPanel(
                 state = dialogPane,
                 listState = dialogListState,
                 currentMid = uiState.currentMid,
+                upMid = uiState.upMid,
                 busyReplyIds = uiState.busyReplyIds,
                 onReplyAction = onReplyAction,
                 onDismiss = viewModel::closeReplyDialog,
@@ -225,6 +226,7 @@ fun CommentPanel(
                 state = replyThread,
                 listState = threadListState,
                 currentMid = uiState.currentMid,
+                upMid = uiState.upMid,
                 busyReplyIds = uiState.busyReplyIds,
                 onReplyAction = onReplyAction,
                 onDismiss = if (isDetailMode) onDismissDetail else viewModel::closeReplyThread,
@@ -315,6 +317,7 @@ fun CommentPanel(
                             CommentCard(
                                 reply = reply,
                                 currentMid = uiState.currentMid,
+                                upMid = uiState.upMid,
                                 isBusy = reply.rpid in uiState.busyReplyIds,
                                 onAction = onReplyAction
                             )

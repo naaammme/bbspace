@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -76,6 +77,7 @@ internal sealed interface CommentReplyAction {
 internal fun CommentCard(
     reply: CommentReply,
     currentMid: Long,
+    upMid: Long,
     isBusy: Boolean,
     onAction: (CommentReplyAction) -> Unit
 ) {
@@ -89,6 +91,7 @@ internal fun CommentCard(
             ReplyBody(
                 reply = reply,
                 currentMid = currentMid,
+                upMid = upMid,
                 isBusy = isBusy,
                 onAction = onAction,
                 modifier = Modifier.padding(
@@ -157,6 +160,7 @@ private fun SubReplyPreviewLine(reply: CommentReply) {
 internal fun ThreadReplyCard(
     reply: CommentReply,
     currentMid: Long,
+    upMid: Long,
     isBusy: Boolean,
     onAction: (CommentReplyAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -171,6 +175,7 @@ internal fun ThreadReplyCard(
         ReplyBody(
             reply = reply,
             currentMid = currentMid,
+            upMid = upMid,
             isBusy = isBusy,
             canLike = canLike,
             showViewDialog = showViewDialog,
@@ -185,6 +190,7 @@ internal fun ThreadReplyCard(
 private fun ReplyBody(
     reply: CommentReply,
     currentMid: Long,
+    upMid: Long,
     isBusy: Boolean,
     onAction: (CommentReplyAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -253,6 +259,13 @@ private fun ReplyBody(
                     ) {
                         reply.user.level?.let { level ->
                             MiniChip("Lv.$level")
+                        }
+                        if (upMid > 0L && reply.user.mid == upMid) {
+                            MiniChip(
+                                text = "UP",
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
                         }
                         reply.user.vipLabel?.takeIf(String::isNotBlank)?.let { vip ->
                             MiniChip(vip)
@@ -527,15 +540,19 @@ private fun ReplyMenuButton(
 }
 
 @Composable
-private fun MiniChip(text: String) {
+private fun MiniChip(
+    text: String,
+    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer
+) {
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = containerColor,
         shape = MaterialTheme.shapes.extraLarge
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = contentColor,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

@@ -38,7 +38,7 @@ fun AppUpdateCheckResult.toDialogState(): AppUpdateDialogState {
 
 fun AppReleaseInfo.toDialogState(): AppUpdateDialogState {
     return AppUpdateDialogState(
-        title = "发现新版本 v$version",
+        title = "✨发现新版本 v$version",
         desc = desc ?: "暂无更新说明",
         confirmText = "前往下载",
         url = url

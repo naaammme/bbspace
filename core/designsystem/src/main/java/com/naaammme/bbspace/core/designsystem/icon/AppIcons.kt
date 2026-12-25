@@ -50,23 +50,24 @@ object AppIcons {
         path(
             fill = if (filled) blackFill else null,
             stroke = blackFill,
-            strokeLineWidth = 1.6f,
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
-            moveTo(2.75f, 10.5f)
-            horizontalLineTo(6f)
-            verticalLineTo(20f)
-            horizontalLineTo(2.75f)
+            moveTo(1.64f, 10.32f)
+            horizontalLineTo(5.28f)
+            verticalLineTo(20.96f)
+            horizontalLineTo(1.64f)
             close()
-            moveTo(8.5f, 10.5f)
-            lineTo(13.1f, 4.65f)
-            curveTo(13.55f, 4.07f, 14.5f, 4.4f, 14.5f, 5.15f)
-            verticalLineTo(9f)
-            horizontalLineTo(19.5f)
-            curveTo(20.7f, 9f, 21.6f, 10.15f, 21.3f, 11.3f)
-            lineTo(19.5f, 18.5f)
-            curveTo(19.28f, 19.38f, 18.5f, 20f, 17.6f, 20f)
-            horizontalLineTo(8.5f)
+            moveTo(8.08f, 10.32f)
+            lineTo(13.23f, 3.77f)
+            curveTo(13.74f, 3.12f, 14.8f, 3.49f, 14.8f, 4.33f)
+            verticalLineTo(8.64f)
+            horizontalLineTo(20.4f)
+            curveTo(21.74f, 8.64f, 22.75f, 9.93f, 22.42f, 11.22f)
+            lineTo(20.4f, 19.28f)
+            curveTo(20.15f, 20.27f, 19.28f, 20.96f, 18.27f, 20.96f)
+            horizontalLineTo(8.08f)
             close()
         }
     }

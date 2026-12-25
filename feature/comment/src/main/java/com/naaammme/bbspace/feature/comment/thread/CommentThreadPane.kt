@@ -42,6 +42,7 @@ internal fun CommentThreadPane(
     state: CommentThreadState,
     listState: LazyListState,
     currentMid: Long,
+    upMid: Long,
     busyReplyIds: Set<Long>,
     onReplyAction: (CommentReplyAction) -> Unit,
     onDismiss: () -> Unit,
@@ -59,6 +60,7 @@ internal fun CommentThreadPane(
             state = state,
             listState = listState,
             currentMid = currentMid,
+            upMid = upMid,
             busyReplyIds = busyReplyIds,
             onReplyAction = onReplyAction,
             onDismiss = onDismiss,
@@ -77,6 +79,7 @@ private fun CommentThreadContent(
     state: CommentThreadState,
     listState: LazyListState,
     currentMid: Long,
+    upMid: Long,
     busyReplyIds: Set<Long>,
     onReplyAction: (CommentReplyAction) -> Unit,
     onDismiss: () -> Unit,
@@ -171,6 +174,7 @@ private fun CommentThreadContent(
                 ThreadReplyCard(
                     reply = state.root,
                     currentMid = currentMid,
+                    upMid = upMid,
                     isBusy = state.root.rpid in busyReplyIds,
                     onAction = onReplyAction,
                     canLike = !isDetailMode || (!state.loading && state.error == null)
@@ -216,6 +220,7 @@ private fun CommentThreadContent(
                         ThreadReplyCard(
                             reply = reply,
                             currentMid = currentMid,
+                            upMid = upMid,
                             isBusy = reply.rpid in busyReplyIds,
                             onAction = onReplyAction,
                             showViewDialog = true
