@@ -20,6 +20,18 @@ data class LiveRoomMedal(
 )
 
 @Immutable
+data class LiveRoomSuperChat(
+    val id: Long,
+    val price: Int,
+    val message: String,
+    val user: LiveRoomUser? = null,
+    val medal: LiveRoomMedal? = null,
+    val backgroundColor: Int? = null,
+    val backgroundBottomColor: Int? = null,
+    val expireAtMs: Long = 0L
+)
+
+@Immutable
 data class LiveRoomMessage(
     val localId: Long,
     val msgId: String? = null,
@@ -30,10 +42,7 @@ data class LiveRoomMessage(
     val mode: Int = 1,
     val fontSize: Int = 25,
     val color: Int = 0xFFFFFF,
-    val sendTimeMs: Long = 0L,
-    val isAck: Boolean = false,
-    val msgType: Int? = null,
-    val extra: String? = null
+    val sendTimeMs: Long = 0L
 )
 
 @Immutable
@@ -56,5 +65,6 @@ data class LiveRoomSessionState(
     val roomId: Long = 0L,
     val panel: LiveRoomPanelState = LiveRoomPanelState(),
     val messages: List<LiveRoomMessage> = emptyList(),
+    val superChats: List<LiveRoomSuperChat> = emptyList(),
     val lastError: String? = null
 )

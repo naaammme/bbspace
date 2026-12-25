@@ -1,5 +1,6 @@
 package com.naaammme.bbspace.feature.live.component
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,16 +10,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Icon
@@ -29,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -43,7 +51,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -51,20 +61,53 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.naaammme.bbspace.core.designsystem.component.AvatarImage
 import com.naaammme.bbspace.core.designsystem.component.StateMessageCard
 import com.naaammme.bbspace.core.model.LivePlaybackViewState
 import com.naaammme.bbspace.core.model.LiveRoomMessage
 import com.naaammme.bbspace.core.model.LiveRoomSessionState
+import com.naaammme.bbspace.core.model.LiveRoomSuperChat
 import com.naaammme.bbspace.feature.live.toUiMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private const val MAX_UNREAD_BADGE = 999
+
+@Immutable
+private data class LiveDetailRoomState(
+    val messages: List<LiveRoomMessage> = emptyList(),
+    val superChats: List<LiveRoomSuperChat> = emptyList(),
+    val lastError: String? = null
+)
+
+private fun LiveRoomSessionState.toDetailState(roomId: Long): LiveDetailRoomState {
+    if (this.roomId != roomId) return LiveDetailRoomState()
+    return LiveDetailRoomState(
+        messages = messages,
+        superChats = superChats,
+        lastError = lastError
+    )
+}
+
+private fun countUnreadMessages(
+    messages: List<LiveRoomMessage>,
+    lastSeenId: Long
+): Int {
+    var count = 0
+    for (i in messages.lastIndex downTo 0) {
+        if (messages[i].localId <= lastSeenId) break
+        count++
+    }
+    return count
+}
 
 @Composable
 internal fun LiveDetailPane(
@@ -197,25 +240,218 @@ private fun LiveUnreadBadge(
 }
 
 @Composable
+private fun LiveSuperChatStrip(
+    superChats: List<LiveRoomSuperChat>,
+    modifier: Modifier = Modifier
+) {
+    if (superChats.isEmpty()) return
+    var expandedId by remember { mutableStateOf<Long?>(null) }
+    val expandedItem = expandedId?.let { id -> superChats.firstOrNull { it.id == id } }
+    LaunchedEffect(expandedId, expandedItem == null) {
+        if (expandedId != null && expandedItem == null) expandedId = null
+    }
+    val onToggle = remember {
+        { id: Long -> expandedId = if (expandedId == id) null else id }
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(items = superChats, key = { it.id }) { item ->
+                LiveSuperChatChip(
+                    item = item,
+                    selected = item.id == expandedId,
+                    onToggle = onToggle
+                )
+            }
+        }
+        expandedItem?.let { item ->
+            key(item.id) { LiveSuperChatCard(superChat = item) }
+        }
+    }
+}
+
+@Composable
+private fun LiveSuperChatChip(
+    item: LiveRoomSuperChat,
+    selected: Boolean,
+    onToggle: (Long) -> Unit
+) {
+    val bgColor = item.backgroundBottomColor?.let(::Color) ?: MaterialTheme.colorScheme.primaryContainer
+    val contentColor = if (item.backgroundBottomColor != null) {
+        if (bgColor.luminance() > 0.55f) Color(0xFF1C1B1F) else Color.White
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    val userName = item.user?.name?.ifBlank { null } ?: "匿名用户"
+    val borderColor = MaterialTheme.colorScheme.onSurface
+    val border = remember(selected, borderColor) {
+        if (selected) BorderStroke(1.5.dp, borderColor) else null
+    }
+    Surface(
+        onClick = { onToggle(item.id) },
+        shape = CircleShape,
+        color = bgColor,
+        border = border
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AvatarImage(
+                url = item.user?.avatar,
+                contentDescription = userName,
+                modifier = Modifier.size(24.dp),
+                fallbackContent = {
+                    Text(
+                        text = userName.take(1),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            )
+            Text(
+                text = "¥${item.price}",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = contentColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveSuperChatCard(superChat: LiveRoomSuperChat) {
+    val headerBg = superChat.backgroundColor?.let(::Color) ?: MaterialTheme.colorScheme.surfaceContainerHigh
+    val headerContent = if (superChat.backgroundColor != null) {
+        if (headerBg.luminance() > 0.55f) Color(0xFF1C1B1F) else Color.White
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val bodyBg = superChat.backgroundBottomColor?.let(::Color) ?: MaterialTheme.colorScheme.primaryContainer
+    val bodyContent = if (superChat.backgroundBottomColor != null) {
+        if (bodyBg.luminance() > 0.55f) Color(0xFF1C1B1F) else Color.White
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    val userName = superChat.user?.name?.ifBlank { null } ?: "匿名用户"
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(headerBg)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AvatarImage(
+                url = superChat.user?.avatar,
+                contentDescription = userName,
+                modifier = Modifier.size(28.dp),
+                fallbackContent = {
+                    Text(
+                        text = userName.take(1),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    superChat.medal?.let { medal ->
+                        Text(
+                            text = "[${medal.name} ${medal.level}]",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = headerContent.copy(alpha = 0.78f),
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        text = userName,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = headerContent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = "¥${superChat.price}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = headerContent.copy(alpha = 0.85f)
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(bodyBg)
+                .heightIn(max = 120.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = superChat.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = bodyContent
+            )
+        }
+    }
+}
+
+@Composable
 private fun LiveDetailMessageList(
     roomId: Long,
     playbackState: LivePlaybackViewState,
     roomSessionState: StateFlow<LiveRoomSessionState>,
     modifier: Modifier = Modifier
 ) {
-    val roomSession by roomSessionState.collectAsStateWithLifecycle()
-    val fromRoom = roomSession.roomId == roomId
-    val messages = if (fromRoom) roomSession.messages else emptyList()
-    val lastError = if (fromRoom) roomSession.lastError else null
+    val detailFlow = remember(roomSessionState, roomId) {
+        roomSessionState
+            .map { session -> session.toDetailState(roomId) }
+            .distinctUntilChanged { old, new ->
+                old.messages === new.messages &&
+                    old.superChats === new.superChats &&
+                    old.lastError == new.lastError
+            }
+    }
+    val initialDetail = remember(roomSessionState, roomId) {
+        roomSessionState.value.toDetailState(roomId)
+    }
+    val roomDetail by detailFlow.collectAsStateWithLifecycle(initialValue = initialDetail)
+    val messages = roomDetail.messages
+    val superChats = roomDetail.superChats
+    val lastError = roomDetail.lastError
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val atBottom by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
     val latestId = messages.lastOrNull()?.localId ?: 0L
     var lastSeenId by remember { mutableLongStateOf(0L) }
     LaunchedEffect(atBottom, latestId) {
-        if (atBottom || latestId < lastSeenId) lastSeenId = latestId
+        if (atBottom || latestId < lastSeenId) {
+            lastSeenId = latestId
+        }
     }
-    val unreadCount = if (atBottom) 0 else messages.count { it.localId > lastSeenId }
+    val unreadCount = if (atBottom) 0 else countUnreadMessages(messages, lastSeenId)
 
     val errorMessages = remember(
         playbackState.error,
@@ -229,43 +465,54 @@ private fun LiveDetailMessageList(
         )
     }
 
-    Box(modifier = modifier) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            reverseLayout = true,
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        LiveSuperChatStrip(superChats = superChats)
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
         ) {
-            item(key = "bottom_anchor", contentType = "anchor") {
-                Box(modifier = Modifier)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                reverseLayout = true,
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)
+            ) {
+                item(key = "bottom_anchor", contentType = "anchor") {
+                    Box(modifier = Modifier)
+                }
+
+                if (messages.isEmpty() && playbackState.playbackSource != null && playbackState.error == null) {
+                    item(key = "empty_msg", contentType = "state") {
+                        StateMessageCard(text = "暂时还没有收到弹幕")
+                    }
+                } else if (messages.isNotEmpty()) {
+                    items(
+                        items = messages.asReversed(),
+                        key = { it.localId },
+                        contentType = { "live_message" }
+                    ) { message ->
+                        LiveDanmakuBubble(message = message)
+                    }
+                }
+
+                if (errorMessages.isNotEmpty()) {
+                    item(key = "errors", contentType = "errors") {
+                        LiveErrorSection(errorMessages)
+                    }
+                }
             }
 
-            if (messages.isEmpty() && playbackState.playbackSource != null && playbackState.error == null) {
-                item(key = "empty_msg", contentType = "state") {
-                    StateMessageCard(text = "暂时还没有收到弹幕")
-                }
-            } else if (messages.isNotEmpty()) {
-                items(
-                    items = messages.asReversed(),
-                    key = { it.localId },
-                    contentType = { "live_message" }
-                ) { message ->
-                    LiveDanmakuBubble(message = message)
-                }
-            }
-
-            if (errorMessages.isNotEmpty()) {
-                item(key = "errors", contentType = "errors") {
-                    LiveErrorSection(errorMessages)
-                }
-            }
+            LiveUnreadBadge(
+                count = unreadCount,
+                onClick = { scope.launch { listState.scrollToItem(0) } },
+                modifier = Modifier.align(Alignment.BottomStart)
+            )
         }
-
-        LiveUnreadBadge(
-            count = unreadCount,
-            onClick = { scope.launch { listState.scrollToItem(0) } },
-            modifier = Modifier.align(Alignment.BottomStart)
-        )
     }
 }
 
