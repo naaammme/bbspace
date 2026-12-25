@@ -97,9 +97,11 @@ class ArticleRecommendRepository @Inject constructor(
     }
 
     private fun JSONObject.optLongCompat(key: String): Long {
-        return optLong(key).takeIf { it != 0L }
-            ?: optString(key).toLongOrNull()
-            ?: 0L
+        return when (val value = opt(key)) {
+            is Number -> value.toLong()
+            is String -> value.toLongOrNull() ?: 0L
+            else -> 0L
+        }
     }
 
     private fun String?.blankToNull(): String? {

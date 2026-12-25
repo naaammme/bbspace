@@ -1,11 +1,11 @@
 package com.naaammme.bbspace.core.space
 
-import android.text.format.DateFormat
 import com.naaammme.bbspace.core.common.BiliConstants
 import com.naaammme.bbspace.core.common.media.httpsImageUrl
 import com.naaammme.bbspace.core.auth.AuthStore
 import com.naaammme.bbspace.core.model.SpaceArchivePage
 import com.naaammme.bbspace.core.model.SpaceHome
+import com.naaammme.bbspace.core.model.SpaceLevelExp
 import com.naaammme.bbspace.core.model.SpaceLiveEntry
 import com.naaammme.bbspace.core.model.SpaceOrderOption
 import com.naaammme.bbspace.core.model.SpaceProfile
@@ -27,6 +27,9 @@ import com.bapis.bilibili.app.interfaces.v1.SearchArchiveReq
 import com.bapis.bilibili.relation.interfaces.Act
 import com.bapis.bilibili.relation.interfaces.FollowingReq
 import com.bapis.bilibili.relation.interfaces.ModifyRelationReply
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.TimeZone
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -145,24 +148,19 @@ class SpaceRepository @Inject constructor(
             durationSec = arc.duration.coerceAtLeast(0L),
             viewText = item.viewContent.ifBlank { arc.stat.view.toString() },
             danmakuText = arc.stat.danmaku.takeIf { it > 0 }?.toString(),
-            publishTimeText = item.publishTimeText.ifBlank {
-                arc.pubdate.takeIf { it > 0L }?.let(::formatPubDate)
-                    ?: arc.ctime.takeIf { it > 0L }?.let(::formatPubDate)
-            }
+            publishTimeText = item.publishTimeText.ifBlank { null }
         )
     }
 
-    private fun buildHomeParams(route: SpaceRoute): Map<String, String> {
-        val base = buildCommonParams(route.fromViewAid)
-        return base + buildMap {
-            if (route.mid > 0L) {
-                put("vmid", route.mid.toString())
-                put("from", route.from.toString())
-            } else {
-                val name = route.name?.takeIf(String::isNotBlank)
-                    ?: throw IllegalArgumentException("space name is required when mid <= 0")
-                put("name", name)
-            }
+    private fun buildHomeParams(route: SpaceRoute): Map<String, String> = buildMap {
+        putCommonParams(route.fromViewAid)
+        if (route.mid > 0L) {
+            put("vmid", route.mid.toString())
+            put("from", route.from.toString())
+        } else {
+            val name = route.name?.takeIf(String::isNotBlank)
+                ?: throw IllegalArgumentException("space name is required when mid <= 0")
+            put("name", name)
         }
     }
 
@@ -171,33 +169,31 @@ class SpaceRepository @Inject constructor(
         order: String,
         cursorAid: Long?,
         fromViewAid: Long?
-    ): Map<String, String> {
-        return buildCommonParams(fromViewAid) + buildMap {
-            put("vmid", mid.toString())
-            put("ps", PAGE_SIZE.toString())
-            put("order", order.ifBlank { DEFAULT_ORDER })
-            put("sort", SORT_DESC)
-            put("include_cursor", FALSE)
-            cursorAid?.takeIf { it > 0L }?.let { put("aid", it.toString()) }
-        }
+    ): Map<String, String> = buildMap {
+        putCommonParams(fromViewAid)
+        put("vmid", mid.toString())
+        put("ps", PAGE_SIZE.toString())
+        put("order", order.ifBlank { DEFAULT_ORDER })
+        put("sort", SORT_DESC)
+        put("include_cursor", FALSE)
+        cursorAid?.takeIf { it > 0L }?.let { put("aid", it.toString()) }
     }
 
-    private fun buildCommonParams(fromViewAid: Long?): Map<String, String> {
+    private fun MutableMap<String, String>.putCommonParams(fromViewAid: Long?) {
         val ts = System.currentTimeMillis() / 1000L
-        return restParamBuilder.app(BiliRestProfile.APP, ts, authStore.accessToken) + buildMap {
-            put("client_attr", ZERO)
-            put("fnval", FNVAL)
-            put("fnver", FNVER)
-            put("force_host", ZERO)
-            put("fourk", ZERO)
-            put("local_time", localTime().toString())
-            put("player_extra_content", PLAYER_EXTRA_CONTENT)
-            put("player_net", PLAYER_NET)
-            put("qn", QN)
-            put("qn_policy", QN_POLICY)
-            put("voice_balance", VOICE_BALANCE)
-            fromViewAid?.takeIf { it > 0L }?.let { put("from_view_aid", it.toString()) }
-        }
+        putAll(restParamBuilder.app(BiliRestProfile.APP, ts, authStore.accessToken))
+        put("client_attr", ZERO)
+        put("fnval", FNVAL)
+        put("fnver", FNVER)
+        put("force_host", ZERO)
+        put("fourk", ZERO)
+        put("local_time", localTime().toString())
+        put("player_extra_content", PLAYER_EXTRA_CONTENT)
+        put("player_net", PLAYER_NET)
+        put("qn", QN)
+        put("qn_policy", QN_POLICY)
+        put("voice_balance", VOICE_BALANCE)
+        fromViewAid?.takeIf { it > 0L }?.let { put("from_view_aid", it.toString()) }
     }
 
     private fun parseHome(
@@ -236,7 +232,8 @@ class SpaceRepository @Inject constructor(
         val season = data.optJSONObject("ugc_season")
         val series = data.optJSONObject("series")
         val vip = card?.optJSONObject("vip")
-        val level = card?.optJSONObject("level_info")?.optInt("current_level") ?: 0
+        val levelInfo = card?.optJSONObject("level_info")
+        val level = levelInfo?.optInt("current_level") ?: 0
         val likeCount = card?.optJSONObject("likes")?.optLong("like_num") ?: 0L
         val name = card?.optString("name")
             ?.takeIf(String::isNotBlank)
@@ -248,6 +245,7 @@ class SpaceRepository @Inject constructor(
             face = card?.optString("face").orEmpty().httpsImageUrl().ifBlank { null },
             sign = card?.optString("sign").orEmpty(),
             level = level,
+            levelExp = parseLevelExp(levelInfo),
             vipLabel = vip?.takeIf { it.optInt("vipStatus") > 0 }
                 ?.optJSONObject("label")
                 ?.optString("text")
@@ -274,9 +272,17 @@ class SpaceRepository @Inject constructor(
         )
     }
 
+    private fun parseLevelExp(levelInfo: JSONObject?): SpaceLevelExp? {
+        levelInfo ?: return null
+        val current = levelInfo.optInt("current_exp", -1)
+        val next = if (levelInfo.isNull("next_exp")) "" else levelInfo.optString("next_exp")
+        if (current < 0 || next.isBlank() || (current == 0 && next == "0")) return null
+        return SpaceLevelExp(current = current, next = next)
+    }
+
     private fun parseOrders(arr: JSONArray?): List<SpaceOrderOption> {
-        val orders = buildList {
-            if (arr == null) return@buildList
+        if (arr == null || arr.length() == 0) return emptyList()
+        return buildList {
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
                 val value = item.optString("value").ifBlank { continue }
@@ -288,7 +294,6 @@ class SpaceRepository @Inject constructor(
                 )
             }
         }
-        return orders.ifEmpty { DEFAULT_ORDERS }
     }
 
     private fun parseVideos(arr: JSONArray?): List<SpaceVideo> {
@@ -335,11 +340,7 @@ class SpaceRepository @Inject constructor(
                         danmakuText = item.optLong("danmaku")
                             .takeIf { it > 0L }
                             ?.toString(),
-                        publishTimeText = item.optString("publish_time_text").ifBlank {
-                            item.optLong("ctime")
-                                .takeIf { it > 0L }
-                                ?.let(::formatPubDate)
-                        }
+                        publishTimeText = item.optString("publish_time_text").ifBlank { null }
                     )
                 )
             }
@@ -357,19 +358,17 @@ class SpaceRepository @Inject constructor(
         }.distinct()
     }
 
-    private fun formatPubDate(ts: Long): String {
-        return DateFormat.format("yyyy-MM-dd", ts * 1000).toString()
-    }
-
     private fun localTime(): Int {
         return TimeZone.getDefault().rawOffset / 3_600_000
     }
 
     private fun JSONObject?.optLongCompat(key: String): Long {
         this ?: return 0L
-        return optLong(key).takeIf { it != 0L }
-            ?: optString(key).toLongOrNull()
-            ?: 0L
+        return when (val value = opt(key)) {
+            is Number -> value.toLong()
+            is String -> value.toLongOrNull() ?: 0L
+            else -> 0L
+        }
     }
 
     suspend fun fetchRelationUsers(vmid: Long, page: Int, isFans: Boolean): List<RelationUser> {
@@ -394,14 +393,16 @@ class SpaceRepository @Inject constructor(
     private fun parseRelationUsers(json: JSONObject): List<RelationUser> {
         val data = json.optJSONObject("data") ?: return emptyList()
         val list = data.optJSONArray("list") ?: return emptyList()
+        if (list.length() == 0) return emptyList()
+        var dateFormat: SimpleDateFormat? = null
         return buildList {
             for (i in 0 until list.length()) {
                 val item = list.optJSONObject(i) ?: continue
                 val mid = item.optLongCompat("mid")
                 if (mid <= 0L) continue
-                val uname = item.optString("uname").orEmpty()
-                val face = item.optString("face").orEmpty().httpsImageUrl()
-                val sign = item.optString("sign").orEmpty()
+                val uname = item.optString("uname")
+                val face = item.optString("face").httpsImageUrl()
+                val sign = item.optString("sign")
                 val vipObj = item.optJSONObject("vip")
                 val isVip = (vipObj?.optInt("vipStatus") ?: 0) > 0
                 val vipLabel = vipObj
@@ -409,6 +410,14 @@ class SpaceRepository @Inject constructor(
                     ?.optJSONObject("label")
                     ?.optString("text")
                     ?.takeIf(String::isNotBlank)
+                val followTimeText = item.optLongCompat("mtime")
+                    .takeIf { it > 0L }
+                    ?.let { ts ->
+                        val fmt = dateFormat ?: SimpleDateFormat(FOLLOW_TIME_PATTERN, Locale.ROOT).also {
+                            dateFormat = it
+                        }
+                        fmt.format(Date(ts * 1000L))
+                    }
                 add(
                     RelationUser(
                         mid = mid,
@@ -417,8 +426,7 @@ class SpaceRepository @Inject constructor(
                         sign = sign,
                         isVip = isVip,
                         vipLabel = vipLabel,
-                        followTime = item.optLongCompat("mtime")
-                            .takeIf { it > 0L }
+                        followTimeText = followTimeText
                     )
                 )
             }
@@ -454,9 +462,6 @@ class SpaceRepository @Inject constructor(
         const val QN = "80"
         const val QN_POLICY = "0"
         const val VOICE_BALANCE = "1"
-        val DEFAULT_ORDERS = listOf(
-            SpaceOrderOption(title = "最新发布", value = "pubdate"),
-            SpaceOrderOption(title = "最多播放", value = "click")
-        )
+        const val FOLLOW_TIME_PATTERN = "yyyy-MM-dd HH:mm:ss"
     }
 }

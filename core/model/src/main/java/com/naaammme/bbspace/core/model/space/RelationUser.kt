@@ -10,5 +10,5 @@ data class RelationUser(
     val sign: String,
     val isVip: Boolean,
     val vipLabel: String?,
-    val followTime: Long? = null
+    val followTimeText: String? = null
 )

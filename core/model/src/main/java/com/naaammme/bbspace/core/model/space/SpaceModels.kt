@@ -27,6 +27,7 @@ data class SpaceProfile(
     val face: String?,
     val sign: String,
     val level: Int,
+    val levelExp: SpaceLevelExp? = null,
     val vipLabel: String?,
     val fansCount: Long,
     val followingCount: Long,
@@ -39,6 +40,12 @@ data class SpaceProfile(
     val relation: Int = -999,
     val guestRelation: Int = -999,
     val liveEntry: SpaceLiveEntry? = null
+)
+
+@Immutable
+data class SpaceLevelExp(
+    val current: Int,
+    val next: String
 )
 
 @Immutable
