@@ -15,7 +15,8 @@ data class FavoriteFolder(
     val attrDesc: String?,
     val mediaCount: Int,
     val createdAtSec: Long,
-    val isTop: Boolean
+    val isTop: Boolean,
+    val isDefault: Boolean = false
 )
 
 @Immutable

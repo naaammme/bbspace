@@ -6,6 +6,7 @@ import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.favorite.FavoriteRepository
 import com.naaammme.bbspace.core.model.FavoriteContentCursor
 import com.naaammme.bbspace.core.model.FavoriteContentItem
+import com.naaammme.bbspace.core.model.FavoriteFolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -30,6 +31,7 @@ class FavoriteViewModel @Inject constructor(
 
     private var contentJob: Job? = null
     private var folderJob: Job? = null
+    private var createFolderJob: Job? = null
 
     init {
         loadContent(reset = true, refreshing = false)
@@ -68,6 +70,55 @@ class FavoriteViewModel @Inject constructor(
         val state = _uiState.value.content
         if (!state.canLoadMore) return
         loadContent(reset = false, refreshing = false)
+    }
+
+    fun createFolder(
+        title: String,
+        intro: String,
+        isPrivate: Boolean,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        if (createFolderJob?.isActive == true) return
+        createFolderJob = viewModelScope.launch {
+            _uiState.update { it.copy(folder = it.folder.copy(isCreating = true)) }
+            try {
+                repo.createFavoriteFolder(title, intro, isPrivate)
+                onSuccess()
+                folderJob?.cancel()
+                loadFolders(refreshing = _uiState.value.folder.folders.isNotEmpty())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e(TAG, e) { "创建收藏夹失败" }
+                onError(e.message ?: "创建收藏夹失败")
+            } finally {
+                _uiState.update { it.copy(folder = it.folder.copy(isCreating = false)) }
+            }
+        }
+    }
+
+    fun deleteFolder(folder: FavoriteFolder, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                repo.deleteFavoriteFolder(folder.fid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e(TAG, e) { "删除收藏夹失败 fid=${folder.fid}" }
+                onError(e.message ?: "删除收藏夹失败")
+                return@launch
+            }
+
+            _uiState.update { state ->
+                val folderState = state.folder
+                state.copy(
+                    folder = folderState.copy(
+                        folders = folderState.folders.filterNot { it.fid == folder.fid }
+                    )
+                )
+            }
+        }
     }
 
     fun deleteItem(item: FavoriteContentItem, onError: (String) -> Unit) {

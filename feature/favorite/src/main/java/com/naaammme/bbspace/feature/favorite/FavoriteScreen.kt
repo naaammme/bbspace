@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -18,6 +19,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -29,6 +33,8 @@ import com.naaammme.bbspace.core.designsystem.component.FilledTabRow
 import com.naaammme.bbspace.core.designsystem.component.StateMessageCard
 import com.naaammme.bbspace.core.designsystem.component.VideoListCardSkeleton
 import com.naaammme.bbspace.core.model.FavoriteContentItem
+import com.naaammme.bbspace.core.model.FavoriteFolder
+import com.naaammme.bbspace.feature.favorite.folder.FavoriteFolderCreateDialog
 import com.naaammme.bbspace.feature.favorite.folder.FavoriteFolderList
 import com.naaammme.bbspace.feature.favorite.item.FavoriteContentList
 
@@ -43,6 +49,7 @@ fun FavoriteScreen(
     val appContext = LocalContext.current.applicationContext
     val contentListState = rememberLazyListState()
     val folderListState = rememberLazyListState()
+    var showCreateDialog by rememberSaveable { mutableStateOf(false) }
 
     CollapsingTopBarScaffold(
         topBar = { scrollBehavior ->
@@ -54,6 +61,16 @@ fun FavoriteScreen(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "返回"
                         )
+                    }
+                },
+                actions = {
+                    if (state.tab == FavoriteTab.FOLDER) {
+                        IconButton(onClick = { showCreateDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "新建收藏夹"
+                            )
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -86,10 +103,32 @@ fun FavoriteScreen(
                     onLoadMore = viewModel::loadMore,
                     onDeleteItem = { item ->
                         viewModel.deleteItem(item) { Toast.makeText(appContext, it, Toast.LENGTH_SHORT).show() }
+                    },
+                    onDeleteFolder = { folder ->
+                        viewModel.deleteFolder(folder) { Toast.makeText(appContext, it, Toast.LENGTH_SHORT).show() }
                     }
                 )
             }
         }
+    }
+
+    if (showCreateDialog) {
+        FavoriteFolderCreateDialog(
+            isCreating = state.folder.isCreating,
+            onDismiss = { showCreateDialog = false },
+            onCreate = { title, intro, isPrivate, onError ->
+                viewModel.createFolder(
+                    title = title,
+                    intro = intro,
+                    isPrivate = isPrivate,
+                    onSuccess = {
+                        showCreateDialog = false
+                        Toast.makeText(appContext, "已创建收藏夹", Toast.LENGTH_SHORT).show()
+                    },
+                    onError = onError
+                )
+            }
+        )
     }
 }
 
@@ -101,7 +140,8 @@ private fun FavoriteBody(
     onOpenFolder: (Long) -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
-    onDeleteItem: (FavoriteContentItem) -> Unit
+    onDeleteItem: (FavoriteContentItem) -> Unit,
+    onDeleteFolder: (FavoriteFolder) -> Unit
 ) {
     val content = state.content
     val folder = state.folder
@@ -157,7 +197,8 @@ private fun FavoriteBody(
             FavoriteFolderList(
                 folders = folder.folders,
                 listState = folderListState,
-                onOpenFolder = onOpenFolder
+                onOpenFolder = onOpenFolder,
+                onDeleteFolder = onDeleteFolder
             )
         }
     }

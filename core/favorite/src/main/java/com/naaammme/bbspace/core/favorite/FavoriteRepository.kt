@@ -101,24 +101,26 @@ class FavoriteRepository @Inject constructor(
     }
 
     private fun favoriteParams(context: FavoriteRequestContext): Map<String, String> {
-        val accessToken = authStore.accessToken
-        check(accessToken.isNotBlank()) { "请先登录" }
+        val base = appParams()
         val extra = JSONObject().apply {
             put("from", context.from)
             put("spmid", context.spmid)
             put("from_spmid", context.fromSpmid)
         }
-        return restParamBuilder.app(BiliRestProfile.APP, System.currentTimeMillis() / 1000, accessToken) +
-            ("extra" to extra.toString())
+        return base + ("extra" to extra.toString())
     }
 
-    suspend fun fetchMyFavorites(): FavoritePage {
+    private fun appParams(): Map<String, String> {
         val accessToken = authStore.accessToken
         check(accessToken.isNotBlank()) { "请先登录" }
         val ts = System.currentTimeMillis() / 1000
+        return restParamBuilder.app(BiliRestProfile.APP, ts, accessToken)
+    }
+
+    suspend fun fetchMyFavorites(): FavoritePage {
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_API}$MY_FAV_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, accessToken),
+            params = appParams(),
             profile = BiliRestProfile.APP
         )
         return withContext(Dispatchers.Default) {
@@ -135,12 +137,9 @@ class FavoriteRepository @Inject constructor(
     }
 
     suspend fun fetchFavoriteContents(cursor: FavoriteContentCursor): FavoriteContentPage {
-        val accessToken = authStore.accessToken
-        check(accessToken.isNotBlank()) { "请先登录" }
-        val ts = System.currentTimeMillis() / 1000
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_API}$FAV_CONTENT_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, accessToken) + mapOf(
+            params = appParams() + mapOf(
                 "start_oid" to cursor.startOid.toString(),
                 "start_otype" to cursor.startOtype.toString(),
                 "tab_id" to ALL_FAVORITE_TAB_ID.toString(),
@@ -172,12 +171,9 @@ class FavoriteRepository @Inject constructor(
     ): FavoriteFolderContentPage {
         check(fid > 0L) { "收藏夹不存在" }
         check(page > 0) { "分页参数无效" }
-        val accessToken = authStore.accessToken
-        check(accessToken.isNotBlank()) { "请先登录" }
-        val ts = System.currentTimeMillis() / 1000
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_API}$FAV_FOLDER_RESOURCES_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, accessToken) + mapOf(
+            params = appParams() + mapOf(
                 "media_id" to fid.toString(),
                 "pn" to page.toString()
             ),
@@ -197,16 +193,43 @@ class FavoriteRepository @Inject constructor(
         }
     }
 
+    suspend fun createFavoriteFolder(
+        title: String,
+        intro: String = "",
+        isPrivate: Boolean = true
+    ) {
+        val trimmedTitle = title.trim()
+        check(trimmedTitle.isNotEmpty()) { "请输入收藏夹名称" }
+        restClient.postSigned(
+            url = "${BiliConstants.BASE_URL_API}$FAV_FOLDER_ADD_ENDPOINT",
+            params = appParams() + mapOf(
+                "title" to trimmedTitle,
+                "intro" to intro.trim(),
+                "cover" to "",
+                "privacy" to if (isPrivate) "1" else "0"
+            ),
+            profile = BiliRestProfile.APP
+        )
+    }
+
+    suspend fun deleteFavoriteFolder(mediaId: Long) {
+        check(mediaId > 0L) { "收藏夹不存在" }
+        restClient.postSigned(
+            url = "${BiliConstants.BASE_URL_API}$FAV_FOLDER_DELETE_ENDPOINT",
+            params = appParams() + mapOf(
+                "media_ids" to mediaId.toString()
+            ),
+            profile = BiliRestProfile.APP
+        )
+    }
+
     suspend fun deleteFavoriteItem(
         oid: Long,
         otype: Int,
         mediaId: Long? = null
     ) {
-        val accessToken = authStore.accessToken
-        check(accessToken.isNotBlank()) { "请先登录" }
-        val ts = System.currentTimeMillis() / 1000
         val params = buildMap {
-            putAll(restParamBuilder.app(BiliRestProfile.APP, ts, accessToken))
+            putAll(appParams())
             put("resources", "$oid:$otype")
             mediaId?.takeIf { it > 0L }?.let { put("media_id", it.toString()) }
         }
@@ -228,7 +251,8 @@ class FavoriteRepository @Inject constructor(
             attrDesc = item.optString("attr_desc").cleanAttrDesc(),
             mediaCount = item.optInt("media_count"),
             createdAtSec = item.optLong("ctime"),
-            isTop = item.optBoolean("is_top")
+            isTop = item.optBoolean("is_top"),
+            isDefault = !item.isNull("attr") && ((item.optInt("attr") shr 1) and 1) == 0
         )
     }
 
@@ -330,6 +354,8 @@ class FavoriteRepository @Inject constructor(
         const val MY_FAV_ENDPOINT = "/x/v3/fav/tab/my_fav"
         const val FAV_CONTENT_ENDPOINT = "/x/v3/fav/tab/fav"
         const val FAV_FOLDER_RESOURCES_ENDPOINT = "/x/v3/fav/folder/resources"
+        const val FAV_FOLDER_ADD_ENDPOINT = "/x/v3/fav/folder/add"
+        const val FAV_FOLDER_DELETE_ENDPOINT = "/x/v3/fav/folder/del"
         const val FAV_DELETE_ENDPOINT = "/x/v3/fav/tab/dels"
         const val FAVORITE_FOLDER_LIST_ENDPOINT = "/x/v3/fav/folder/created/list-all"
         const val FAVORITE_BATCH_DEAL_ENDPOINT = "/x/v3/fav/resource/batch-deal"

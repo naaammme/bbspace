@@ -33,6 +33,7 @@ data class FavoriteFolderUiState(
     val folders: List<FavoriteFolder> = emptyList(),
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
+    val isCreating: Boolean = false,
     val errorMessage: String? = null
 )
 
