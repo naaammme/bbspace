@@ -36,6 +36,8 @@ class DeviceIdentity(context: Context) {
     val androidId: String =
         Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: ""
 
+    val drmId: String by lazy { getDrmId() }
+
     val mac: String
 
     val localBuvid: String
@@ -79,7 +81,6 @@ class DeviceIdentity(context: Context) {
      * DRM ID(XU) > MAC(XY) > Android ID(XX) > UUID(XW)
      */
     private fun selectAndEncode(realAndroidId: String): String {
-        val drmId = getDrmId()
         if (isValidDrmId(drmId)) {
             return encodeBuvid("XU", drmId)
         }

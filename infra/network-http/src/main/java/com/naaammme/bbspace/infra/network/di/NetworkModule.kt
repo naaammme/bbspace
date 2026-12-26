@@ -3,6 +3,7 @@ package com.naaammme.bbspace.infra.network.di
 import android.content.Context
 import com.naaammme.bbspace.infra.crypto.BuvidFetcher
 import com.naaammme.bbspace.infra.crypto.DeviceIdentity
+import com.naaammme.bbspace.infra.crypto.DeviceInfoCollector
 import com.naaammme.bbspace.infra.crypto.GuestIdGenerator
 import com.naaammme.bbspace.infra.crypto.HwIdGenerator
 import com.naaammme.bbspace.infra.crypto.LegalRegionCache
@@ -66,13 +67,23 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun provideDeviceInfoCollector(
+        @ApplicationContext context: Context,
+        deviceIdentity: DeviceIdentity
+    ): DeviceInfoCollector {
+        return DeviceInfoCollector(context, deviceIdentity)
+    }
+
+    @Provides
+    @Singleton
     fun provideTicketGenerator(
         @ApplicationContext context: Context,
         deviceIdentity: DeviceIdentity,
         okHttpClient: OkHttpClient,
-        guestIdGenerator: GuestIdGenerator
+        guestIdGenerator: GuestIdGenerator,
+        deviceInfoCollector: DeviceInfoCollector
     ): TicketGenerator {
-        return TicketGenerator(context, deviceIdentity, okHttpClient, guestIdGenerator)
+        return TicketGenerator(context, deviceIdentity, okHttpClient, guestIdGenerator, deviceInfoCollector)
     }
 
     @Provides
@@ -80,9 +91,10 @@ object NetworkModule {
     fun provideGuestIdGenerator(
         @ApplicationContext context: Context,
         deviceIdentity: DeviceIdentity,
-        okHttpClient: OkHttpClient
+        okHttpClient: OkHttpClient,
+        deviceInfoCollector: DeviceInfoCollector
     ): GuestIdGenerator {
-        return GuestIdGenerator(context, deviceIdentity, okHttpClient)
+        return GuestIdGenerator(context, deviceIdentity, okHttpClient, deviceInfoCollector)
     }
 
     @Provides

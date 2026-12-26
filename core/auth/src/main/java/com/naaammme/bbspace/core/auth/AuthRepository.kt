@@ -14,6 +14,7 @@ import com.naaammme.bbspace.core.model.SmsCodeResult
 import com.naaammme.bbspace.core.model.User
 import com.naaammme.bbspace.infra.crypto.BiliSessionId
 import com.naaammme.bbspace.infra.crypto.DeviceIdentity
+import com.naaammme.bbspace.infra.crypto.DeviceInfoCollector
 import com.naaammme.bbspace.infra.crypto.GuestIdGenerator
 import com.naaammme.bbspace.core.common.BiliConstants
 import com.naaammme.bbspace.infra.network.BiliApiException
@@ -262,6 +263,7 @@ class AuthRepository @Inject constructor(
             Logger.w(TAG) { "$action 失败，mid=$mid，$reason" }
         }
 
+    // 官方在已登录态会给 auth_code / poll 附带 from_access_key，当前暂不传，有问题再补
     suspend fun getQrCode(loginSessionId: String): Result<QrCodeData> = runCatching {
         val guestId = guestIdGenerator.getCachedGuestId()
 
@@ -287,8 +289,10 @@ class AuthRepository @Inject constructor(
     suspend fun pollQrCode(authCode: String, loginSessionId: String): Result<Pair<Int, HdAccessGrant?>> = runCatching {
         val ts = System.currentTimeMillis() / 1000
 
-        val (dt, deviceMeta) = guestIdGenerator.generateLoginDtAndDeviceMeta(loginSessionId)
-            ?: throw Exception("生成 dt 和 device_meta 失败")
+        val (dt, deviceMeta) = guestIdGenerator.generateLoginDtAndDeviceMeta(
+            mid = authStore.mid,
+            app = DeviceInfoCollector.ClientApp.ANDROID_HD
+        ) ?: throw Exception("生成 dt 和 device_meta 失败")
 
         val json = restClient.postSignedRaw(
             url = "${BiliConstants.BASE_URL_PASSPORT}$QR_POLL_ENDPOINT",
@@ -518,7 +522,7 @@ class AuthRepository @Inject constructor(
             ),
             profile = profile
         ).getJSONObject("data").getString("key")
-        val (dt, deviceMeta) = guestIdGenerator.encryptLoginDeviceMeta(key, guestIdGenerator.getCachedGuestId())
+        val (dt, deviceMeta) = guestIdGenerator.encryptLoginDeviceMeta(key, guestIdGenerator.getCachedGuestId(), authStore.mid)
             ?: throw Exception("生成 dt 和 device_meta 失败")
         val fromAccessKey = authStore.accessToken
         val deviceParams = buildMap {

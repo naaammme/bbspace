@@ -46,7 +46,7 @@ class CacheManager @Inject constructor(
         "fp" to deviceIdentity.fp,
         "mac" to deviceIdentity.mac,
         "androidId" to deviceIdentity.androidId,
-        "drmId" to DeviceIdentity.getDrmId()
+        "drmId" to deviceIdentity.drmId
     )
 
     // 缓存清理

@@ -27,7 +27,8 @@ import kotlin.random.Random
 class GuestIdGenerator(
     context: Context,
     private val deviceIdentity: DeviceIdentity,
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val deviceInfoCollector: DeviceInfoCollector
 ) {
     companion object {
         private const val TAG = "GuestIdGenerator"
@@ -38,30 +39,36 @@ class GuestIdGenerator(
     }
 
     private val prefs = context.getSharedPreferences("guest_info", Context.MODE_PRIVATE)
+    @Volatile
     private var rsaPublicKey: String? = null
     @Volatile
     private var cachedGuestId: String? = null
-    @Volatile
-    private var loginDeviceMetaCache: CachedLoginDeviceMeta? = null
-    private val deviceInfoCollector = DeviceInfoCollector(context, deviceIdentity)
 
-    private data class CachedLoginDeviceMeta(
-        val sessionId: String,
-        val payload: Pair<String, String>
-    )
-
-    suspend fun generateLoginDtAndDeviceMeta(loginSessionId: String): Pair<String, String>? {
-        loginDeviceMetaCache?.takeIf { it.sessionId == loginSessionId }?.let { return it.payload }
-
+    suspend fun generateLoginDtAndDeviceMeta(
+        mid: Long = 0,
+        app: DeviceInfoCollector.ClientApp = DeviceInfoCollector.ClientApp.ANDROID
+    ): Pair<String, String>? {
         return withContext(Dispatchers.IO) {
-            loginDeviceMetaCache?.takeIf { it.sessionId == loginSessionId }?.payload
-                ?: generateDtAndEncryptedPayload(deviceInfoCollector.buildLoginDeviceMetaJson())
-                    ?.also { loginDeviceMetaCache = CachedLoginDeviceMeta(loginSessionId, it) }
+            generateDtAndEncryptedPayload(
+                deviceInfoCollector.buildLoginDeviceMetaJson(
+                    mid = mid,
+                    guestId = getCachedGuestId(),
+                    app = app
+                )
+            )
         }
     }
 
-    suspend fun encryptLoginDeviceMeta(publicKey: String, guestId: String): Pair<String, String>? = withContext(Dispatchers.IO) {
-        encryptDevicePayload(deviceInfoCollector.buildLoginDeviceMetaJson(guestId = guestId), publicKey)
+    suspend fun encryptLoginDeviceMeta(
+        publicKey: String,
+        guestId: String,
+        mid: Long = 0,
+        app: DeviceInfoCollector.ClientApp = DeviceInfoCollector.ClientApp.ANDROID
+    ): Pair<String, String>? = withContext(Dispatchers.IO) {
+        encryptDevicePayload(
+            deviceInfoCollector.buildLoginDeviceMetaJson(mid = mid, guestId = guestId, app = app),
+            publicKey
+        )
     }
 
     suspend fun getGuestId(ticket: String = ""): String? {
@@ -219,6 +226,7 @@ class GuestIdGenerator(
         return dt to encryptedPayload
     }
 
+    // 官方每次登录/轮询会带签名和通用 Header 现拉 /web/key 且不缓存；当前先裸 GET + 进程内缓存，有问题再改
     private suspend fun getRsaKey(): Boolean {
         return try {
             val url = "${BiliConstants.BASE_URL_PASSPORT}$GET_KEY_ENDPOINT"

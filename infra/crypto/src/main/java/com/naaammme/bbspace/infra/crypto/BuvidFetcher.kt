@@ -37,7 +37,7 @@ class BuvidFetcher(
             put("build", BiliConstants.BUILD_STR)
             put("buvid", localBuvid)
             put("channel", BiliConstants.CHANNEL)
-            put("drmId", DeviceIdentity.getDrmId())
+            put("drmId", deviceIdentity.drmId)
             put("fawkesAppKey", BiliConstants.APP_KEY_NAME)
             put("first", if (isFirst) "1" else "0")
             put("firstStart", if (isFirst) "1" else "0")

@@ -35,7 +35,8 @@ class TicketGenerator(
     context: Context,
     private val deviceIdentity: DeviceIdentity,
     private val okHttpClient: OkHttpClient,
-    private val guestIdGenerator: GuestIdGenerator
+    private val guestIdGenerator: GuestIdGenerator,
+    private val deviceInfoCollector: DeviceInfoCollector
 ) {
     companion object {
         private const val TAG = "TicketGenerator"
@@ -53,7 +54,6 @@ class TicketGenerator(
     private val prefs = context.getSharedPreferences("ticket_prefs", Context.MODE_PRIVATE)
     private val refreshMutex = Mutex()
     private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val deviceInfoCollector = DeviceInfoCollector(context, deviceIdentity)
     private val backgroundRefreshing = AtomicBoolean(false)
     private val restrictionBase64 by lazy {
         val bytes = RestrictionOuterClass.Restriction.newBuilder()

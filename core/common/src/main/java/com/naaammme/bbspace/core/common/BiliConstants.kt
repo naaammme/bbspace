@@ -12,7 +12,7 @@ object BiliConstants {
     const val APP_SEC = "560c52ccd288fed045859ed18bffd973"
     const val APP_KEY_NAME = "android64"
 
-    // TV 版 (android_hd) 的 appkey
+    // HD 版 (android_hd) 的 appkey
     const val APP_KEY_HD = "dfca71928277209b"
     const val APP_SEC_HD = "b5475a8825547a4fc26c7d518eaaa02e"
     const val APP_KEY_NAME_HD = "android_hd"
