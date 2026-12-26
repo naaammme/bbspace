@@ -14,7 +14,6 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -22,12 +21,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaammme.bbspace.core.designsystem.component.SettingActionCard
-import com.naaammme.bbspace.core.designsystem.component.SettingSwitchCard
 import com.naaammme.bbspace.core.designsystem.component.SettingsPageScaffold
 import com.naaammme.bbspace.core.designsystem.component.bindSetting
+import com.naaammme.bbspace.core.settings.FeedPrefs
 import com.naaammme.bbspace.core.settings.Setting
 import com.naaammme.bbspace.feature.settings.SettingSwitch
 import kotlin.math.roundToInt
@@ -36,29 +33,9 @@ import kotlin.math.roundToInt
 fun FeedSettingsScreen(
     onBack: () -> Unit,
     onNavigateToInterest: () -> Unit,
-    viewModel: FeedSettingsViewModel = hiltViewModel()
+    prefs: FeedPrefs
 ) {
-    val prefs = viewModel.feedPrefs
-    val hdFeed by viewModel.hdFeed.collectAsStateWithLifecycle()
-    val hdFeedAvailable by viewModel.hdFeedAvailable.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) {
-        viewModel.refreshHdFeedAvailable()
-    }
-
     SettingsPageScaffold(title = "推荐设置", onBack = onBack) {
-        item(key = "hd_feed") {
-            SettingSwitchCard(
-                title = "HD 推荐模式",
-                subtitle = if (hdFeedAvailable) {
-                    "切换 HD 推荐接口，每页返回更多条目"
-                } else {
-                    "需先扫码绑定当前账号 HD key"
-                },
-                checked = hdFeed,
-                enabled = hdFeedAvailable,
-                onCheckedChange = viewModel::updateHdFeed
-            )
-        }
         item(key = "personalized_rcmd") {
             SettingSwitch(
                 title = "个性化推荐",

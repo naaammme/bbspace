@@ -61,7 +61,7 @@ class LoginViewModel @Inject constructor(
                 delay(2000)
 
                 loginRepository.pollQrCode(authCode, loginSessionId)
-                    .onSuccess { (status, grant) ->
+                    .onSuccess { (status, credential) ->
                         when (status) {
                             0 -> {
                             }
@@ -69,14 +69,11 @@ class LoginViewModel @Inject constructor(
                                 _loginState.value = LoginState.Scanned
                             }
                             2 -> {
-                                grant?.let {
-                                    val saved = loginRepository.getSavedCredential()
-                                    if (saved == null || saved.mid != it.mid) {
-                                        _loginState.value = LoginState.Error("请先用手机号登录当前账号后再扫码绑定 HD key")
-                                    } else {
-                                        loginRepository.saveHdAccessKey(it.mid, it.accessKey, it.expiresIn)
-                                        _loginState.value = LoginState.QrSuccess(it)
-                                    }
+                                credential?.let {
+                                    loginRepository.guestMode = false
+                                    loginRepository.saveCredential(it)
+                                    loginRepository.fetchMyInfo(it)
+                                    _loginState.value = LoginState.Success(it)
                                 }
                                 pollJob?.cancel()
                             }

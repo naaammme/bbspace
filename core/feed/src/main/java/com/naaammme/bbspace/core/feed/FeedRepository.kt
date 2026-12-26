@@ -25,7 +25,6 @@ import com.naaammme.bbspace.core.model.VideoTargetTool
 import com.naaammme.bbspace.core.settings.FeedPrefs
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -58,13 +57,12 @@ class FeedRepository @Inject constructor(
 
     suspend fun fetchFeed(idx: Long, trigger: FeedRequestTrigger): FeedResult {
         val settings = feedPrefs.readRequestSettings()
-        val (profile, token) = authStore.resolveFeedAuth(settings.hdFeed)
+        val token = authStore.accessToken
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_APP}$FEED_ENDPOINT",
-            params = buildParams(idx, trigger, profile, token, settings),
-            profile = profile
+            params = buildParams(idx, trigger, token, settings)
         )
-        return parseResponse(json, profile == BiliRestProfile.HD)
+        return parseResponse(json)
     }
 
     suspend fun fetchFeedWithInterest(
@@ -73,22 +71,21 @@ class FeedRepository @Inject constructor(
         interestPosIds: String
     ): FeedResult {
         val settings = feedPrefs.readRequestSettings()
-        val (profile, token) = authStore.resolveFeedAuth(settings.hdFeed)
+        val token = authStore.accessToken
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_APP}$FEED_ENDPOINT",
-            params = buildParams(0L, FeedRequestTrigger.INTEREST, profile, token, settings) + mapOf(
+            params = buildParams(0L, FeedRequestTrigger.INTEREST, token, settings) + mapOf(
                 "interest_id" to interestId.toString(),
                 "interest_result" to interestResult,
                 "interest_pos_ids" to interestPosIds
-            ),
-            profile = profile
+            )
         )
-        return parseResponse(json, profile == BiliRestProfile.HD)
+        return parseResponse(json)
     }
 
-    private fun parseResponse(json: JSONObject, useHdProfile: Boolean): FeedResult {
+    private fun parseResponse(json: JSONObject): FeedResult {
         val data = json.optJSONObject("data")
-        val items = parseItems(data?.optJSONArray("items"), useHdProfile)
+        val items = parseItems(data?.optJSONArray("items"))
         val toast = data?.optJSONObject("toast")?.let { t ->
             if (t.optBoolean("has_toast")) {
                 val msg = FeedToast(true, t.optString("toast_message"))
@@ -105,13 +102,12 @@ class FeedRepository @Inject constructor(
     private fun buildParams(
         idx: Long,
         trigger: FeedRequestTrigger,
-        profile: BiliRestProfile,
         token: String,
         settings: FeedPrefs.RequestSettings
     ): Map<String, String> {
         val ts = System.currentTimeMillis() / 1000
         val isColdStart = idx == 0L
-        return restParamBuilder.app(profile, ts, token) + buildMap {
+        return restParamBuilder.app(ts, token) + buildMap {
             put("auto_refresh_state", "1")
             put("autoplay_card", "11")
             put("autoplay_timestamp", "0")
@@ -161,7 +157,7 @@ class FeedRepository @Inject constructor(
         }
     }
 
-    private fun parseItems(arr: org.json.JSONArray?, useHdProfile: Boolean): List<FeedItem> {
+    private fun parseItems(arr: org.json.JSONArray?): List<FeedItem> {
         if (arr == null) return emptyList()
         val result = mutableListOf<FeedItem>()
         for (i in 0 until arr.length()) {
@@ -169,12 +165,12 @@ class FeedRepository @Inject constructor(
             val cardType = obj.optString("card_type")
             // cm_v2 也会过滤推广商单视频和番剧推广卡片
             if (cardType == "cm_v2" || cardType.startsWith("banner")) continue
-            result.add(parseFeedItem(obj, useHdProfile))
+            result.add(parseFeedItem(obj))
         }
         return result
     }
 
-    private fun parseFeedItem(obj: JSONObject, useHdProfile: Boolean): FeedItem {
+    private fun parseFeedItem(obj: JSONObject): FeedItem {
         val item = obj.optJSONObject("item")
         val inline = item?.optJSONObject("inline_pgc")
         val card = inline ?: obj
@@ -348,7 +344,6 @@ class FeedRepository @Inject constructor(
             dislikeContext = buildDislikeContext(
                 param = param,
                 goto = goto,
-                useHdProfile = useHdProfile,
                 src = target?.src,
                 reportData = reportData,
                 trackId = trackId,
@@ -377,7 +372,6 @@ class FeedRepository @Inject constructor(
     private fun buildDislikeContext(
         param: String,
         goto: String,
-        useHdProfile: Boolean,
         src: VideoSrc?,
         reportData: String?,
         trackId: String?,
@@ -390,7 +384,6 @@ class FeedRepository @Inject constructor(
         return FeedDislikeContext(
             id = param,
             goto = goto,
-            useHdProfile = useHdProfile,
             spmid = src?.fromSpmid?.takeIf(String::isNotBlank) ?: VideoTargetTool.FROM_SPMID_FEED,
             fromSpmid = src?.fromSpmid?.takeIf(String::isNotBlank) ?: VideoTargetTool.FROM_SPMID_FEED,
             fromModule = null,
@@ -475,14 +468,5 @@ class FeedRepository @Inject constructor(
         return player?.optLong("room_id")?.takeIf { it > 0L }
             ?: args?.optLong("room_id")?.takeIf { it > 0L }
             ?: param.toLongOrNull()
-    }
-}
-
-internal fun AuthStore.resolveFeedAuth(useHd: Boolean): Pair<BiliRestProfile, String> {
-    val hdKey = if (useHd) getHdAccessKeyForCurrent() else ""
-    return if (hdKey.isNotEmpty()) {
-        BiliRestProfile.HD to hdKey
-    } else {
-        BiliRestProfile.APP to accessToken
     }
 }

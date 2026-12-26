@@ -24,8 +24,6 @@ class AuthStore @Inject constructor(
 ) {
     companion object {
         private const val TAG = "AuthStore"
-        private const val KEY_HD_KEY_PREFIX = "hd_key_"
-        private const val KEY_HD_EXP_PREFIX = "hd_exp_"
     }
 
     private val prefs = context.getSharedPreferences("auth", Context.MODE_PRIVATE)
@@ -39,42 +37,6 @@ class AuthStore @Inject constructor(
     val mid: Long get() = if (guestMode) 0L else prefs.getLong("mid", 0)
     val accessToken: String get() = if (guestMode) "" else prefs.getString("access_token", "") ?: ""
     val refreshToken: String get() = if (guestMode) "" else prefs.getString("refresh_token", "") ?: ""
-
-    fun saveHdAccessKey(mid: Long, key: String, expiresIn: Long) {
-        if (mid == 0L || key.isEmpty()) return
-        val expiresAt = System.currentTimeMillis() + expiresIn * 1000
-        prefs.edit {
-            putString(hdKeyKey(mid), key)
-            putLong(hdExpKey(mid), expiresAt)
-        }
-    }
-
-    fun getHdAccessKeyForCurrent(): String {
-        if (guestMode) return ""
-        val currentMid = mid
-        if (currentMid == 0L) return ""
-        val key = prefs.getString(hdKeyKey(currentMid), "") ?: ""
-        if (key.isEmpty()) return ""
-        val expiresAt = prefs.getLong(hdExpKey(currentMid), 0)
-        if (expiresAt > 0 && System.currentTimeMillis() >= expiresAt) {
-            clearHdAccessKeyFor(currentMid)
-            return ""
-        }
-        return key
-    }
-
-    fun hasHdAccessKeyForCurrent(): Boolean = getHdAccessKeyForCurrent().isNotEmpty()
-
-    private fun clearHdAccessKeyFor(mid: Long) {
-        prefs.edit {
-            remove(hdKeyKey(mid))
-            remove(hdExpKey(mid))
-        }
-    }
-
-    private fun hdKeyKey(mid: Long): String = "$KEY_HD_KEY_PREFIX$mid"
-
-    private fun hdExpKey(mid: Long): String = "$KEY_HD_EXP_PREFIX$mid"
 
     @Synchronized
     fun saveCredential(credential: LoginCredential) {
@@ -122,13 +84,9 @@ class AuthStore @Inject constructor(
 
     @Synchronized
     fun clearCredential() {
-        val currentMid = prefs.getLong("mid", 0)
         val keys = listOf("mid", "access_token", "refresh_token", "expires_in", "login_time", "cookies_json")
         prefs.edit {
             keys.forEach(::remove)
-        }
-        if (currentMid != 0L) {
-            clearHdAccessKeyFor(currentMid)
         }
     }
 
@@ -156,8 +114,6 @@ class AuthStore @Inject constructor(
         clearUserInfo(mid)
         if (prefs.getLong("mid", 0) == mid) {
             clearCredential()
-        } else {
-            clearHdAccessKeyFor(mid)
         }
     }
 

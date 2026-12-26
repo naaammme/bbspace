@@ -128,22 +128,6 @@ fun PrivacySettingsScreen(
             }
         }
 
-        // HD 鉴权
-        item(key = "header_hd") {
-            SettingSectionHeader("HD 鉴权")
-        }
-        item(key = "hd_info") {
-            val hdKey = state.hdInfo["hdAccessKey"].orEmpty()
-            val hdMasked = if (hdKey.isNotEmpty()) hdKey.take(20) + "..." else "--"
-            InfoCard(
-                entries = listOf(
-                    "currentMid" to (state.hdInfo["currentMid"] ?: "0"),
-                    "hasHdAccessKey" to (state.hdInfo["hasHdAccessKey"] ?: "false"),
-                    "hdAccessKey" to hdMasked
-                )
-            )
-        }
-
         // 底部留白
         item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(16.dp)) }
     }

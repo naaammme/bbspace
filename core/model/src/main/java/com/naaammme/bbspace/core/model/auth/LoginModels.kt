@@ -9,15 +9,6 @@ data class QrCodeData(
 )
 
 /**
- * 扫码绑定的 HD 鉴权 key
- */
-data class HdAccessGrant(
-    val mid: Long,
-    val accessKey: String,
-    val expiresIn: Long
-)
-
-/**
  * 登录凭证
  */
 data class LoginCredential(
@@ -47,6 +38,6 @@ sealed class LoginState {
     data object Loading : LoginState()
     data class QrCodeReady(val qrCodeData: QrCodeData) : LoginState()
     data object Scanned : LoginState()
-    data class QrSuccess(val grant: HdAccessGrant) : LoginState()
+    data class Success(val credential: LoginCredential) : LoginState()
     data class Error(val message: String) : LoginState()
 }

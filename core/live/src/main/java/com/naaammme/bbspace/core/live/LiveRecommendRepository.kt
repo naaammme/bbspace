@@ -12,7 +12,6 @@ import com.naaammme.bbspace.core.model.LiveRoute
 import com.naaammme.bbspace.core.model.LiveRouteTool
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import javax.inject.Inject
 import javax.inject.Singleton
 import org.json.JSONArray
@@ -34,7 +33,7 @@ class LiveRecommendRepository @Inject constructor(
         val ts = System.currentTimeMillis() / 1000L
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_LIVE_API}$LIVE_FEED_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, authStore.accessToken) + buildMap {
+            params = restParamBuilder.app(ts, authStore.accessToken) + buildMap {
                 put("actionKey", "appkey")
                 put("ad_extra", "")
                 put("device", BiliConstants.PLATFORM)
@@ -51,8 +50,7 @@ class LiveRecommendRepository @Inject constructor(
                 put("relation_page", relationPage.coerceAtLeast(1).toString())
                 put("scale", "xxhdpi")
                 put("version", BiliConstants.VERSION)
-            },
-            profile = BiliRestProfile.APP
+            }
         )
         return parsePage(json)
     }

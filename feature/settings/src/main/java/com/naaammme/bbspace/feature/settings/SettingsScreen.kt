@@ -131,7 +131,7 @@ private fun SettingsHomePane(
             SettingsHomeItem(
                 Icons.Default.Settings,
                 "推荐设置",
-                "HD 推荐模式",
+                "个性化推荐和内容偏好",
                 FEED_SETTINGS_ROUTE
             ),
             SettingsHomeItem(Icons.Default.Lock, "隐私安全", "历史记录和缓存管理", PRIVACY_ROUTE),
@@ -375,12 +375,6 @@ private val SearchEntries = listOf(
         "打开就算不登录也能看1080p喵",
         AUDIO_VIDEO_ROUTE,
         listOf("web", "游客", "1080p")
-    ),
-    SettingSearchEntry(
-        "HD 推荐模式",
-        "切换 HD 推荐接口",
-        FEED_SETTINGS_ROUTE,
-        listOf("平板", "hd")
     ),
     SettingSearchEntry("个性化推荐", "基于观看历史推荐内容", FEED_SETTINGS_ROUTE),
     SettingSearchEntry("课堂推荐模式", "只推荐学习相关视频", FEED_SETTINGS_ROUTE),

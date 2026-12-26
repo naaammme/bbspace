@@ -32,7 +32,7 @@ fun LoginScreen(
     val qrBitmap by viewModel.qrBitmap.collectAsStateWithLifecycle()
 
     LaunchedEffect(loginState) {
-        if (loginState is LoginState.QrSuccess) {
+        if (loginState is LoginState.Success) {
             onLoginSuccess()
         }
     }
@@ -71,8 +71,8 @@ fun LoginScreen(
                 is LoginState.Scanned -> {
                     ScannedContent()
                 }
-                is LoginState.QrSuccess -> {
-                    QrSuccessContent()
+                is LoginState.Success -> {
+                    LoginSuccessContent()
                 }
                 is LoginState.Error -> {
                     ErrorContent(
@@ -82,17 +82,7 @@ fun LoginScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Text(
-                text = "此登录方式暂时仅用于获取 HD 版 access_key，不用于账号登录。如需登录请使用手机号登录。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             TextButton(onClick = onSwitchToSms) {
                 Text("手机号登录")
@@ -183,7 +173,7 @@ private fun ScannedContent() {
 }
 
 @Composable
-private fun QrSuccessContent() {
+private fun LoginSuccessContent() {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -194,14 +184,14 @@ private fun QrSuccessContent() {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "HD key 绑定成功",
+                text = "登录成功",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "已保存当前账号的 HD 鉴权 key",
+                text = "已保存账号登录凭证",
                 style = MaterialTheme.typography.bodyMedium
             )
         }

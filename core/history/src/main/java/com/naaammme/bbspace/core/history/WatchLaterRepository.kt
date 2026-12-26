@@ -11,7 +11,6 @@ import com.naaammme.bbspace.core.model.WatchLaterPage
 import com.naaammme.bbspace.core.model.WatchLaterTab
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -35,13 +34,12 @@ class WatchLaterRepository @Inject constructor(
         val ts = System.currentTimeMillis() / 1000
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_API}$WATCH_LATER_LIST_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, accessToken) + mapOf(
+            params = restParamBuilder.app(ts, accessToken) + mapOf(
                 "asc" to asc.toString(),
                 "sort_field" to tab.sortField.toString(),
                 "split_key" to cursor.splitKey,
                 "start_key" to cursor.startKey
-            ),
-            profile = BiliRestProfile.APP
+            )
         )
         return withContext(Dispatchers.Default) {
             val data = json.getJSONObject("data")
@@ -72,13 +70,12 @@ class WatchLaterRepository @Inject constructor(
         val ts = System.currentTimeMillis() / 1000
         val json = restClient.postSigned(
             url = "${BiliConstants.BASE_URL_API}$WATCH_LATER_ADD_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, accessToken) + mapOf(
+            params = restParamBuilder.app(ts, accessToken) + mapOf(
                 "aid" to aid.toString(),
                 "from" to from,
                 "spmid" to spmid,
                 "toview_version" to TOVIEW_VERSION
-            ),
-            profile = BiliRestProfile.APP
+            )
         )
         return json.optJSONObject("data")
             ?.takeUnless { it.isNull("toast") }

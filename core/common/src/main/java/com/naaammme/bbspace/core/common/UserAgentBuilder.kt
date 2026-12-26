@@ -21,14 +21,11 @@ object UserAgentBuilder {
 
     fun buildRestfulUserAgent(
         model: String,
-        osVer: String,
-        version: String = BiliConstants.VERSION,
-        mobiApp: String = BiliConstants.MOBI_APP,
-        build: String = BiliConstants.BUILD_STR
+        osVer: String
     ): String {
         return sanitizeHeaderValue(
-            "Mozilla/5.0 BiliDroid/$version (bbcallen@gmail.com) " +
-                buildBiliAppTail(model, osVer, mobiApp, build)
+            "Mozilla/5.0 BiliDroid/${BiliConstants.VERSION} (bbcallen@gmail.com) " +
+                buildBiliAppTail(model, osVer)
         )
     }
 
@@ -59,13 +56,11 @@ object UserAgentBuilder {
 
     private fun buildBiliAppTail(
         model: String,
-        osVer: String,
-        mobiApp: String = BiliConstants.MOBI_APP,
-        build: String = BiliConstants.BUILD_STR
+        osVer: String
     ): String {
-        return "os/android model/$model mobi_app/$mobiApp " +
-                "build/$build channel/${BiliConstants.CHANNEL} " +
-                "innerVer/$build osVer/$osVer network/2"
+        return "os/android model/$model mobi_app/${BiliConstants.MOBI_APP} " +
+                "build/${BiliConstants.BUILD_STR} channel/${BiliConstants.CHANNEL} " +
+                "innerVer/${BiliConstants.BUILD_STR} osVer/$osVer network/2"
     }
 
     private fun sanitizeHeaderValue(value: String): String {

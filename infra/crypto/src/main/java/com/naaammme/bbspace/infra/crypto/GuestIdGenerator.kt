@@ -44,31 +44,16 @@ class GuestIdGenerator(
     @Volatile
     private var cachedGuestId: String? = null
 
-    suspend fun generateLoginDtAndDeviceMeta(
-        mid: Long = 0,
-        app: DeviceInfoCollector.ClientApp = DeviceInfoCollector.ClientApp.ANDROID
-    ): Pair<String, String>? {
+    suspend fun generateLoginDtAndDeviceMeta(mid: Long = 0): Pair<String, String>? {
         return withContext(Dispatchers.IO) {
             generateDtAndEncryptedPayload(
-                deviceInfoCollector.buildLoginDeviceMetaJson(
-                    mid = mid,
-                    guestId = getCachedGuestId(),
-                    app = app
-                )
+                deviceInfoCollector.buildLoginDeviceMetaJson(mid = mid, guestId = getCachedGuestId())
             )
         }
     }
 
-    suspend fun encryptLoginDeviceMeta(
-        publicKey: String,
-        guestId: String,
-        mid: Long = 0,
-        app: DeviceInfoCollector.ClientApp = DeviceInfoCollector.ClientApp.ANDROID
-    ): Pair<String, String>? = withContext(Dispatchers.IO) {
-        encryptDevicePayload(
-            deviceInfoCollector.buildLoginDeviceMetaJson(mid = mid, guestId = guestId, app = app),
-            publicKey
-        )
+    suspend fun encryptLoginDeviceMeta(publicKey: String, guestId: String, mid: Long = 0): Pair<String, String>? = withContext(Dispatchers.IO) {
+        encryptDevicePayload(deviceInfoCollector.buildLoginDeviceMetaJson(mid = mid, guestId = guestId), publicKey)
     }
 
     suspend fun getGuestId(ticket: String = ""): String? {

@@ -9,7 +9,6 @@ import com.naaammme.bbspace.core.model.PlaybackRequest
 import com.naaammme.bbspace.core.model.VideoTargetTool
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import javax.inject.Inject
 import javax.inject.Singleton
 import org.json.JSONObject
@@ -60,7 +59,7 @@ internal class RemotePlaybackReporter @Inject constructor(
         params: Map<String, String>
     ): JSONObject? {
         return runCatching {
-            restClient.postSignedRaw(url, params, BiliRestProfile.APP).also { json ->
+            restClient.postSignedRaw(url, params).also { json ->
                 val code = json.optInt("code", 0)
                 if (code != 0) {
                     Logger.w(TAG) { "report code=$code msg=${json.optString("message")}" }
@@ -163,7 +162,7 @@ internal class RemotePlaybackReporter @Inject constructor(
     }
 
     private fun buildCommonParams(ts: Long): Map<String, String> {
-        return restParamBuilder.app(BiliRestProfile.APP, ts, authProvider.accessToken)
+        return restParamBuilder.app(ts, authProvider.accessToken)
     }
 
     private fun playType(request: PlaybackRequest): Int {

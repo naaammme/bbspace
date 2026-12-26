@@ -8,7 +8,6 @@ import com.naaammme.bbspace.core.model.article.ArticleRecommendItem
 import com.naaammme.bbspace.core.model.article.ArticleRecommendPage
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -30,15 +29,14 @@ class ArticleRecommendRepository @Inject constructor(
         val ts = System.currentTimeMillis() / 1000L
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_API}$ARTICLE_RECOMMEND_PLUS_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, authStore.accessToken) + buildMap {
+            params = restParamBuilder.app(ts, authStore.accessToken) + buildMap {
                 put("cid", HOME_CATEGORY_ID.toString())
                 put("pn", page.coerceAtLeast(1).toString())
                 put("ps", PAGE_SIZE.toString())
                 put("sort", DEFAULT_SORT.toString())
                 put("from", HOME_FROM.toString())
                 aids?.takeIf { it.isNotBlank() }?.let { put("aids", it) }
-            },
-            profile = BiliRestProfile.APP
+            }
         )
         return withContext(Dispatchers.Default) {
             parsePage(json)

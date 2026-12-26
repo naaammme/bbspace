@@ -9,7 +9,6 @@ import com.naaammme.bbspace.core.model.LiveStatus
 import com.naaammme.bbspace.infra.crypto.DeviceIdentity
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import javax.inject.Inject
 import javax.inject.Singleton
 import org.json.JSONArray
@@ -29,8 +28,7 @@ class LiveRepository @Inject constructor(
     ): LivePlaybackSource {
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_LIVE_API}$ROOM_PLAY_INFO_ENDPOINT",
-            params = buildParams(roomId, qn),
-            profile = BiliRestProfile.APP
+            params = buildParams(roomId, qn)
         )
         return parsePlaybackSource(roomId, json)
     }
@@ -43,15 +41,14 @@ class LiveRepository @Inject constructor(
         val ts = System.currentTimeMillis() / 1000L
         restClient.postSigned(
             url = "${BiliConstants.BASE_URL_LIVE_API}$ROOM_ENTRY_ACTION_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, token) + buildMap {
+            params = restParamBuilder.app(ts, token) + buildMap {
                 put("actionKey", "appkey")
                 put("device", BiliConstants.PLATFORM)
                 put("jumpFrom", jumpFrom.toString())
                 put("noHistory", "0") // 常规进房按默认历史逻辑处理
                 put("room_id", roomId.toString())
                 put("version", BiliConstants.VERSION)
-            },
-            profile = BiliRestProfile.APP
+            }
         )
     }
 
@@ -63,7 +60,7 @@ class LiveRepository @Inject constructor(
         val ts = System.currentTimeMillis() / 1000L
         restClient.getSigned(
             url = "${BiliConstants.BASE_URL_LIVE_API}$ROOM_USER_INFO_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, token) + buildMap {
+            params = restParamBuilder.app(ts, token) + buildMap {
                 put("action", "1")
                 put("actionKey", "appkey")
                 put("device", BiliConstants.PLATFORM)
@@ -74,8 +71,7 @@ class LiveRepository @Inject constructor(
                 put("support_type", "0")
                 put("task_id", "0")
                 put("version", BiliConstants.VERSION)
-            },
-            profile = BiliRestProfile.APP
+            }
         )
     }
 
@@ -84,7 +80,7 @@ class LiveRepository @Inject constructor(
         qn: Int
     ): Map<String, String> {
         val ts = System.currentTimeMillis() / 1000L
-        return restParamBuilder.app(BiliRestProfile.APP, ts, authStore.accessToken) + buildMap {
+        return restParamBuilder.app(ts, authStore.accessToken) + buildMap {
             put("buvid", deviceIdentity.buvid)
             put("device", BiliConstants.PLATFORM)
             put("device_name", Build.MODEL)

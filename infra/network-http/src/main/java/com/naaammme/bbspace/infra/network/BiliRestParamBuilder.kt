@@ -18,19 +18,18 @@ class BiliRestParamBuilder @Inject constructor(
      * 构建普通 app 侧 REST 公参
      */
     fun app(
-        profile: BiliRestProfile,
         ts: Long,
         accessKey: String = ""
     ): Map<String, String> {
         return buildMap {
-            put("build", profile.build)
+            put("build", BiliConstants.BUILD_STR)
             put("c_locale", LOCALE)
             put("channel", BiliConstants.CHANNEL)
             put("disable_rcmd", ZERO)
-            put("mobi_app", profile.mobiApp)
+            put("mobi_app", BiliConstants.MOBI_APP)
             put("platform", BiliConstants.PLATFORM)
             put("s_locale", LOCALE)
-            put("statistics", profile.statistics)
+            put("statistics", BiliConstants.STATISTICS_JSON)
             put("ts", ts.toString())
             if (accessKey.isNotBlank()) {
                 put("access_key", accessKey)
@@ -44,13 +43,12 @@ class BiliRestParamBuilder @Inject constructor(
      * 区号、发送短信和取公钥只使用基础公参，提交登录时追加设备字段
      */
     fun passport(
-        profile: BiliRestProfile,
         ts: Long,
         accessKey: String = "",
         includeDeviceDetails: Boolean = true
     ): Map<String, String> {
         return buildMap {
-            putAll(app(profile, ts, accessKey))
+            putAll(app(ts, accessKey))
             val buvid = deviceIdentity.buvid
             put("buvid", buvid)
             put("local_id", buvid)

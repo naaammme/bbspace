@@ -10,7 +10,6 @@ import com.naaammme.bbspace.core.model.InterestPageMaterial
 import com.naaammme.bbspace.core.model.UinterestResponse
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -30,10 +29,9 @@ class InterestRepository @Inject constructor(
         val ts = System.currentTimeMillis() / 1000
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_APP}$UINTEREST_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, accessToken) + mapOf(
+            params = restParamBuilder.app(ts, accessToken) + mapOf(
                 "need_all_label" to "1"
-            ),
-            profile = BiliRestProfile.APP
+            )
         )
         return withContext(Dispatchers.Default) {
             val data = json.getJSONObject("data")

@@ -18,7 +18,6 @@ import com.naaammme.bbspace.infra.crypto.DeviceIdentity
 import com.naaammme.bbspace.infra.crypto.HwIdGenerator
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import java.io.BufferedInputStream
 import java.io.DataInputStream
 import java.io.EOFException
@@ -197,7 +196,7 @@ class LiveRoomMessageRepository @Inject constructor(
         restClient.postSigned(
             url = "${BiliConstants.BASE_URL_LIVE_API}$SEND_DANMAKU_ENDPOINT",
             params = buildMap {
-                putAll(restParamBuilder.app(BiliRestProfile.APP, ts, accessToken))
+                putAll(restParamBuilder.app(ts, accessToken))
                 put("actionKey", "appkey")
                 put("av_id", UNKNOWN_EXT_VALUE)
                 put("bubble", "0")
@@ -229,8 +228,7 @@ class LiveRoomMessageRepository @Inject constructor(
                 put("screen_status", DEFAULT_SCREEN_STATUS)
                 put("session_id", UNKNOWN_EXT_VALUE)
                 put("type", "json")
-            },
-            profile = BiliRestProfile.APP
+            }
         )
         runCatching {
             publishedRecordRepo.save(
@@ -276,15 +274,14 @@ class LiveRoomMessageRepository @Inject constructor(
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_LIVE_API}$DANMU_INFO_ENDPOINT",
             params = buildMap {
-                putAll(restParamBuilder.app(BiliRestProfile.APP, ts, authProvider.accessToken))
+                putAll(restParamBuilder.app(ts, authProvider.accessToken))
                 put("actionKey", "appkey")
                 put("device", BiliConstants.PLATFORM)
                 put("free_type", "0")
                 put("is_anchor", "0")
                 put("room_id", roomId.toString())
                 put("version", BiliConstants.VERSION)
-            },
-            profile = BiliRestProfile.APP
+            }
         )
         val data = json.optJSONObject("data")
             ?: throw IllegalStateException("直播弹幕配置缺少 data")

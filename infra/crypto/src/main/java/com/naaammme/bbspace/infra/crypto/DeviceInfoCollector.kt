@@ -35,41 +35,36 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceIdentity) {
-    @SuppressLint("SdCardPath")
-    enum class ClientApp(
-        val appId: String,
-        val version: String,
-        val build: String,
-        val mobiApp: String,
-        val packageName: String
-    ) {
-        ANDROID(
-            appId = BiliConstants.APP_ID.toString(),
-            version = BiliConstants.VERSION,
-            build = BiliConstants.BUILD_STR,
-            mobiApp = BiliConstants.MOBI_APP,
-            packageName = "tv.danmaku.bili"
-        ),
-        ANDROID_HD(
-            appId = BiliConstants.APP_ID_HD.toString(),
-            version = BiliConstants.VERSION_HD,
-            build = BiliConstants.BUILD_STR_HD,
-            mobiApp = BiliConstants.MOBI_APP_HD,
-            packageName = "tv.danmaku.bilibilihd"
-        );
-
-        val filesPath: String
-            get() = "/data/user/0/$packageName/files"
-    }
-
-    @SuppressLint("PrivateApi")
+    @SuppressLint("SdCardPath", "PrivateApi")
     companion object {
-        private const val DEFAULT_OAID = "00000000-0000-0000-0000-000000000000"
+        private const val BILI_FILES_PATH = "/data/user/0/tv.danmaku.bili/files"
         private const val PREF_SENSOR_LIGHT_INTENSITY = "sensor_light_intensity"
         private const val PREF_SENSOR_DEVICE_ANGLE = "sensor_device_angle"
         private const val PREF_SENSOR_LAST_DUMP_TS = "sensor_last_dump_ts"
         private const val SENSOR_SAMPLE_TIMEOUT_MS = 3_000L
         private const val SENSOR_SAMPLE_INTERVAL_MS = 60_000L
+        private val PROP_KEYS = listOf(
+            "ro.debuggable",
+            "ro.serialno",
+            "ro.boot.serialno",
+            "ro.boot.hardware",
+            "ro.product.device",
+            "ro.build.tags",
+            "ro.build.date.utc",
+            "ro.build.type",
+            "ro.boot.flash.locked",
+            "gsm.network.type",
+            "gsm.sim.state",
+            "persist.sys.country",
+            "persist.sys.language",
+            "sys.usb.state",
+            "net.dns1",
+            "net.hostname",
+            "net.eth0.gw",
+            "net.gprs.local-ip",
+            "http.proxy",
+            "http.agent"
+        )
 
         private val systemPropertiesGetMethod by lazy {
             runCatching {
@@ -133,7 +128,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
         @Suppress("DEPRECATION")
         private fun buildSysMap(cpu: Map<String, String>): Map<String, String> {
             return mapOf(
-                "serial" to runCatching { Build.SERIAL.orEmpty() }.getOrDefault(""),
+                "serial" to Build.UNKNOWN,
                 "device" to Build.DEVICE.orEmpty(),
                 "display" to Build.DISPLAY.orEmpty(),
                 "cpu_abi" to Build.CPU_ABI.orEmpty(),
@@ -170,7 +165,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
                 matches("nubia") -> "ro.build.rom.id"
                 else -> ""
             }
-            val raw = if (propKey.isNotEmpty()) readSystemProp(propKey) else ""
+            val raw = if (propKey.isNotEmpty()) readSystemProps(listOf(propKey)).getValue(propKey) else ""
             val resolved = if (raw.isNotEmpty() && raw != Build.UNKNOWN) {
                 raw
             } else {
@@ -183,20 +178,30 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
             }
         }
 
-        private fun readSystemProp(name: String): String {
-            systemPropertiesGetMethod?.let { method ->
+        private fun readSystemProps(names: List<String>): Map<String, String> {
+            val method = systemPropertiesGetMethod
+            if (method != null) {
                 runCatching {
-                    return (method.invoke(null, name, "") as? String)?.trim().orEmpty()
+                    return names.associateWith { name ->
+                        (method.invoke(null, name, "") as? String)?.trim().orEmpty()
+                    }
                 }
             }
-            return runCatching {
-                val process = Runtime.getRuntime().exec(arrayOf("getprop", name))
+            val dumped = runCatching {
+                val process = Runtime.getRuntime().exec(arrayOf("getprop"))
                 try {
-                    process.inputStream.bufferedReader().use { it.readLine()?.trim().orEmpty() }
+                    process.inputStream.bufferedReader().lineSequence()
+                        .mapNotNull { line ->
+                            val sep = line.indexOf("]: [")
+                            if (sep <= 1 || !line.endsWith("]")) null
+                            else line.substring(1, sep) to line.substring(sep + 4, line.length - 1)
+                        }
+                        .toMap()
                 } finally {
                     process.destroy()
                 }
-            }.getOrDefault("")
+            }.getOrDefault(emptyMap())
+            return names.associateWith { dumped[it].orEmpty() }
         }
     }
 
@@ -216,7 +221,10 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
     private val sensorManager = appContext.getSystemService<SensorManager>()
     private val sensorSampling = AtomicBoolean(false)
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
-    private val cachedRoSerialNo by lazy { readSystemProp("ro.serialno").ifEmpty { Build.UNKNOWN } }
+    private val cachedGuid by lazy {
+        prefs.getString("guid", null)
+            ?: UUID.randomUUID().toString().also { prefs.edit { putString("guid", it) } }
+    }
     private val cachedUiVersion by lazy { readUiVersion() }
     private val cachedCpuInfo by lazy { readCpuInfo() }
     private val cachedSysMap by lazy { buildSysMap(cachedCpuInfo) }
@@ -268,17 +276,16 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
         val telephony = appContext.getSystemService<TelephonyManager>()
         val deviceAngle = prefs.getString(PREF_SENSOR_DEVICE_ANGLE, "").orEmpty()
 
-        val app = ClientApp.ANDROID
         return AndroidDeviceInfoOuterClass.AndroidDeviceInfo.newBuilder().apply {
             sdkver = "0.2.4"
-            appId = app.appId
-            appVersion = app.version
-            appVersionCode = app.build
+            appId = BiliConstants.APP_ID.toString()
+            appVersion = BiliConstants.VERSION
+            appVersionCode = BiliConstants.BUILD_STR
             if (mid > 0) this.mid = mid.toString()
             chid = BiliConstants.CHANNEL
             fts = deviceIdentity.firstRunTimeSeconds
             buvidLocal = deviceIdentity.fp
-            proc = app.packageName
+            proc = "tv.danmaku.bili"
             band = Build.getRadioVersion().orEmpty()
             osver = deviceIdentity.osVer
             t = System.currentTimeMillis()
@@ -300,13 +307,12 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
             os = BiliConstants.PLATFORM
             totalSpace = totalStorage
             axposed = "false"
-            files = app.filesPath
+            files = BILI_FILES_PATH
             virtual = "0"
             virtualproc = "[]"
             apps = "[]"
-            guid = readGuid()
+            guid = cachedGuid
             uid = Process.myUid().toString()
-            oaid = DEFAULT_OAID
             androidapp20 = "[]"
             androidsysapp20 = "[]"
             this.battery = battery.capacity
@@ -321,7 +327,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
             memory = totalMem
             strBattery = battery.capacity.toString()
             strBrightness = brightness.toString()
-            strAppId = app.appId
+            strAppId = BiliConstants.APP_ID.toString()
             lightIntensity = prefs.getString(PREF_SENSOR_LIGHT_INTENSITY, "").orEmpty()
             if (deviceAngle.isNotEmpty()) {
                 deviceAngle.split(",").forEach { addDeviceAngle(it.toFloatOrNull() ?: 0f) }
@@ -362,11 +368,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
         }.toString()
     }
 
-    fun buildLoginDeviceMetaJson(
-        mid: Long = 0,
-        guestId: String = "",
-        app: ClientApp = ClientApp.ANDROID
-    ): String {
+    fun buildLoginDeviceMetaJson(mid: Long = 0, guestId: String = ""): String {
         triggerSensorSampling()
         val now = System.currentTimeMillis()
         val battery = readBattery()
@@ -384,18 +386,18 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
 
         return JSONObject().apply {
             put("sdkver", "0.2.4")
-            put("app_id", app.appId)
-            put("app_version", app.version)
-            put("app_version_code", app.build)
+            put("app_id", BiliConstants.APP_ID.toString())
+            put("app_version", BiliConstants.VERSION)
+            put("app_version_code", BiliConstants.BUILD_STR)
             put("mid", if (mid > 0) mid.toString() else "")
             put("chid", BiliConstants.CHANNEL)
             put("fts", deviceIdentity.firstRunTimeSeconds.toString())
             put("first", "false")
-            put("guid", readGuid())
+            put("guid", cachedGuid)
             put("build_id", deviceIdentity.buildId)
             put("t", now.toString())
             put("uid", Process.myUid().toString())
-            put("str_app_id", app.appId)
+            put("str_app_id", BiliConstants.APP_ID.toString())
             put("os", BiliConstants.PLATFORM)
             put("osver", deviceIdentity.osVer)
             put("brand", deviceIdentity.brand)
@@ -416,8 +418,8 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
             put("boot", SystemClock.elapsedRealtime().toString())
             put("adid", deviceIdentity.androidId)
             put("drmid", deviceIdentity.drmId)
-            put("proc", app.packageName)
-            put("files", app.filesPath)
+            put("proc", "tv.danmaku.bili")
+            put("files", BILI_FILES_PATH)
             put("root", false)
             put("is_root", "false")
             put("cpuCount", Runtime.getRuntime().availableProcessors().toString())
@@ -462,7 +464,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
             put("usb_connected", "0")
             put("gadid", "")
             put("glimit", "")
-            put("oaid", DEFAULT_OAID)
+            put("oaid", "")
             put("vaid", "")
             put("aaid", "")
             put("accessibility_service", "[]")
@@ -476,16 +478,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
             put("rc_app_code", "0")
             put("guest_id", guestId)
             put("buvid", buvid)
-            put(
-                "user_agent",
-                UserAgentBuilder.buildRestfulUserAgent(
-                    model = deviceIdentity.model,
-                    osVer = deviceIdentity.osVer,
-                    version = app.version,
-                    mobiApp = app.mobiApp,
-                    build = app.build
-                )
-            )
+            put("user_agent", UserAgentBuilder.buildRestfulUserAgent(deviceIdentity.model, deviceIdentity.osVer))
             put("ts", System.currentTimeMillis())
             put("app_install_time", installTime)
         }.toString()
@@ -508,14 +501,7 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
         if (Settings.Global.getInt(appContext.contentResolver, Settings.Global.ADB_ENABLED, 0) != 0) 1 else 0
     }.getOrDefault(0)
 
-    private fun readProps(): Map<String, String> = mapOf(
-        "ro.build.date.utc" to Build.TIME.takeIf { it > 0L }?.div(1000)?.toString().orEmpty(),
-        "ro.product.device" to deviceIdentity.device,
-        "ro.serialno" to cachedRoSerialNo,
-        "ro.build.fingerprint" to deviceIdentity.buildFingerprint,
-        "ro.product.manufacturer" to deviceIdentity.manufacturer,
-        "ro.build.display.id" to deviceIdentity.buildId
-    )
+    private fun readProps(): Map<String, String> = readSystemProps(PROP_KEYS)
 
     private fun readGpsSensor(): Long = runCatching {
         val providers = appContext.getSystemService<LocationManager>()?.allProviders ?: return -1L
@@ -577,11 +563,6 @@ class DeviceInfoCollector(context: Context, private val deviceIdentity: DeviceId
     private fun readCpuMaxFreq(): Long = runCatching {
         File("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq").readText().trim().toLong()
     }.getOrDefault(0L)
-
-    private fun readGuid(): String {
-        return prefs.getString("guid", null)
-            ?: UUID.randomUUID().toString().also { prefs.edit { putString("guid", it) } }
-    }
 
     private fun triggerSensorSampling() {
         val manager = sensorManager ?: return

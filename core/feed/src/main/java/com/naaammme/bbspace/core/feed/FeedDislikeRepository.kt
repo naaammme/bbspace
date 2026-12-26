@@ -27,9 +27,8 @@ class FeedDislikeRepository @Inject constructor(
         context: FeedDislikeContext,
         reason: ThreePointReason
     ): FeedActionResult {
-        val (profile, accessKey) = authStore.resolveFeedAuth(context.useHdProfile)
         val ts = System.currentTimeMillis() / 1000
-        val params = restParamBuilder.app(profile, ts, accessKey) + buildMap {
+        val params = restParamBuilder.app(ts, authStore.accessToken) + buildMap {
             putBaseContext(context)
             put("action_id", pageActionTracker.currentActionId())
             putReason(reason)
@@ -37,8 +36,7 @@ class FeedDislikeRepository @Inject constructor(
         }
         restClient.getSigned(
             url = "${BiliConstants.BASE_URL_APP}$FEED_DISLIKE_ENDPOINT",
-            params = params,
-            profile = profile
+            params = params
         )
         return FeedActionResult(
             toast = reason.toast.ifBlank { "已提交" },
@@ -47,16 +45,14 @@ class FeedDislikeRepository @Inject constructor(
     }
 
     suspend fun cancelDislike(context: FeedDislikeContext): FeedActionResult {
-        val (profile, accessKey) = authStore.resolveFeedAuth(context.useHdProfile)
         val ts = System.currentTimeMillis() / 1000
-        val params = restParamBuilder.app(profile, ts, accessKey) + buildMap {
+        val params = restParamBuilder.app(ts, authStore.accessToken) + buildMap {
             putBaseContext(context)
             put("action_id", pageActionTracker.currentActionId())
         }
         restClient.getSigned(
             url = "${BiliConstants.BASE_URL_APP}$FEED_DISLIKE_CANCEL_ENDPOINT",
-            params = params,
-            profile = profile
+            params = params
         )
         return FeedActionResult(toast = "已撤销")
     }

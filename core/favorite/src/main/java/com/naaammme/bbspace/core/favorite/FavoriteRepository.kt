@@ -15,7 +15,6 @@ import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.model.VideoTargetTool
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -54,8 +53,7 @@ class FavoriteRepository @Inject constructor(
                 "rid" to resourceId.toString(),
                 "type" to type.id.toString(),
                 "show_season" to "false"
-            ),
-            profile = BiliRestProfile.APP
+            )
         )
         return withContext(Dispatchers.Default) {
             buildList {
@@ -93,8 +91,7 @@ class FavoriteRepository @Inject constructor(
                     "from_spmid" to context.fromSpmid,
                     "spmid" to context.spmid,
                     "action_id" to context.actionId
-                ),
-                profile = BiliRestProfile.APP
+                )
             )
         }
         return folders.any { it.isSelected != (it.id in toggledIds) }
@@ -114,14 +111,13 @@ class FavoriteRepository @Inject constructor(
         val accessToken = authStore.accessToken
         check(accessToken.isNotBlank()) { "请先登录" }
         val ts = System.currentTimeMillis() / 1000
-        return restParamBuilder.app(BiliRestProfile.APP, ts, accessToken)
+        return restParamBuilder.app(ts, accessToken)
     }
 
     suspend fun fetchMyFavorites(): FavoritePage {
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_API}$MY_FAV_ENDPOINT",
-            params = appParams(),
-            profile = BiliRestProfile.APP
+            params = appParams()
         )
         return withContext(Dispatchers.Default) {
             val data = json.getJSONObject("data")
@@ -145,8 +141,7 @@ class FavoriteRepository @Inject constructor(
                 "tab_id" to ALL_FAVORITE_TAB_ID.toString(),
                 "start_score" to cursor.startScore.toString(),
                 "page_type" to PAGE_TYPE.toString()
-            ),
-            profile = BiliRestProfile.APP
+            )
         )
         return withContext(Dispatchers.Default) {
             val data = json.getJSONObject("data")
@@ -176,8 +171,7 @@ class FavoriteRepository @Inject constructor(
             params = appParams() + mapOf(
                 "media_id" to fid.toString(),
                 "pn" to page.toString()
-            ),
-            profile = BiliRestProfile.APP
+            )
         )
         return withContext(Dispatchers.Default) {
             val data = json.getJSONObject("data")
@@ -207,8 +201,7 @@ class FavoriteRepository @Inject constructor(
                 "intro" to intro.trim(),
                 "cover" to "",
                 "privacy" to if (isPrivate) "1" else "0"
-            ),
-            profile = BiliRestProfile.APP
+            )
         )
     }
 
@@ -218,8 +211,7 @@ class FavoriteRepository @Inject constructor(
             url = "${BiliConstants.BASE_URL_API}$FAV_FOLDER_DELETE_ENDPOINT",
             params = appParams() + mapOf(
                 "media_ids" to mediaId.toString()
-            ),
-            profile = BiliRestProfile.APP
+            )
         )
     }
 
@@ -235,8 +227,7 @@ class FavoriteRepository @Inject constructor(
         }
         restClient.postSigned(
             url = "${BiliConstants.BASE_URL_API}$FAV_DELETE_ENDPOINT",
-            params = params,
-            profile = BiliRestProfile.APP
+            params = params
         )
     }
 

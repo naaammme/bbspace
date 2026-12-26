@@ -5,7 +5,6 @@ import com.naaammme.bbspace.core.common.log.ErrorCollector
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.model.AnswerEntry
 import com.naaammme.bbspace.core.model.Cookie
-import com.naaammme.bbspace.core.model.HdAccessGrant
 import com.naaammme.bbspace.core.model.LoginCredential
 import com.naaammme.bbspace.core.model.CountryCode
 import com.naaammme.bbspace.core.model.CountryListResponse
@@ -14,13 +13,12 @@ import com.naaammme.bbspace.core.model.SmsCodeResult
 import com.naaammme.bbspace.core.model.User
 import com.naaammme.bbspace.infra.crypto.BiliSessionId
 import com.naaammme.bbspace.infra.crypto.DeviceIdentity
-import com.naaammme.bbspace.infra.crypto.DeviceInfoCollector
 import com.naaammme.bbspace.infra.crypto.GuestIdGenerator
 import com.naaammme.bbspace.core.common.BiliConstants
 import com.naaammme.bbspace.infra.network.BiliApiException
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
+import com.naaammme.bbspace.infra.network.BiliSignKey
 import com.naaammme.bbspace.infra.crypto.LegalRegionCache
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -75,6 +73,7 @@ class AuthRepository @Inject constructor(
         private const val ACCESS_TOKEN_ENDPOINT = "/x/passport-login/oauth2/access_token"
         private const val COUNTRY_CODE_ENDPOINT = "/x/passport-login/country"
         private const val DEFAULT_SMS_SPM_ID = "main.homepage.bottombar.myinfo"
+        private const val LEGAL_REGION_HEADER = "x-bili-metadata-legal-region"
     }
 
     var guestMode: Boolean
@@ -99,12 +98,12 @@ class AuthRepository @Inject constructor(
 
                 val currentMidBefore = authStore.mid
                 val currentAccessToken = authStore.accessToken
-                val params = credentialParams(account.accessToken, currentAccessToken)
+                val params = passportDeviceParams(account.accessToken, currentAccessToken)
                 val info = passportAttempt("校验登录凭据", account.mid) {
                     restClient.getSigned(
                         url = "${BiliConstants.BASE_URL_PASSPORT}$OAUTH_INFO_ENDPOINT",
                         params = params,
-                        profile = BiliRestProfile.SMS
+                        signKey = BiliSignKey.PASSPORT
                     ).getJSONObject("data")
                 }
                 val invalidTokenError = info.exceptionOrNull() as? BiliApiException
@@ -166,24 +165,23 @@ class AuthRepository @Inject constructor(
             return
         }
 
-        val profile = BiliRestProfile.SMS
+        val signKey = BiliSignKey.PASSPORT
         val sts = passportAttempt("获取刷新时间戳", credential.mid) {
             restClient.getSigned(
                 url = "${BiliConstants.BASE_URL_PASSPORT}$TIMESTAMP_ENDPOINT",
                 params = restParamBuilder.passport(
-                    profile,
                     System.currentTimeMillis() / 1000,
                     includeDeviceDetails = false
                 ),
-                profile = profile
+                signKey = signKey
             ).getJSONObject("data").getLong("timestamp")
         }.getOrDefault(-1L)
         val refreshParams = mapOf("refresh_token" to credential.refreshToken)
         val (json, date) = restClient.postSignedReadHeader(
             url = "${BiliConstants.BASE_URL_PASSPORT}$REFRESH_ENDPOINT",
-            params = credentialParams(credential.accessToken) + refreshParams + ("sts" to sts.toString()),
+            params = passportDeviceParams(credential.accessToken) + refreshParams + ("sts" to sts.toString()),
             headerName = "Date",
-            profile = profile
+            signKey = signKey
         )
         val data = json.getJSONObject("data")
         val updated = parseCredential(data, data.getJSONObject("cookie_info").getJSONArray("cookies"))
@@ -203,8 +201,8 @@ class AuthRepository @Inject constructor(
         passportAttempt("确认刷新", updated.mid) {
             restClient.postSigned(
                 url = "${BiliConstants.BASE_URL_PASSPORT}$CONFIRM_REFRESH_ENDPOINT",
-                params = credentialParams(credential.accessToken) + refreshParams + confirmParams,
-                profile = profile
+                params = passportDeviceParams(credential.accessToken) + refreshParams + confirmParams,
+                signKey = signKey
             )
         }
     }
@@ -216,7 +214,7 @@ class AuthRepository @Inject constructor(
         revokeType: String,
         revokeApi: String? = null
     ) {
-        val params = credentialParams(accessToken, accessToken) +
+        val params = passportDeviceParams(accessToken, accessToken) +
             sessionParams(cookies) + buildMap {
                 put("mid", mid.toString())
                 put("revoke_type", revokeType)
@@ -225,7 +223,7 @@ class AuthRepository @Inject constructor(
         restClient.postSigned(
             url = "${BiliConstants.BASE_URL_PASSPORT}$REVOKE_ENDPOINT",
             params = params,
-            profile = BiliRestProfile.SMS
+            signKey = BiliSignKey.PASSPORT
         )
     }
 
@@ -245,11 +243,12 @@ class AuthRepository @Inject constructor(
         cookies.firstOrNull { it.name == "SESSDATA" }?.let { put("session", it.value) }
     }
 
-    private fun credentialParams(
-        accessKey: String,
+    // 带设备字段并在已登录态附带 from_access_key
+    private fun passportDeviceParams(
+        accessKey: String = "",
         fromAccessKey: String = authStore.accessToken
     ): Map<String, String> = buildMap {
-        putAll(restParamBuilder.passport(BiliRestProfile.SMS, System.currentTimeMillis() / 1000, accessKey))
+        putAll(restParamBuilder.passport(System.currentTimeMillis() / 1000, accessKey))
         fromAccessKey.takeIf { it.isNotBlank() }?.let { put("from_access_key", it) }
     }
 
@@ -263,14 +262,11 @@ class AuthRepository @Inject constructor(
             Logger.w(TAG) { "$action 失败，mid=$mid，$reason" }
         }
 
-    // 官方在已登录态会给 auth_code / poll 附带 from_access_key，当前暂不传，有问题再补
     suspend fun getQrCode(loginSessionId: String): Result<QrCodeData> = runCatching {
         val guestId = guestIdGenerator.getCachedGuestId()
-
-        val ts = System.currentTimeMillis() / 1000
         val json = restClient.postSigned(
             url = "${BiliConstants.BASE_URL_PASSPORT}$QR_AUTH_CODE_ENDPOINT",
-            params = restParamBuilder.passport(BiliRestProfile.HD, ts) + mapOf(
+            params = passportDeviceParams() + mapOf(
                 "app_id" to "",
                 "code" to "",
                 "device_tourist_id" to guestId,
@@ -279,56 +275,44 @@ class AuthRepository @Inject constructor(
                 "login_session_id" to loginSessionId,
                 "spm_id" to "from_spmid"
             ),
-            profile = BiliRestProfile.HD
+            signKey = BiliSignKey.PASSPORT
         )
 
         val data = json.getJSONObject("data")
         QrCodeData(url = data.getString("url"), authCode = data.getString("auth_code"))
     }
 
-    suspend fun pollQrCode(authCode: String, loginSessionId: String): Result<Pair<Int, HdAccessGrant?>> = runCatching {
-        val ts = System.currentTimeMillis() / 1000
+    suspend fun pollQrCode(authCode: String, loginSessionId: String): Result<Pair<Int, LoginCredential?>> = runCatching {
+        val (dt, deviceMeta) = guestIdGenerator.generateLoginDtAndDeviceMeta(authStore.mid)
+            ?: throw Exception("生成 dt 和 device_meta 失败")
 
-        val (dt, deviceMeta) = guestIdGenerator.generateLoginDtAndDeviceMeta(
-            mid = authStore.mid,
-            app = DeviceInfoCollector.ClientApp.ANDROID_HD
-        ) ?: throw Exception("生成 dt 和 device_meta 失败")
-
-        val json = restClient.postSignedRaw(
-            url = "${BiliConstants.BASE_URL_PASSPORT}$QR_POLL_ENDPOINT",
-            params = restParamBuilder.passport(BiliRestProfile.HD, ts) + mapOf(
-                "auth_code" to authCode,
-                "device_tourist_id" to guestIdGenerator.getCachedGuestId(),
-                "device_meta" to deviceMeta,
-                "dt" to dt,
-                "extend" to "",
-                "login_session_id" to loginSessionId,
-                "spm_id" to "from_spmid"
-            ),
-            profile = BiliRestProfile.HD
-        )
-
-        val code = json.getInt("code")
-        Logger.d(TAG) { "Poll response code: $code" }
-
-        when (code) {
-            86039 -> 0 to null
-            86090 -> 1 to null
-            0 -> {
-                val data = json.getJSONObject("data")
-                val mid = data.getLong("mid")
-                val accessToken = data.getString("access_token")
-                val expiresIn = data.optLong("expires_in", 0)
-
-                Logger.d(TAG) { "扫码登录成功, 提取 HD key: mid=$mid" }
-
-                2 to HdAccessGrant(
-                    mid = mid,
-                    accessKey = accessToken,
-                    expiresIn = expiresIn
-                )
+        try {
+            val (json, legalRegion) = restClient.postSignedReadHeader(
+                url = "${BiliConstants.BASE_URL_PASSPORT}$QR_POLL_ENDPOINT",
+                params = passportDeviceParams() + mapOf(
+                    "auth_code" to authCode,
+                    "device_tourist_id" to guestIdGenerator.getCachedGuestId(),
+                    "device_meta" to deviceMeta,
+                    "dt" to dt,
+                    "extend" to "",
+                    "login_session_id" to loginSessionId,
+                    "spm_id" to "from_spmid"
+                ),
+                headerName = LEGAL_REGION_HEADER,
+                signKey = BiliSignKey.PASSPORT
+            )
+            val data = json.getJSONObject("data")
+            val credential = parseLoginCredential(data)
+            legalRegionCache.set(legalRegion)
+            Logger.d(TAG) { "扫码登录成功: mid=${credential.mid}" }
+            2 to credential
+        } catch (e: BiliApiException) {
+            Logger.d(TAG) { "Poll response code: ${e.code}" }
+            when (e.code) {
+                86039 -> 0 to null
+                86090 -> 1 to null
+                else -> throw e
             }
-            else -> throw Exception(json.optString("message", "Unknown error (code=$code)"))
         }
     }
 
@@ -357,9 +341,6 @@ class AuthRepository @Inject constructor(
         }
     }
 
-    fun saveHdAccessKey(mid: Long, key: String, expiresIn: Long) =
-        authStore.saveHdAccessKey(mid, key, expiresIn)
-    fun hasHdAccessKeyForCurrent(): Boolean = authStore.hasHdAccessKeyForCurrent()
     @Synchronized
     fun saveCredential(credential: LoginCredential) {
         authStore.saveCredential(credential)
@@ -387,11 +368,10 @@ class AuthRepository @Inject constructor(
         val ts = System.currentTimeMillis() / 1000
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_APP}$MY_INFO_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, credential.accessToken) + mapOf(
+            params = restParamBuilder.app(ts, credential.accessToken) + mapOf(
                 "buvid" to deviceIdentity.buvid,
                 "local_id" to deviceIdentity.buvid
-            ),
-            profile = BiliRestProfile.APP
+            )
         )
         val data = json.getJSONObject("data")
         val vip = data.optJSONObject("vip")
@@ -421,8 +401,7 @@ class AuthRepository @Inject constructor(
         val ts = System.currentTimeMillis() / 1000
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_APP}$MINE_IPAD_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, credential.accessToken),
-            profile = BiliRestProfile.APP
+            params = restParamBuilder.app(ts, credential.accessToken)
         )
         val data = json.getJSONObject("data")
         val vip = data.optJSONObject("vip")
@@ -486,14 +465,13 @@ class AuthRepository @Inject constructor(
         captcha: Map<String, String>
     ): Result<SmsCodeResult> = runCatching {
         val commonParams = restParamBuilder.passport(
-            BiliRestProfile.SMS,
             System.currentTimeMillis() / 1000,
             includeDeviceDetails = false
         )
         val json = restClient.postSigned(
             url = "${BiliConstants.BASE_URL_PASSPORT}$SMS_SEND_ENDPOINT",
             params = captcha + smsParams(tel, cid, loginSessionId) + commonParams,
-            profile = BiliRestProfile.SMS
+            signKey = BiliSignKey.PASSPORT
         )
 
         val data = json.getJSONObject("data")
@@ -511,24 +489,19 @@ class AuthRepository @Inject constructor(
         loginSessionId: String,
         sms: SmsCodeResult
     ): Result<LoginCredential> = runCatching {
-        val profile = BiliRestProfile.SMS
+        val signKey = BiliSignKey.PASSPORT
         val baseUrl = BiliConstants.BASE_URL_PASSPORT
         val key = restClient.getSigned(
             url = "$baseUrl$WEB_KEY_ENDPOINT",
             params = restParamBuilder.passport(
-                profile,
                 System.currentTimeMillis() / 1000,
                 includeDeviceDetails = false
             ),
-            profile = profile
+            signKey = signKey
         ).getJSONObject("data").getString("key")
         val (dt, deviceMeta) = guestIdGenerator.encryptLoginDeviceMeta(key, guestIdGenerator.getCachedGuestId(), authStore.mid)
             ?: throw Exception("生成 dt 和 device_meta 失败")
-        val fromAccessKey = authStore.accessToken
-        val deviceParams = buildMap {
-            putAll(restParamBuilder.passport(profile, System.currentTimeMillis() / 1000))
-            if (fromAccessKey.isNotEmpty()) put("from_access_key", fromAccessKey)
-        }
+        val deviceParams = passportDeviceParams()
 
         val params = deviceParams + smsParams(tel, cid, loginSessionId) + mapOf(
             "captcha_key" to sms.captchaKey,
@@ -544,7 +517,7 @@ class AuthRepository @Inject constructor(
             val registration = restClient.postSigned(
                 url = "$baseUrl$SMS_REGISTER_ENDPOINT",
                 params = params,
-                profile = profile
+                signKey = signKey
             )
             val authorizationCode = registration.getJSONObject("data").getString("code")
             "$baseUrl$ACCESS_TOKEN_ENDPOINT" to (
@@ -560,14 +533,14 @@ class AuthRepository @Inject constructor(
         val (json, legalRegion) = restClient.postSignedReadHeader(
             url = url,
             params = loginParams,
-            headerName = "x-bili-metadata-legal-region",
-            profile = profile
+            headerName = LEGAL_REGION_HEADER,
+            signKey = signKey
         )
-        legalRegionCache.set(legalRegion)
 
         val data = json.getJSONObject("data")
-        // TODO 根据 status 和 url 处理短信登录二次验证
-        parseCredential(data, data.optJSONObject("cookie_info")?.optJSONArray("cookies")).also { credential ->
+        // TODO 根据 status 和 url 处理登录二次验证
+        parseLoginCredential(data).also { credential ->
+            legalRegionCache.set(legalRegion)
             Logger.d(TAG) { "短信登录成功: mid=${credential.mid}" }
         }
     }
@@ -581,8 +554,17 @@ class AuthRepository @Inject constructor(
         put("extend", "")
     }
 
+    private fun parseLoginCredential(data: JSONObject): LoginCredential {
+        val status = data.optInt("status", 0)
+        if (status != 0) {
+            val message = data.optNonBlankString("message") ?: "登录需要二次验证 (status=$status)"
+            throw IllegalStateException(message)
+        }
+        return parseCredential(data, data.optJSONObject("cookie_info")?.optJSONArray("cookies"))
+    }
+
     private fun parseCredential(data: JSONObject, cookies: JSONArray?): LoginCredential {
-        val tokenInfo = data.getJSONObject("token_info")
+        val tokenInfo = data.optJSONObject("token_info") ?: data
         return LoginCredential(
             mid = tokenInfo.getLong("mid"),
             accessToken = tokenInfo.getString("access_token"),
@@ -607,8 +589,8 @@ class AuthRepository @Inject constructor(
         val ts = System.currentTimeMillis() / 1000
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_PASSPORT}$COUNTRY_CODE_ENDPOINT",
-            params = restParamBuilder.passport(BiliRestProfile.SMS, ts, includeDeviceDetails = false),
-            profile = BiliRestProfile.SMS
+            params = restParamBuilder.passport(ts, includeDeviceDetails = false),
+            signKey = BiliSignKey.PASSPORT
         )
         val data = json.getJSONObject("data")
         val defaultJson = data.getJSONObject("default")

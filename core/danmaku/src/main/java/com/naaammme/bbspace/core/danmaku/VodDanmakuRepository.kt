@@ -21,7 +21,6 @@ import com.naaammme.bbspace.core.settings.DanmakuPrefs
 import com.naaammme.bbspace.infra.grpc.BiliGrpcClient
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +56,7 @@ class VodDanmakuRepository @Inject constructor(
 
         val response = restClient.postSignedQueryForm(
             url = "${BiliConstants.BASE_URL_API}$POST_ENDPOINT",
-            query = restParams.app(BiliRestProfile.APP, System.currentTimeMillis() / 1000, accessToken) + mapOf(
+            query = restParams.app(System.currentTimeMillis() / 1000, accessToken) + mapOf(
                 "aid" to ids.aid.toString(),
                 "oid" to ids.cid.toString(),
                 "spmid" to SPMID,
@@ -77,8 +76,7 @@ class VodDanmakuRepository @Inject constructor(
                 put("avatar", "")
                 put("rnd", (0..Int.MAX_VALUE).random().toString())
                 pageActionId?.let { put("scm_action_id", it) }
-            },
-            profile = BiliRestProfile.APP
+            }
         )
         val data = response.optJSONObject("data")
         val dmId = data?.optLong("dmid")?.takeIf { it > 0L }

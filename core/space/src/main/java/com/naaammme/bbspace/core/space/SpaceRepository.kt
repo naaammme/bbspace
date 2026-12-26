@@ -18,7 +18,6 @@ import com.naaammme.bbspace.infra.crypto.BiliSessionId
 import com.naaammme.bbspace.infra.grpc.BiliGrpcClient
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import com.bapis.bilibili.app.archive.middleware.v1.PlayerArgs
 import com.bapis.bilibili.app.archive.middleware.v1.QnPolicy
 import com.bapis.bilibili.app.interfaces.v1.Arc as SpaceSearchArc
@@ -74,8 +73,7 @@ class SpaceRepository @Inject constructor(
     suspend fun fetchHome(route: SpaceRoute): SpaceHome {
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_APP}$SPACE_HOME_ENDPOINT",
-            params = buildHomeParams(route),
-            profile = BiliRestProfile.APP
+            params = buildHomeParams(route)
         )
         return withContext(Dispatchers.Default) {
             parseHome(route, json)
@@ -90,8 +88,7 @@ class SpaceRepository @Inject constructor(
     ): SpaceArchivePage {
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_APP}$SPACE_ARCHIVE_CURSOR_ENDPOINT",
-            params = buildArchiveParams(mid, order, cursorAid, fromViewAid),
-            profile = BiliRestProfile.APP
+            params = buildArchiveParams(mid, order, cursorAid, fromViewAid)
         )
         return withContext(Dispatchers.Default) {
             parseArchivePage(json)
@@ -181,7 +178,7 @@ class SpaceRepository @Inject constructor(
 
     private fun MutableMap<String, String>.putCommonParams(fromViewAid: Long?) {
         val ts = System.currentTimeMillis() / 1000L
-        putAll(restParamBuilder.app(BiliRestProfile.APP, ts, authStore.accessToken))
+        putAll(restParamBuilder.app(ts, authStore.accessToken))
         put("client_attr", ZERO)
         put("fnval", FNVAL)
         put("fnver", FNVER)
@@ -374,7 +371,7 @@ class SpaceRepository @Inject constructor(
     suspend fun fetchRelationUsers(vmid: Long, page: Int, isFans: Boolean): List<RelationUser> {
         val ts = System.currentTimeMillis() / 1000L
         val endpoint = if (isFans) FANS_ENDPOINT else FOLLOWINGS_ENDPOINT
-        val params = restParamBuilder.app(BiliRestProfile.APP, ts, authStore.accessToken) + buildMap {
+        val params = restParamBuilder.app(ts, authStore.accessToken) + buildMap {
             put("vmid", vmid.toString())
             put("pn", page.toString())
             put("ps", PAGE_SIZE.toString())
@@ -382,8 +379,7 @@ class SpaceRepository @Inject constructor(
         }
         val json = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_API}$endpoint",
-            params = params,
-            profile = BiliRestProfile.APP
+            params = params
         )
         return withContext(Dispatchers.Default) {
             parseRelationUsers(json)

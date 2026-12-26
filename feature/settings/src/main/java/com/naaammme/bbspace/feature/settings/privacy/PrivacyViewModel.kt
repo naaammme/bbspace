@@ -2,7 +2,6 @@ package com.naaammme.bbspace.feature.settings.privacy
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.naaammme.bbspace.core.auth.AuthStore
 import com.naaammme.bbspace.core.auth.CacheManager
 import com.naaammme.bbspace.core.settings.SystemPrefs
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,13 +17,11 @@ data class PrivacyUiState(
     val deviceInfo: Map<String, String> = emptyMap(),
     val sessionInfo: Map<String, String> = emptyMap(),
     val ticketInfo: Map<String, String> = emptyMap(),
-    val regionCode: String = "",
-    val hdInfo: Map<String, String> = emptyMap()
+    val regionCode: String = ""
 )
 
 @HiltViewModel
 class PrivacyViewModel @Inject constructor(
-    private val authStore: AuthStore,
     private val cacheManager: CacheManager,
     systemPrefs: SystemPrefs
 ) : ViewModel() {
@@ -46,12 +43,7 @@ class PrivacyViewModel @Inject constructor(
                 "sessionId" to cacheManager.sessionId
             ),
             ticketInfo = cacheManager.getTicketInfo(),
-            regionCode = cacheManager.getRegionCode(),
-            hdInfo = mapOf(
-                "currentMid" to authStore.mid.toString(),
-                "hasHdAccessKey" to authStore.hasHdAccessKeyForCurrent().toString(),
-                "hdAccessKey" to authStore.getHdAccessKeyForCurrent()
-            )
+            regionCode = cacheManager.getRegionCode()
         )
     }
 

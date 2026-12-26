@@ -46,7 +46,6 @@ import com.naaammme.bbspace.infra.grpc.GrpcHeaderBuilder
 import com.naaammme.bbspace.infra.network.BiliApiException
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +81,7 @@ class CommentRepository @Inject constructor(
         val ts = System.currentTimeMillis() / 1000L
         restClient.postSigned(
             url = "${BiliConstants.BASE_URL_API}$ACTION_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, accessToken) + buildMap {
+            params = restParamBuilder.app(ts, accessToken) + buildMap {
                 put("oid", subject.oid.toString())
                 put("type", subject.type.toString())
                 put("rpid", rpid.toString())
@@ -92,8 +91,7 @@ class CommentRepository @Inject constructor(
                 put("ordering", if (source.scene == "main") sort.toOrdering() else "")
                 put("spmid", source.spmid)
                 source.fromSpmid?.let { put("from_spmid", it) }
-            },
-            profile = BiliRestProfile.APP
+            }
         )
     }
 
@@ -106,12 +104,11 @@ class CommentRepository @Inject constructor(
         val ts = System.currentTimeMillis() / 1000L
         restClient.postSigned(
             url = "${BiliConstants.BASE_URL_API}$DEL_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, accessToken) + mapOf(
+            params = restParamBuilder.app(ts, accessToken) + mapOf(
                 "oid" to subject.oid.toString(),
                 "type" to subject.type.toString(),
                 "rpid" to rpid.toString()
-            ),
-            profile = BiliRestProfile.APP
+            )
         )
     }
 
@@ -129,7 +126,7 @@ class CommentRepository @Inject constructor(
         val ts = System.currentTimeMillis() / 1000L
         val json = restClient.postSigned(
             url = "${BiliConstants.BASE_URL_API}$ADD_ENDPOINT",
-            params = restParamBuilder.app(BiliRestProfile.APP, ts, accessToken) + buildMap {
+            params = restParamBuilder.app(ts, accessToken) + buildMap {
                 put("oid", subject.oid.toString())
                 put("type", subject.type.toString())
                 put("plat", "2")
@@ -156,8 +153,7 @@ class CommentRepository @Inject constructor(
                 if (pictures != null) {
                     put("pictures", pictures)
                 }
-            },
-            profile = BiliRestProfile.APP
+            }
         )
         val reply = json.optJSONObject("data")
             ?.optJSONObject("reply")

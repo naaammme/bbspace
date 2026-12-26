@@ -11,7 +11,6 @@ import com.naaammme.bbspace.core.model.EmoteItem
 import com.naaammme.bbspace.core.model.EmotePackage
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -89,7 +88,7 @@ class EmoteRepository @Inject constructor(
         accessToken: String
     ): JSONArray? {
         val guest = accessToken.isBlank()
-        val baseParams = restParams.app(BiliRestProfile.APP, System.currentTimeMillis() / 1000L, accessToken) +
+        val baseParams = restParams.app(System.currentTimeMillis() / 1000L, accessToken) +
             ("business" to business)
         val response = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_API}${if (guest) GUEST_EMOTE_PACKAGE_ENDPOINT else USER_EMOTE_PANEL_ENDPOINT}",
@@ -108,7 +107,7 @@ class EmoteRepository @Inject constructor(
         aid: Long,
         accessToken: String
     ): List<EmotePackage> {
-        val params = restParams.app(BiliRestProfile.APP, System.currentTimeMillis() / 1000L, accessToken) +
+        val params = restParams.app(System.currentTimeMillis() / 1000L, accessToken) +
             mapOf("business" to business, "up_mid" to upMid.toString(), "aid" to aid.toString())
         val response = restClient.getSigned(
             url = "${BiliConstants.BASE_URL_API}$CREATION_PACKAGE_LIST_ENDPOINT",

@@ -431,7 +431,6 @@ class DanmakuPrefs @Inject constructor(
 class FeedPrefs @Inject constructor(
     private val store: SettingStore
 ) {
-    val hdFeed = store.boolean("hd_feed", false)
     val personalizedRcmd = store.boolean("personalized_rcmd", true)
     val lessonsMode = store.boolean("lessons_mode", false)
     val teenagersMode = store.boolean("teenagers_mode", false)
@@ -440,7 +439,6 @@ class FeedPrefs @Inject constructor(
 
     suspend fun readRequestSettings(): RequestSettings = store.read {
         RequestSettings(
-            hdFeed = it[hdFeed],
             personalizedRcmd = it[personalizedRcmd],
             lessonsMode = it[lessonsMode],
             teenagersMode = it[teenagersMode],
@@ -449,7 +447,6 @@ class FeedPrefs @Inject constructor(
     }
 
     data class RequestSettings(
-        val hdFeed: Boolean,
         val personalizedRcmd: Boolean,
         val lessonsMode: Boolean,
         val teenagersMode: Boolean,

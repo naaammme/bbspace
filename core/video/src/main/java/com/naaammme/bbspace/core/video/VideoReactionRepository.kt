@@ -6,7 +6,6 @@ import com.naaammme.bbspace.core.model.VideoSrc
 import com.naaammme.bbspace.core.model.VideoTargetTool
 import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
-import com.naaammme.bbspace.infra.network.BiliRestProfile
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
@@ -99,7 +98,7 @@ class VideoReactionRepository @Inject constructor(
     ): Result<JSONObject?> = runCatching {
         check(path == GUEST_LIKE || accessToken.isNotBlank()) { "请先登录" }
         val params = buildMap {
-            putAll(restParams.app(BiliRestProfile.APP, System.currentTimeMillis() / 1000, accessToken))
+            putAll(restParams.app(System.currentTimeMillis() / 1000, accessToken))
             put("aid", target.aid.toString())
             put("from", target.src.from)
             put("from_spmid", target.src.fromSpmid)
@@ -109,8 +108,7 @@ class VideoReactionRepository @Inject constructor(
         }
         val data = restClient.postSigned(
             url = "${BiliConstants.BASE_URL_APP}$path",
-            params = params,
-            profile = BiliRestProfile.APP
+            params = params
         ).optJSONObject("data")
         val voucher = data?.takeUnless { it.isNull("v_voucher") }?.optString("v_voucher")
         check(voucher.isNullOrBlank()) { "此操作需要额外验证" }
