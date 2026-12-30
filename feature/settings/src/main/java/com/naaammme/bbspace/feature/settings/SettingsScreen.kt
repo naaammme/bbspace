@@ -376,6 +376,18 @@ private val SearchEntries = listOf(
         AUDIO_VIDEO_ROUTE,
         listOf("web", "游客", "1080p")
     ),
+    SettingSearchEntry(
+        "HD 推荐模式",
+        "切换 HD 推荐接口，每页返回更多条目",
+        FEED_SETTINGS_ROUTE,
+        listOf("hd", "平板", "鉴权")
+    ),
+    SettingSearchEntry(
+        "HD 鉴权状态",
+        "扫码绑定或解绑当前账号 HD 鉴权",
+        FEED_SETTINGS_ROUTE,
+        listOf("hd", "扫码", "绑定", "解绑")
+    ),
     SettingSearchEntry("个性化推荐", "基于观看历史推荐内容", FEED_SETTINGS_ROUTE),
     SettingSearchEntry("课堂推荐模式", "只推荐学习相关视频", FEED_SETTINGS_ROUTE),
     SettingSearchEntry("未成年推荐", "按指定年龄请求未成年推荐内容", FEED_SETTINGS_ROUTE),

@@ -6,7 +6,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.compose.runtime.Composable
 import com.naaammme.bbspace.core.settings.AppearancePrefs
-import com.naaammme.bbspace.core.settings.FeedPrefs
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
 import com.naaammme.bbspace.core.settings.SystemPrefs
 import com.naaammme.bbspace.feature.settings.SettingsScreen
@@ -33,7 +32,6 @@ const val HOME_INTEREST_ROUTE = "home/interest"
 
 class SettingsNavigation @Inject constructor(
     private val appearancePrefs: AppearancePrefs,
-    private val feedPrefs: FeedPrefs,
     private val playbackPrefs: PlaybackPrefs,
     private val systemPrefs: SystemPrefs
 ) {
@@ -98,8 +96,7 @@ class SettingsNavigation @Inject constructor(
             PRIVACY_ROUTE -> PrivacySettingsScreen(onBack)
             FEED_SETTINGS_ROUTE -> FeedSettingsScreen(
                 onBack = onBack,
-                onNavigateToInterest = { navController.navigate(HOME_INTEREST_ROUTE) },
-                prefs = feedPrefs
+                onNavigateToInterest = { navController.navigate(HOME_INTEREST_ROUTE) }
             )
             OTHER_SETTINGS_ROUTE -> OtherSettingsScreen(
                 onBack = onBack,

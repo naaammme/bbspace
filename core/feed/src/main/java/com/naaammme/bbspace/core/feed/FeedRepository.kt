@@ -1,6 +1,5 @@
 package com.naaammme.bbspace.core.feed
 
-import com.naaammme.bbspace.core.auth.AuthStore
 import com.naaammme.bbspace.core.common.BiliConstants
 import com.naaammme.bbspace.core.common.media.httpsImageUrl
 import com.naaammme.bbspace.core.model.DescButton
@@ -23,7 +22,6 @@ import com.naaammme.bbspace.core.model.VideoSrc
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.model.VideoTargetTool
 import com.naaammme.bbspace.core.settings.FeedPrefs
-import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -42,10 +40,9 @@ enum class FeedRequestTrigger(internal val flush: Int, internal val pull: Boolea
 
 @Singleton
 class FeedRepository @Inject constructor(
-    private val restClient: BiliRestClient,
     private val restParamBuilder: BiliRestParamBuilder,
-    private val authStore: AuthStore,
-    private val feedPrefs: FeedPrefs
+    private val feedPrefs: FeedPrefs,
+    private val hdFeedClient: HdFeedClient
 ) {
 
     companion object {
@@ -57,11 +54,9 @@ class FeedRepository @Inject constructor(
 
     suspend fun fetchFeed(idx: Long, trigger: FeedRequestTrigger): FeedResult {
         val settings = feedPrefs.readRequestSettings()
-        val token = authStore.accessToken
-        val json = restClient.getSigned(
-            url = "${BiliConstants.BASE_URL_APP}$FEED_ENDPOINT",
-            params = buildParams(idx, trigger, token, settings)
-        )
+        val json = hdFeedClient.getSigned("${BiliConstants.BASE_URL_APP}$FEED_ENDPOINT") { token ->
+            buildParams(idx, trigger, token, settings)
+        }
         return parseResponse(json)
     }
 
@@ -71,15 +66,14 @@ class FeedRepository @Inject constructor(
         interestPosIds: String
     ): FeedResult {
         val settings = feedPrefs.readRequestSettings()
-        val token = authStore.accessToken
-        val json = restClient.getSigned(
-            url = "${BiliConstants.BASE_URL_APP}$FEED_ENDPOINT",
-            params = buildParams(0L, FeedRequestTrigger.INTEREST, token, settings) + mapOf(
-                "interest_id" to interestId.toString(),
-                "interest_result" to interestResult,
-                "interest_pos_ids" to interestPosIds
-            )
+        val extra = mapOf(
+            "interest_id" to interestId.toString(),
+            "interest_result" to interestResult,
+            "interest_pos_ids" to interestPosIds
         )
+        val json = hdFeedClient.getSigned("${BiliConstants.BASE_URL_APP}$FEED_ENDPOINT") { token ->
+            buildParams(0L, FeedRequestTrigger.INTEREST, token, settings) + extra
+        }
         return parseResponse(json)
     }
 

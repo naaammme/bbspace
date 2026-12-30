@@ -27,12 +27,14 @@ android {
 
 dependencies {
     implementation(project(":core:auth"))
+    implementation(project(":core:feed"))
     implementation(project(":core:settings"))
     implementation(project(":core:designsystem"))
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
+    implementation(libs.zxing.core)
 
     implementation(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.material.icons.core)

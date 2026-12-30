@@ -1,11 +1,9 @@
 package com.naaammme.bbspace.core.feed
 
 import com.naaammme.bbspace.core.common.BiliConstants
-import com.naaammme.bbspace.core.auth.AuthStore
 import com.naaammme.bbspace.core.model.FeedDislikeContext
 import com.naaammme.bbspace.core.model.ThreePointReason
 import com.naaammme.bbspace.core.model.ThreePointReasonKind
-import com.naaammme.bbspace.infra.network.BiliRestClient
 import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -17,9 +15,8 @@ data class FeedActionResult(
 
 @Singleton
 class FeedDislikeRepository @Inject constructor(
-    private val restClient: BiliRestClient,
     private val restParamBuilder: BiliRestParamBuilder,
-    private val authStore: AuthStore,
+    private val hdFeedClient: HdFeedClient,
     private val pageActionTracker: PageActionTracker
 ) {
 
@@ -28,16 +25,15 @@ class FeedDislikeRepository @Inject constructor(
         reason: ThreePointReason
     ): FeedActionResult {
         val ts = System.currentTimeMillis() / 1000
-        val params = restParamBuilder.app(ts, authStore.accessToken) + buildMap {
+        val extra = buildMap {
             putBaseContext(context)
             put("action_id", pageActionTracker.currentActionId())
             putReason(reason)
             reason.extra?.takeIf(String::isNotBlank)?.let { put("extra", it) }
         }
-        restClient.getSigned(
-            url = "${BiliConstants.BASE_URL_APP}$FEED_DISLIKE_ENDPOINT",
-            params = params
-        )
+        hdFeedClient.getSigned("${BiliConstants.BASE_URL_APP}$FEED_DISLIKE_ENDPOINT") { token ->
+            restParamBuilder.app(ts, token) + extra
+        }
         return FeedActionResult(
             toast = reason.toast.ifBlank { "已提交" },
             removed = true
@@ -46,14 +42,13 @@ class FeedDislikeRepository @Inject constructor(
 
     suspend fun cancelDislike(context: FeedDislikeContext): FeedActionResult {
         val ts = System.currentTimeMillis() / 1000
-        val params = restParamBuilder.app(ts, authStore.accessToken) + buildMap {
+        val extra = buildMap {
             putBaseContext(context)
             put("action_id", pageActionTracker.currentActionId())
         }
-        restClient.getSigned(
-            url = "${BiliConstants.BASE_URL_APP}$FEED_DISLIKE_CANCEL_ENDPOINT",
-            params = params
-        )
+        hdFeedClient.getSigned("${BiliConstants.BASE_URL_APP}$FEED_DISLIKE_CANCEL_ENDPOINT") { token ->
+            restParamBuilder.app(ts, token) + extra
+        }
         return FeedActionResult(toast = "已撤销")
     }
 
