@@ -9,6 +9,7 @@ import com.naaammme.bbspace.core.model.LoginCredential
 import com.naaammme.bbspace.core.model.CountryCode
 import com.naaammme.bbspace.core.model.CountryListResponse
 import com.naaammme.bbspace.core.model.QrCodeData
+import com.naaammme.bbspace.core.model.SmsCaptchaException
 import com.naaammme.bbspace.core.model.SmsCodeResult
 import com.naaammme.bbspace.core.model.User
 import com.naaammme.bbspace.infra.crypto.BiliSessionId
@@ -468,11 +469,16 @@ class AuthRepository @Inject constructor(
             System.currentTimeMillis() / 1000,
             includeDeviceDetails = false
         )
-        val json = restClient.postSigned(
-            url = "${BiliConstants.BASE_URL_PASSPORT}$SMS_SEND_ENDPOINT",
-            params = captcha + smsParams(tel, cid, loginSessionId) + commonParams,
-            signKey = BiliSignKey.PASSPORT
-        )
+        val json = try {
+            restClient.postSigned(
+                url = "${BiliConstants.BASE_URL_PASSPORT}$SMS_SEND_ENDPOINT",
+                params = captcha + smsParams(tel, cid, loginSessionId) + commonParams,
+                signKey = BiliSignKey.PASSPORT
+            )
+        } catch (e: BiliApiException) {
+            if (e.code == -105) throw SmsCaptchaException(e.message)
+            throw e
+        }
 
         val data = json.getJSONObject("data")
         SmsCodeResult(

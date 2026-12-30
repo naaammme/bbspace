@@ -45,17 +45,15 @@ fun SmsLoginScreen(
         }
     }
 
-    // 极验弹窗
-    val captcha = state as? SmsLoginState.NeedGeetest
+    // 人机验证弹窗
+    val captcha = state as? SmsLoginState.NeedCaptcha
     if (captcha != null) {
-        key(captcha.challenge) {
-            GeetestDialog(
-                gt = captcha.gt,
-                challenge = captcha.challenge,
-                onResult = { viewModel.onGeetestResult(captcha, it) },
-                onDismiss = { viewModel.dismissGeetest(captcha) }
-            )
-        }
+        WebCaptchaDialog(
+            url = captcha.url,
+            imageCaptchaCallback = viewModel.imageCaptchaCallback,
+            onResult = { params, keepOpen -> viewModel.onCaptchaResult(captcha, params, keepOpen) },
+            onDismiss = { viewModel.dismissCaptcha(captcha) }
+        )
     }
 
     CollapsingTopBarScaffold(

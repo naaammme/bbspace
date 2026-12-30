@@ -24,8 +24,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.naaammme.bbspace.core.designsystem.component.SettingActionCard
 import com.naaammme.bbspace.core.designsystem.component.SettingSectionHeader
 import com.naaammme.bbspace.core.designsystem.component.SettingsPageScaffold
+import com.naaammme.bbspace.core.navigation.LocalContentNavigator
+import com.naaammme.bbspace.feature.settings.LOGIN_DEVICES_URL
 import com.naaammme.bbspace.feature.settings.SettingSwitch
 import java.time.Instant
 import java.time.ZoneId
@@ -39,8 +42,16 @@ fun PrivacySettingsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val navigator = LocalContentNavigator.current
 
     SettingsPageScaffold(title = "隐私安全", onBack = onBack) {
+        item(key = "login_devices") {
+            SettingActionCard(
+                title = "登录设备",
+                onClick = { navigator.openWeb(LOGIN_DEVICES_URL) }
+            )
+        }
+
         // Gaia 风控上报
         item(key = "header_gaia") {
             SettingSectionHeader("风控上报")

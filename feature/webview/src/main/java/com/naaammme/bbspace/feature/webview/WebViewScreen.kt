@@ -375,7 +375,11 @@ fun WebViewScreen(
                         removeJavascriptInterface("accessibility")
                         removeJavascriptInterface("accessibilityTraversal")
                         BiliJsBridge(this).also { bridge ->
-                            entryPoint.jsBridgeApi().registerHandlers(bridge) { currentOnBack() }
+                            entryPoint.jsBridgeApi().registerHandlers(
+                                bridge = bridge,
+                                isDarkTheme = { darkTheme },
+                                onBack = { currentOnBack() }
+                            )
                             bridge.install()
                             biliJsBridge.getAndSet(bridge)?.destroy()
                         }

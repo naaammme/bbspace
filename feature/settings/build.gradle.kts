@@ -28,6 +28,7 @@ android {
 dependencies {
     implementation(project(":core:auth"))
     implementation(project(":core:feed"))
+    implementation(project(":core:navigation"))
     implementation(project(":core:settings"))
     implementation(project(":core:designsystem"))
 

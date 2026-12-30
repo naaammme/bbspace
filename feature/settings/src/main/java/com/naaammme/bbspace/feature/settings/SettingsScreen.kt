@@ -49,6 +49,7 @@ import com.naaammme.bbspace.core.designsystem.component.CapsuleListItem
 import com.naaammme.bbspace.core.designsystem.component.CollapsingTopBarScaffold
 import com.naaammme.bbspace.core.designsystem.component.SearchCapsuleField
 import com.naaammme.bbspace.core.designsystem.component.SettingActionCard
+import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.feature.settings.navigation.ABOUT_ROUTE
 import com.naaammme.bbspace.feature.settings.navigation.APPEARANCE_ROUTE
 import com.naaammme.bbspace.feature.settings.navigation.AUDIO_VIDEO_ROUTE
@@ -57,6 +58,8 @@ import com.naaammme.bbspace.feature.settings.navigation.FEED_SETTINGS_ROUTE
 import com.naaammme.bbspace.feature.settings.navigation.OTHER_SETTINGS_ROUTE
 import com.naaammme.bbspace.feature.settings.navigation.PERFORMANCE_ROUTE
 import com.naaammme.bbspace.feature.settings.navigation.PRIVACY_ROUTE
+
+internal const val LOGIN_DEVICES_URL = "https://account.bilibili.com/h5/account-h5/device"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,10 +71,15 @@ fun SettingsScreen(
 ) {
     var selectedRoute by rememberSaveable { mutableStateOf<String?>(null) }
     val isWide = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(840)
+    val navigator = LocalContentNavigator.current
 
-    val onSelectRoute = remember(isWide, onNavigateToRoute) {
+    val onSelectRoute = remember(isWide, onNavigateToRoute, navigator) {
         { route: String ->
-            if (isWide) selectedRoute = route else onNavigateToRoute(route)
+            when {
+                route == LOGIN_DEVICES_URL -> navigator.openWeb(LOGIN_DEVICES_URL)
+                isWide -> selectedRoute = route
+                else -> onNavigateToRoute(route)
+            }
         }
     }
     Row(Modifier.fillMaxSize()) {
@@ -399,6 +407,12 @@ private val SearchEntries = listOf(
         listOf("隐私", "风控")
     ),
     SettingSearchEntry("清除缓存", "清除图片缓存和全部缓存", PRIVACY_ROUTE, listOf("缓存管理")),
+    SettingSearchEntry(
+        "登录设备",
+        "查看和删除登录设备",
+        LOGIN_DEVICES_URL,
+        listOf("账号", "设备管理", "删除设备", "下线")
+    ),
     SettingSearchEntry(
         "搜索建议",
         "输入搜索关键词时显示联想建议",

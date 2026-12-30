@@ -1,18 +1,19 @@
 package com.naaammme.bbspace.feature.auth.sms
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.naaammme.bbspace.core.auth.AuthRepository
 import com.naaammme.bbspace.core.model.CountryCode
-import com.naaammme.bbspace.core.model.GeetestResult
+import com.naaammme.bbspace.core.model.SmsCaptchaException
 import com.naaammme.bbspace.core.model.SmsCodeResult
 import com.naaammme.bbspace.core.model.SmsLoginState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -25,10 +26,14 @@ class SmsLoginViewModel @Inject constructor(
     private val _state = MutableStateFlow<SmsLoginState>(SmsLoginState.Idle)
     val state: StateFlow<SmsLoginState> = _state.asStateFlow()
 
+    private val _imageCaptchaCallback = MutableSharedFlow<Pair<Int, String>>(extraBufferCapacity = 1)
+    val imageCaptchaCallback = _imageCaptchaCallback.asSharedFlow()
+
     private val _countdown = MutableStateFlow(0)
     val countdown: StateFlow<Int> = _countdown.asStateFlow()
 
     private var countdownJob: Job? = null
+    private var sendingImageCaptcha = false
     private val loginSessionId = authRepo.newLoginSessionId()
     private val _sentCode = MutableStateFlow<SmsCodeResult?>(null)
     val sentCode: StateFlow<SmsCodeResult?> = _sentCode.asStateFlow()
@@ -73,42 +78,47 @@ class SmsLoginViewModel @Inject constructor(
         doSendSms(emptyMap())
     }
 
-    private fun doSendSms(captcha: Map<String, String>) {
-        _state.value = SmsLoginState.SendingSms
+    private fun doSendSms(captcha: Map<String, String>, keepCaptchaOpen: Boolean = false) {
+        if (keepCaptchaOpen) {
+            sendingImageCaptcha = true
+        } else {
+            _state.value = SmsLoginState.SendingSms
+        }
         viewModelScope.launch {
-            authRepo.sendSmsCode(pendingTel, pendingCid, loginSessionId, captcha)
-                .onSuccess { result ->
-                    if (result.recaptchaUrl.isNotBlank()) {
-                        // TODO 用 WebView 加载完整验证 URL，通过 JSBridge 接收重发参数
-                        val uri = Uri.parse(result.recaptchaUrl)
-                        val gt = uri.getQueryParameter("gee_gt").orEmpty()
-                        val challenge = uri.getQueryParameter("gee_challenge").orEmpty()
-                        val token = uri.getQueryParameter("recaptcha_token").orEmpty()
-                        _state.value = SmsLoginState.NeedGeetest(gt, challenge, token)
-                    } else if (result.captchaKey.isBlank()) {
-                        _state.value = SmsLoginState.Error("短信接口未返回验证码凭据")
-                    } else {
-                        _sentCode.value = result
-                        _state.value = SmsLoginState.SmsSent
-                        startCountdown()
+            try {
+                authRepo.sendSmsCode(pendingTel, pendingCid, loginSessionId, captcha)
+                    .onSuccess { result ->
+                        if (result.recaptchaUrl.isNotBlank()) {
+                            _state.value = SmsLoginState.NeedCaptcha(result.recaptchaUrl)
+                        } else if (result.captchaKey.isBlank()) {
+                            _state.value = SmsLoginState.Error("短信接口未返回验证码凭据")
+                        } else {
+                            if (keepCaptchaOpen) _imageCaptchaCallback.tryEmit(0 to "")
+                            _sentCode.value = result
+                            _state.value = SmsLoginState.SmsSent
+                            startCountdown()
+                        }
                     }
-                }
-                .onFailure { e ->
-                    _state.value = SmsLoginState.Error(e.message ?: "发送验证码失败")
-                }
+                    .onFailure { e ->
+                        if (e is SmsCaptchaException && keepCaptchaOpen && _state.value is SmsLoginState.NeedCaptcha) {
+                            _imageCaptchaCallback.tryEmit(-105 to e.message)
+                        } else {
+                            _state.value = SmsLoginState.Error(e.message ?: "发送验证码失败")
+                        }
+                    }
+            } finally {
+                sendingImageCaptcha = false
+            }
         }
     }
 
-    fun onGeetestResult(challenge: SmsLoginState.NeedGeetest, result: GeetestResult) {
-        if (_state.value === challenge) {
-            doSendSms(
-                mapOf(
-                    "gee_validate" to result.validate,
-                    "gee_seccode" to result.seccode,
-                    "gee_challenge" to result.challenge,
-                    "recaptcha_token" to challenge.token
-                ).filterValues(String::isNotEmpty)
-            )
+    fun onCaptchaResult(
+        challenge: SmsLoginState.NeedCaptcha,
+        params: Map<String, String>,
+        keepOpen: Boolean
+    ) {
+        if (_state.value === challenge && (!keepOpen || !sendingImageCaptcha)) {
+            doSendSms(params, keepCaptchaOpen = keepOpen)
         }
     }
 
@@ -135,7 +145,7 @@ class SmsLoginViewModel @Inject constructor(
         }
     }
 
-    fun dismissGeetest(challenge: SmsLoginState.NeedGeetest) {
+    fun dismissCaptcha(challenge: SmsLoginState.NeedCaptcha) {
         if (_state.value === challenge) {
             _state.value = SmsLoginState.Idle
         }

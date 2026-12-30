@@ -3,11 +3,14 @@ package com.naaammme.bbspace.feature.webview
 import com.naaammme.bbspace.core.auth.AuthRepository
 import com.naaammme.bbspace.core.auth.WebViewCookies
 import com.naaammme.bbspace.core.common.BiliConstants
+import com.naaammme.bbspace.infra.crypto.AppSigner
 import com.naaammme.bbspace.infra.crypto.BiliSessionId
 import com.naaammme.bbspace.infra.crypto.DeviceIdentity
 import com.naaammme.bbspace.infra.crypto.LegalRegionCache
 import com.naaammme.bbspace.infra.crypto.RegionCodeCache
 import com.naaammme.bbspace.infra.network.BiliHeaderBuilder
+import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
+import com.naaammme.bbspace.infra.network.BiliSignKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -15,14 +18,18 @@ import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.CookieJar
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
 import java.io.IOException
+import java.net.URLDecoder
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -37,10 +44,12 @@ internal fun isBilibiliHost(host: String): Boolean {
         normalized == "biligame.com" || normalized.endsWith(".biligame.com")
 }
 
+// TODO 将带签/不带签的通用 HTTP 请求构造、签名与执行下沉到 infra:network-http，这里仅保留 JSBridge 协议参数解析与结果转换
 @Singleton
 class WebViewJsBridgeApi @Inject constructor(
     okHttpClient: OkHttpClient,
     private val headerBuilder: BiliHeaderBuilder,
+    private val paramBuilder: BiliRestParamBuilder,
     private val deviceIdentity: DeviceIdentity,
     private val regionCodeCache: RegionCodeCache,
     private val legalRegionCache: LegalRegionCache,
@@ -61,7 +70,11 @@ class WebViewJsBridgeApi @Inject constructor(
         }
         .build()
 
-    internal fun registerHandlers(bridge: BiliJsBridge, onBack: () -> Unit) {
+    internal fun registerHandlers(
+        bridge: BiliJsBridge,
+        isDarkTheme: () -> Boolean,
+        onBack: () -> Unit
+    ) {
         var closed = false
         bridge.register("global", "closeBrowser") {
             if (!closed) {
@@ -73,12 +86,27 @@ class WebViewJsBridgeApi @Inject constructor(
         bridge.register("global", "getContainerInfo") {
             BiliJsBridgeResult.success(containerInfo())
         }
+        bridge.register("ability", "currentThemeType") {
+            BiliJsBridgeResult.success(JSONObject().put("type", if (isDarkTheme()) 2 else 1))
+        }
         bridge.register("net", "requestWithoutParams") { data ->
             val params = data as? JSONObject
                 ?: return@register BiliJsBridgeResult.error(104, "invalid params")
             val rawUrl = params.optNonBlankString("url")
                 ?: return@register BiliJsBridgeResult.error(104, "missing url")
             BiliJsBridgeResult.success(requestWithoutParams(rawUrl, params))
+        }
+        bridge.register("net", "requestWithSign") { data ->
+            val params = data as? JSONObject
+                ?: return@register BiliJsBridgeResult.error(104, "invalid params")
+            val rawUrl = params.optNonBlankString("url")
+                ?: return@register BiliJsBridgeResult.error(104, "missing url")
+            requestWithSign(rawUrl, params)
+        }
+        bridge.register("net", "getCsrf") {
+            val csrf = authRepository.getSavedCredential()?.cookies
+                ?.firstOrNull { it.name == "bili_jct" }?.value.orEmpty()
+            BiliJsBridgeResult.success(JSONObject().put("csrf", csrf))
         }
         bridge.register("auth", "refreshUserInfo") {
             refreshUserInfo()
@@ -128,45 +156,10 @@ class WebViewJsBridgeApi @Inject constructor(
 
     private suspend fun requestWithoutParams(rawUrl: String, params: JSONObject): JSONObject =
         withContext(Dispatchers.IO) {
-            val trimmedUrl = rawUrl.trim()
-            val normalizedUrl = if (trimmedUrl.startsWith("//")) "https:$trimmedUrl" else trimmedUrl
-            val httpUrl = normalizedUrl.toHttpUrlOrNull()
-                ?.takeIf { it.isHttps && isBilibiliHost(it.host) }
-                ?: throw IllegalArgumentException("unsupported url")
-
-            val requestBuilder = Request.Builder().url(httpUrl)
-            // 官方 net.requestWithoutParams 对应 C37736l.m128822m + OkHttpClientWrapper 全局头，不注入公参
-            requestBuilder.addHeader("native_api_from", "h5")
-            val cookieHeader = webViewCookies.accountCookieHeader()
-            if (cookieHeader.isNotEmpty()) {
-                requestBuilder.addHeader("Cookie", cookieHeader)
-            }
-
-            // 官方 JSBridge 用 addHeader 追加调用方请求头，保留同名请求头
-            var contentType: String? = null
-            val callerHeaderNames = HashSet<String>()
+            val httpUrl = parseBilibiliHttpsUrl(rawUrl)
             val headers = params.optJSONObject("header")
-            if (headers != null) {
-                for (key in headers.keys()) {
-                    if (key.isBlank() || headers.isNull(key)) continue
-                    val value = headers.get(key).toString()
-                    callerHeaderNames.add(key.lowercase(Locale.ROOT))
-                    if (contentType == null && key.equals("Content-Type", ignoreCase = true)) {
-                        contentType = value
-                    }
-                    requestBuilder.addHeader(key, value)
-                }
-            }
-            // 补齐官方全局 OkHttp 拦截器注入的元数据/风控头，不覆盖 H5 传入头与 REST 专用头
-            headerBuilder.build().forEach { (key, value) ->
-                val lowerKey = key.lowercase(Locale.ROOT)
-                if (value.isNotEmpty() && lowerKey !in REST_ONLY_HEADERS && lowerKey !in callerHeaderNames) {
-                    requestBuilder.addHeader(key, value)
-                }
-            }
-
             val method = params.optNonBlankString("method")?.trim()?.uppercase(Locale.ROOT) ?: "GET"
-            val mediaType = (contentType ?: DEFAULT_CONTENT_TYPE).toMediaTypeOrNull()
+            val mediaType = (headers?.findHeader("Content-Type") ?: DEFAULT_CONTENT_TYPE).toMediaTypeOrNull()
             val body = when {
                 method == "GET" || method == "HEAD" -> null
                 !params.isNull("data") -> params.get("data").toString().toRequestBody(mediaType)
@@ -174,31 +167,180 @@ class WebViewJsBridgeApi @Inject constructor(
                     method == "PROPPATCH" || method == "REPORT" -> "".toRequestBody(mediaType)
                 else -> null
             }
-            val request = requestBuilder.method(method, body).build()
-            val timeoutSec = params.optInt("timeout")
-            val timeout = if (timeoutSec > 0) timeoutSec.coerceAtMost(MAX_TIMEOUT_SEC).toLong() else DEFAULT_TIMEOUT_SEC
-            val client = if (timeout == DEFAULT_TIMEOUT_SEC) {
-                defaultClient
-            } else {
-                defaultClient.newBuilder()
-                    .connectTimeout(timeout, TimeUnit.SECONDS)
-                    .readTimeout(timeout, TimeUnit.SECONDS)
-                    .build()
-            }
+            executeHttpRequest(httpUrl, method, body, headers, params.optInt("timeout"))
+        }
 
-            try {
-                client.newCall(request).await().use { response ->
-                    val bodyText = if (response.isSuccessful) response.body?.string().orEmpty() else ""
-                    val header = JSONObject()
-                    for ((name, values) in response.headers.toMultimap()) {
-                        header.put(name, values.joinToString(";"))
+    // 对齐官方 NetJsbService.requestWithSign (C39440l + C39451b + DefaultRequestInterceptor)
+    private suspend fun requestWithSign(rawUrl: String, params: JSONObject): BiliJsBridgeResult =
+        withContext(Dispatchers.IO) {
+            val httpUrl = parseBilibiliHttpsUrl(rawUrl)
+            val headers = params.optJSONObject("header")
+            val method = params.optNonBlankString("method")?.trim()?.uppercase(Locale.ROOT) ?: "GET"
+            val (finalUrl, body) = when (method) {
+                "GET" -> {
+                    val url = if (httpUrl.queryParameter("sign") != null) {
+                        httpUrl
+                    } else {
+                        val signParams = LinkedHashMap<String, String>()
+                        for (i in 0 until httpUrl.querySize) {
+                            putJoinedParam(signParams, httpUrl.queryParameterName(i), httpUrl.queryParameterValue(i).orEmpty())
+                        }
+                        httpUrl.newBuilder().encodedQuery(signJsBridgeParams(httpUrl, signParams)).build()
                     }
-                    netResponse(response.code, bodyText, header)
+                    url to null
                 }
-            } catch (e: IOException) {
-                netResponse(-1, e.message ?: "io exception", JSONObject())
+                "POST" -> {
+                    val contentType = headers?.findHeader("Content-Type")
+                    val valid = contentType?.split(';')?.any {
+                        it.trim().equals(DEFAULT_CONTENT_TYPE, ignoreCase = true)
+                    } == true
+                    if (!valid) {
+                        return@withContext BiliJsBridgeResult.error(
+                            1000,
+                            "requestWithSignV2 only accept Content-Type: application/x-www-form-urlencoded"
+                        )
+                    }
+                    val signParams = LinkedHashMap<String, String>()
+                    if (!params.isNull("data")) {
+                        parseFormParams(params.get("data").toString(), signParams)
+                    }
+                    for (i in 0 until httpUrl.querySize) {
+                        putJoinedParam(signParams, httpUrl.queryParameterName(i), httpUrl.queryParameterValue(i).orEmpty())
+                    }
+                    httpUrl.newBuilder().query(null).build() to
+                        signJsBridgeParams(httpUrl, signParams).toRequestBody(FORM_UTF8_MEDIA_TYPE)
+                }
+                else -> {
+                    val rawBody = if (method == "HEAD" || params.isNull("data")) {
+                        null
+                    } else {
+                        val mediaType = (headers?.findHeader("Content-Type") ?: DEFAULT_CONTENT_TYPE).toMediaTypeOrNull()
+                        params.get("data").toString().toRequestBody(mediaType)
+                    }
+                    httpUrl to rawBody
+                }
+            }
+            BiliJsBridgeResult.success(
+                executeHttpRequest(finalUrl, method, body, headers, params.optInt("timeout"))
+            )
+        }
+
+    private fun signJsBridgeParams(httpUrl: HttpUrl, signParams: MutableMap<String, String>): String {
+        signParams.remove("sign")
+        signParams.remove("access_key")
+
+        val isPassport = httpUrl.host.equals("passport.bilibili.com", ignoreCase = true)
+        val signKey = if (isPassport) BiliSignKey.PASSPORT else BiliSignKey.APP
+        val ts = System.currentTimeMillis() / 1000
+        val accessToken = authRepository.getSavedCredential()?.accessToken.orEmpty()
+        // TODO 官方 C39455f.addCommonParam() 仅注入 appkey、access_key 和 customParams，不注入登录设备参数；此处暂用 passport()，避免覆盖调用方传入的 device_id 等字段
+        val commonParams = if (isPassport) {
+            paramBuilder.passport(ts, accessToken)
+        } else {
+            paramBuilder.app(ts, accessToken)
+        }
+        for ((key, value) in commonParams) {
+            if (key == "platform" || key == "mobi_app") {
+                signParams.putIfAbsent(key, value)
+            } else {
+                signParams[key] = value
             }
         }
+        return AppSigner.sign(signParams, signKey.appKey, signKey.appSec)
+    }
+
+    private suspend fun executeHttpRequest(
+        httpUrl: HttpUrl,
+        method: String,
+        body: RequestBody?,
+        headers: JSONObject?,
+        timeoutSec: Int
+    ): JSONObject {
+        val requestBuilder = Request.Builder().url(httpUrl)
+        // 官方 net JSB 注入 native_api_from=h5、Cookie 与全局元数据/风控头
+        requestBuilder.addHeader("native_api_from", "h5")
+        val cookieHeader = webViewCookies.accountCookieHeader()
+        if (cookieHeader.isNotEmpty()) {
+            requestBuilder.addHeader("Cookie", cookieHeader)
+        }
+
+        // 官方 JSBridge 用 addHeader 追加调用方请求头，保留同名请求头
+        val callerHeaderNames = HashSet<String>()
+        if (headers != null) {
+            for (key in headers.keys()) {
+                if (key.isBlank() || headers.isNull(key)) continue
+                callerHeaderNames.add(key.lowercase(Locale.ROOT))
+                requestBuilder.addHeader(key, headers.get(key).toString())
+            }
+        }
+        // 补齐官方全局 OkHttp 拦截器注入的元数据/风控头，不覆盖 H5 传入头与 REST 专用头
+        headerBuilder.build().forEach { (key, value) ->
+            val lowerKey = key.lowercase(Locale.ROOT)
+            if (value.isNotEmpty() && lowerKey !in REST_ONLY_HEADERS && lowerKey !in callerHeaderNames) {
+                requestBuilder.addHeader(key, value)
+            }
+        }
+
+        val request = requestBuilder.method(method, body).build()
+        val timeout = if (timeoutSec > 0) timeoutSec.coerceAtMost(MAX_TIMEOUT_SEC).toLong() else DEFAULT_TIMEOUT_SEC
+        val client = if (timeout == DEFAULT_TIMEOUT_SEC) {
+            defaultClient
+        } else {
+            defaultClient.newBuilder()
+                .connectTimeout(timeout, TimeUnit.SECONDS)
+                .readTimeout(timeout, TimeUnit.SECONDS)
+                .build()
+        }
+
+        return try {
+            client.newCall(request).await().use { response ->
+                val bodyText = if (response.isSuccessful) response.body?.string().orEmpty() else ""
+                val header = JSONObject()
+                for ((name, values) in response.headers.toMultimap()) {
+                    header.put(name, values.joinToString(";"))
+                }
+                netResponse(response.code, bodyText, header)
+            }
+        } catch (e: IOException) {
+            netResponse(-1, e.message ?: "io exception", JSONObject())
+        }
+    }
+
+    private fun parseBilibiliHttpsUrl(rawUrl: String): HttpUrl {
+        val trimmedUrl = rawUrl.trim()
+        val normalizedUrl = if (trimmedUrl.startsWith("//")) "https:$trimmedUrl" else trimmedUrl
+        return normalizedUrl.toHttpUrlOrNull()
+            ?.takeIf { it.isHttps && isBilibiliHost(it.host) }
+            ?: throw IllegalArgumentException("unsupported url")
+    }
+
+    private fun parseFormParams(raw: String, out: MutableMap<String, String>) {
+        if (raw.isEmpty()) return
+        for (pair in raw.split('&')) {
+            if (pair.isEmpty()) continue
+            val eq = pair.indexOf('=')
+            val key = decodeFormPart(if (eq >= 0) pair.substring(0, eq) else pair)
+            val value = if (eq >= 0) decodeFormPart(pair.substring(eq + 1)) else ""
+            if (key.isNotEmpty()) putJoinedParam(out, key, value)
+        }
+    }
+
+    private fun decodeFormPart(part: String): String =
+        runCatching { URLDecoder.decode(part, "UTF-8") }.getOrDefault(part)
+
+    private fun putJoinedParam(map: MutableMap<String, String>, key: String, value: String) {
+        val existing = map[key]
+        map[key] = if (existing == null) value else "$existing,$value"
+    }
+
+    private fun JSONObject.findHeader(name: String): String? {
+        for (key in keys()) {
+            if (key.equals(name, ignoreCase = true) && !isNull(key)) {
+                return get(key).toString()
+            }
+        }
+        return null
+    }
 
     private suspend fun refreshUserInfo(): BiliJsBridgeResult {
         val credential = authRepository.getSavedCredential()
@@ -242,6 +384,7 @@ class WebViewJsBridgeApi @Inject constructor(
 
     private companion object {
         val REST_ONLY_HEADERS = setOf("accept", "app-key", "content-type", "env", "user-agent")
+        val FORM_UTF8_MEDIA_TYPE = "application/x-www-form-urlencoded; charset=utf-8".toMediaType()
         const val DEFAULT_CONTENT_TYPE = "application/x-www-form-urlencoded"
         const val DEFAULT_TIMEOUT_SEC = 10L
         const val MAX_TIMEOUT_SEC = 60

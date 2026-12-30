@@ -4,17 +4,13 @@ sealed class SmsLoginState {
     data object Idle : SmsLoginState()
     data object SendingSms : SmsLoginState()
     data object SmsSent : SmsLoginState()
-    data class NeedGeetest(val gt: String, val challenge: String, val token: String) : SmsLoginState()
+    data class NeedCaptcha(val url: String) : SmsLoginState()
     data object Logging : SmsLoginState()
     data class Success(val credential: LoginCredential) : SmsLoginState()
     data class Error(val msg: String) : SmsLoginState()
 }
 
-data class GeetestResult(
-    val validate: String,
-    val seccode: String,
-    val challenge: String
-)
+class SmsCaptchaException(override val message: String) : Exception(message)
 
 data class SmsCodeResult(
     val captchaKey: String,
