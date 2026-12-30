@@ -9,6 +9,7 @@ import com.naaammme.bbspace.core.model.LiveRoute
 import com.naaammme.bbspace.core.model.RichTextTarget
 import com.naaammme.bbspace.core.model.SpaceRoute
 import com.naaammme.bbspace.core.model.VideoTarget
+import com.naaammme.bbspace.core.model.im.MsgFeedTarget
 import com.naaammme.bbspace.core.model.listen.ListenItem
 
 @Stable
@@ -48,6 +49,13 @@ fun ContentNavigator.open(target: FavoriteContentTarget) {
     when (target) {
         is FavoriteContentTarget.Video -> openVideo(target.target)
         is FavoriteContentTarget.DynamicDetail -> openDynamic(target.opusId)
+    }
+}
+
+fun ContentNavigator.open(target: MsgFeedTarget) {
+    when (target) {
+        is MsgFeedTarget.Video -> openVideo(target.target, target.seekToMs)
+        is MsgFeedTarget.Dynamic -> openDynamic(target.opusId, target.opusType)
     }
 }
 

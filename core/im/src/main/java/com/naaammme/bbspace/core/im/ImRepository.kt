@@ -36,8 +36,11 @@ import com.naaammme.bbspace.core.model.im.MsgFeedCursor
 import com.naaammme.bbspace.core.model.im.MsgFeedItem
 import com.naaammme.bbspace.core.model.im.MsgFeedPage
 import com.naaammme.bbspace.core.model.im.MsgFeedReplyDetails
+import com.naaammme.bbspace.core.model.im.MsgFeedTarget
 import com.naaammme.bbspace.core.model.MsgFeedFilter
 import com.naaammme.bbspace.core.model.MsgFeedTab
+import com.naaammme.bbspace.core.model.VideoTarget
+import com.naaammme.bbspace.core.model.VideoTargetTool
 import com.naaammme.bbspace.core.common.AuthProvider
 import com.naaammme.bbspace.core.common.media.httpsImageUrlOrNull
 import com.naaammme.bbspace.core.model.ImConversationPage
@@ -56,6 +59,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URI
 import java.util.Random
 import java.util.UUID
 
@@ -287,7 +291,8 @@ class ImRepository @Inject constructor(
                             content = biz.sourceContent
                         )
                     } else null,
-                    danmakuUri = msg.nativeUri.takeIf { item.hasLikeCard() && msg.bizType == "danmu" }
+                    danmakuUri = msg.nativeUri.takeIf { item.hasLikeCard() && msg.bizType == "danmu" },
+                    target = if (isComment) null else parseMsgFeedTarget(msg.nativeUri)
                 )
             }
             MsgFeedPage(
@@ -726,6 +731,43 @@ class ImRepository @Inject constructor(
         private val SUBJECT_ID_REGEX = """bilibili://(?:opus/detail|video)/(\d+)""".toRegex()
         private val COMMENT_URI_REGEX = """bilibili://comment/detail/(\d+)/(\d+)/""".toRegex()
         private val COMMENT_ROOT_ID_REGEX = """[?&]comment_root_id=(\d+)""".toRegex()
+
+        private fun parseMsgFeedTarget(nativeUri: String): MsgFeedTarget? {
+            val uri = runCatching { URI(nativeUri) }.getOrNull()
+                ?.takeIf { it.scheme == "bilibili" }
+                ?: return null
+            val path = uri.path.orEmpty().trimEnd('/')
+            return when (uri.host) {
+                "video" -> {
+                    val aid = VideoTargetTool.aid(nativeUri)?.takeIf { it > 0L } ?: 0L
+                    val bvid = VideoTargetTool.bvid(nativeUri)
+                    if (aid <= 0L && bvid == null) return null
+                    MsgFeedTarget.Video(
+                        target = VideoTarget.Ugc(
+                            aid = aid,
+                            cid = VideoTargetTool.cid(nativeUri)?.takeIf { it > 0L } ?: 0L,
+                            bvid = bvid
+                        ),
+                        seekToMs = VideoTargetTool.arg(nativeUri, "dm_progress")?.toLongOrNull()?.takeIf { it > 0L }
+                    )
+                }
+                "opus" -> path.removePrefix("/detail/")
+                    .takeIf { path.startsWith("/detail/") }
+                    ?.toLongOrNull()?.takeIf { it > 0L }
+                    ?.let {
+                        val opusType = if (VideoTargetTool.arg(nativeUri, "opus_type") == "article") 1 else 0
+                        MsgFeedTarget.Dynamic(it.toString(), opusType)
+                    }
+                "following" -> path.removePrefix("/detail/")
+                    .takeIf { path.startsWith("/detail/") }
+                    ?.toLongOrNull()?.takeIf { it > 0L }
+                    ?.let { MsgFeedTarget.Dynamic(it.toString()) }
+                "article" -> path.removePrefix("/v2/").removePrefix("/")
+                    .toLongOrNull()?.takeIf { it > 0L }
+                    ?.let { MsgFeedTarget.Dynamic(it.toString(), opusType = 1) }
+                else -> null
+            }
+        }
 
         private fun extractSubjectId(nativeUri: String): Long = SUBJECT_ID_REGEX
             .find(nativeUri)

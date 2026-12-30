@@ -47,6 +47,9 @@ import com.naaammme.bbspace.core.designsystem.component.StateMessageCard
 import com.naaammme.bbspace.core.model.PUBLISHED_RECORD_KIND_COMMENT
 import com.naaammme.bbspace.core.model.PublishedRecord
 import com.naaammme.bbspace.core.model.im.MsgFeedItem
+import com.naaammme.bbspace.core.model.im.MsgFeedTarget
+import com.naaammme.bbspace.core.navigation.LocalContentNavigator
+import com.naaammme.bbspace.core.navigation.open
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
@@ -56,6 +59,7 @@ fun MsgFeedPane(
     vm: MsgFeedViewModel = hiltViewModel()
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val navigator = LocalContentNavigator.current
 
     LaunchedEffect(Unit) {
         vm.initLoad()
@@ -125,7 +129,8 @@ fun MsgFeedPane(
                 items(state.items, key = { it.msgId }) { item ->
                     MsgFeedCard(
                         item = item,
-                        onOpenCommentDetail = onOpenCommentDetail
+                        onOpenCommentDetail = onOpenCommentDetail,
+                        onOpenTarget = navigator::open
                     )
                 }
 
@@ -157,7 +162,8 @@ fun MsgFeedPane(
 @Composable
 private fun MsgFeedCard(
     item: MsgFeedItem,
-    onOpenCommentDetail: (PublishedRecord) -> Unit
+    onOpenCommentDetail: (PublishedRecord) -> Unit,
+    onOpenTarget: (MsgFeedTarget) -> Unit
 ) {
     var showUnread by rememberSaveable(item.msgId, item.isUnread) { mutableStateOf(item.isUnread) }
     val timeText = remember(item.msgTime) {
@@ -279,11 +285,15 @@ private fun MsgFeedCard(
             }
         }
     }
-    if (item.canOpenDetail || showUnread) {
+    val target = item.target
+    if (item.canOpenDetail || target != null || showUnread) {
         Card(
             onClick = {
                 showUnread = false
-                if (item.canOpenDetail) onOpenCommentDetail(item.toPublishedRecord())
+                when {
+                    item.canOpenDetail -> onOpenCommentDetail(item.toPublishedRecord())
+                    target != null -> onOpenTarget(target)
+                }
             },
             modifier = Modifier.fillMaxWidth(),
             content = cardContent
