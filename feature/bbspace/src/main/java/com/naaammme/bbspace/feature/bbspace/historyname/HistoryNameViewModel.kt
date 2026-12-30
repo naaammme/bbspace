@@ -19,7 +19,8 @@ import org.json.JSONObject
 
 internal enum class HistoryNameTab(val label: String) {
     UID_TO_NAME("UID 查昵称"),
-    NAME_TO_UID("昵称查 UID")
+    NAME_TO_UID("昵称查 UID"),
+    EXACT_NAME_TO_UID("精确昵称查询")
 }
 
 internal data class HistoryUidItem(
@@ -80,7 +81,8 @@ internal class HistoryNameViewModel : ViewModel() {
                 trimmed.isEmpty() -> "请输入要查询的昵称"
                 trimmed.length > 64 -> "昵称最多 64 个字符"
                 trimmed.any(Char::isISOControl) -> "昵称不能包含控制字符"
-                state.prefixMode && trimmed.length < 2 -> "前缀匹配至少需要 2 个字符"
+                state.tab == HistoryNameTab.NAME_TO_UID && state.prefixMode && trimmed.length < 2 ->
+                    "前缀匹配至少需要 2 个字符"
                 else -> null
             }
             if (validationError != null) {
@@ -116,6 +118,17 @@ internal class HistoryNameViewModel : ViewModel() {
                                     userName = obj.getString("user_name")
                                 )
                             }
+                        )
+                    }
+
+                    HistoryNameTab.EXACT_NAME_TO_UID -> {
+                        val data = requestData("$BASE_URL/name-to-uid?name=${Uri.encode(trimmed)}")
+                        val matchedUid = data.optString("uid").toLongOrNull()?.takeIf { it > 0L }
+                        val matchedName = data.optString("name").ifBlank { trimmed }
+                        HistoryNameResult.Uids(
+                            items = matchedUid?.let {
+                                listOf(HistoryUidItem(uid = it, userName = matchedName))
+                            }.orEmpty()
                         )
                     }
                 }

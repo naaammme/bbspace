@@ -84,6 +84,7 @@ internal fun HistoryNamePane(
                 placeholder = when (state.tab) {
                     HistoryNameTab.UID_TO_NAME -> "输入 UID"
                     HistoryNameTab.NAME_TO_UID -> "输入历史昵称"
+                    HistoryNameTab.EXACT_NAME_TO_UID -> "输入精确昵称"
                 },
                 modifier = Modifier.weight(1f),
                 keyboardOptions = keyboardOptions,
