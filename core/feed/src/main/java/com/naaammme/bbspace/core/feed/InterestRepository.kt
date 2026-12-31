@@ -41,9 +41,51 @@ class InterestRepository @Inject constructor(
                 pageMaterial = parsePageMaterial(data.optJSONObject("uinterest_page_material")),
                 distributionMaterial = parseDistributionMaterial(
                     data.optJSONObject("uinterest_distribution_material")
-                )
+                ),
+                maxLabelsCount = data.optJSONObject("uinterest_mng_page_material")
+                    ?.optInt("edit_max_labels_count", 0)
+                    ?.takeIf { it > 0 }
+                    ?: DEFAULT_MAX_LABELS_COUNT
             )
         }
+    }
+
+    suspend fun addLabel(nextLabels: List<InterestLabel>, name: String) {
+        postManage(labels = nextLabels, changedLabel = name, action = ACTION_ADD)
+    }
+
+    suspend fun removeLabel(nextLabels: List<InterestLabel>, target: InterestLabel) {
+        val action = if (target.isFixed) ACTION_DELETE_FIXED else ACTION_DELETE_UNFIXED
+        postManage(labels = nextLabels, changedLabel = target.name, action = action)
+    }
+
+    suspend fun resetToDefault() {
+        postManage(labels = emptyList(), changedLabel = null, action = ACTION_RESET)
+    }
+
+    private suspend fun postManage(
+        labels: List<InterestLabel>,
+        changedLabel: String?,
+        action: Int
+    ) {
+        val accessToken = authStore.accessToken
+        check(accessToken.isNotBlank()) { "请先登录" }
+        val ts = System.currentTimeMillis() / 1000
+        val fixedLabels = labels.filter { it.isFixed }.joinToString(",") { it.name }
+        val unfixedLabels = labels.filterNot { it.isFixed }.joinToString(",") { it.name }
+        val params = buildMap {
+            putAll(restParamBuilder.app(ts, accessToken))
+            put("fixed_label", fixedLabels)
+            put("unfixed_label", unfixedLabels)
+            if (changedLabel != null) {
+                put("changed_label", changedLabel)
+            }
+            put("action", action.toString())
+        }
+        restClient.postSigned(
+            url = "${BiliConstants.BASE_URL_APP}$UINTEREST_MNG_ENDPOINT",
+            params = params
+        )
     }
 
     private fun parseLabels(data: JSONObject): List<InterestLabel> {
@@ -105,5 +147,11 @@ class InterestRepository @Inject constructor(
 
     private companion object {
         const val UINTEREST_ENDPOINT = "/x/v2/feed/uinterest"
+        const val UINTEREST_MNG_ENDPOINT = "/x/v2/feed/uinterest/mng"
+        const val DEFAULT_MAX_LABELS_COUNT = 20
+        const val ACTION_DELETE_FIXED = 2
+        const val ACTION_DELETE_UNFIXED = 3
+        const val ACTION_ADD = 5
+        const val ACTION_RESET = 6
     }
 }

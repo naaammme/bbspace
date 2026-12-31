@@ -7,7 +7,8 @@ data class UinterestResponse(
     val labels: List<InterestLabel>,
     val allLabels: List<InterestAreaLabels>,
     val pageMaterial: InterestPageMaterial?,
-    val distributionMaterial: InterestDistributionMaterial?
+    val distributionMaterial: InterestDistributionMaterial?,
+    val maxLabelsCount: Int
 )
 
 @Immutable
