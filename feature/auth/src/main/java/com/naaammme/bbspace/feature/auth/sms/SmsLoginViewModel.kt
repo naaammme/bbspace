@@ -3,8 +3,8 @@ package com.naaammme.bbspace.feature.auth.sms
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.naaammme.bbspace.core.auth.AuthRepository
+import com.naaammme.bbspace.core.auth.SmsCaptchaException
 import com.naaammme.bbspace.core.model.CountryCode
-import com.naaammme.bbspace.core.model.SmsCaptchaException
 import com.naaammme.bbspace.core.model.SmsCodeResult
 import com.naaammme.bbspace.core.model.SmsLoginState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -38,7 +38,7 @@ class SmsLoginViewModel @Inject constructor(
     private val _sentCode = MutableStateFlow<SmsCodeResult?>(null)
     val sentCode: StateFlow<SmsCodeResult?> = _sentCode.asStateFlow()
 
-    // 暂存极验重试时需要的参数
+    // 暂存人机验证重试时需要的参数
     private var pendingTel = ""
     private var pendingCid = 86
 

@@ -10,8 +10,6 @@ sealed class SmsLoginState {
     data class Error(val msg: String) : SmsLoginState()
 }
 
-class SmsCaptchaException(override val message: String) : Exception(message)
-
 data class SmsCodeResult(
     val captchaKey: String,
     val recaptchaUrl: String,

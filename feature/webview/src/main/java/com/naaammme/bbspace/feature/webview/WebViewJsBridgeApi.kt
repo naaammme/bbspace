@@ -9,7 +9,6 @@ import com.naaammme.bbspace.infra.crypto.DeviceIdentity
 import com.naaammme.bbspace.infra.crypto.LegalRegionCache
 import com.naaammme.bbspace.infra.crypto.RegionCodeCache
 import com.naaammme.bbspace.infra.network.BiliHeaderBuilder
-import com.naaammme.bbspace.infra.network.BiliRestParamBuilder
 import com.naaammme.bbspace.infra.network.BiliSignKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +48,6 @@ internal fun isBilibiliHost(host: String): Boolean {
 class WebViewJsBridgeApi @Inject constructor(
     okHttpClient: OkHttpClient,
     private val headerBuilder: BiliHeaderBuilder,
-    private val paramBuilder: BiliRestParamBuilder,
     private val deviceIdentity: DeviceIdentity,
     private val regionCodeCache: RegionCodeCache,
     private val legalRegionCache: LegalRegionCache,
@@ -87,7 +85,7 @@ class WebViewJsBridgeApi @Inject constructor(
             BiliJsBridgeResult.success(containerInfo())
         }
         bridge.register("ability", "currentThemeType") {
-            BiliJsBridgeResult.success(JSONObject().put("type", if (isDarkTheme()) 2 else 1))
+            BiliJsBridgeResult.success(JSONObject().put("type", if (isDarkTheme()) "2" else "1"))
         }
         bridge.register("net", "requestWithoutParams") { data ->
             val params = data as? JSONObject
@@ -229,22 +227,18 @@ class WebViewJsBridgeApi @Inject constructor(
         signParams.remove("sign")
         signParams.remove("access_key")
 
+        // 仅注入最小公参，不覆盖调用方参数
         val isPassport = httpUrl.host.equals("passport.bilibili.com", ignoreCase = true)
         val signKey = if (isPassport) BiliSignKey.PASSPORT else BiliSignKey.APP
-        val ts = System.currentTimeMillis() / 1000
-        val accessToken = authRepository.getSavedCredential()?.accessToken.orEmpty()
-        // TODO 官方 C39455f.addCommonParam() 仅注入 appkey、access_key 和 customParams，不注入登录设备参数；此处暂用 passport()，避免覆盖调用方传入的 device_id 等字段
-        val commonParams = if (isPassport) {
-            paramBuilder.passport(ts, accessToken)
-        } else {
-            paramBuilder.app(ts, accessToken)
+        if (!isPassport) {
+            signParams.putIfAbsent("platform", BiliConstants.PLATFORM)
+            signParams.putIfAbsent("mobi_app", BiliConstants.MOBI_APP)
         }
-        for ((key, value) in commonParams) {
-            if (key == "platform" || key == "mobi_app") {
-                signParams.putIfAbsent(key, value)
-            } else {
-                signParams[key] = value
-            }
+        signParams["statistics"] = BiliConstants.STATISTICS_JSON
+        signParams["disable_rcmd"] = "0"
+        val accessToken = authRepository.getSavedCredential()?.accessToken.orEmpty()
+        if (accessToken.isNotBlank()) {
+            signParams["access_key"] = accessToken
         }
         return AppSigner.sign(signParams, signKey.appKey, signKey.appSec)
     }

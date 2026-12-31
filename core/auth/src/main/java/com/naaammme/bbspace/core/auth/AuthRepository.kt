@@ -9,7 +9,6 @@ import com.naaammme.bbspace.core.model.LoginCredential
 import com.naaammme.bbspace.core.model.CountryCode
 import com.naaammme.bbspace.core.model.CountryListResponse
 import com.naaammme.bbspace.core.model.QrCodeData
-import com.naaammme.bbspace.core.model.SmsCaptchaException
 import com.naaammme.bbspace.core.model.SmsCodeResult
 import com.naaammme.bbspace.core.model.User
 import com.naaammme.bbspace.infra.crypto.BiliSessionId
@@ -35,6 +34,8 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+
+class SmsCaptchaException(override val message: String, cause: Throwable? = null) : Exception(message, cause)
 
 @Singleton
 class AuthRepository @Inject constructor(
@@ -476,7 +477,7 @@ class AuthRepository @Inject constructor(
                 signKey = BiliSignKey.PASSPORT
             )
         } catch (e: BiliApiException) {
-            if (e.code == -105) throw SmsCaptchaException(e.message)
+            if (e.code == -105) throw SmsCaptchaException(e.message, e)
             throw e
         }
 
