@@ -68,15 +68,33 @@ class WebViewJsBridgeApi @Inject constructor(
         onBack: () -> Unit
     ) {
         var closed = false
-        bridge.registerV3("global", "closeBrowser") {
+        val closeOnce = {
             if (!closed) {
                 closed = true
                 onBack()
             }
+        }
+        // Legacy (biliInject) 仅注册单回调通用接口，避免老 Bjax 误调 V3 协议的 net.requestWithSign 等接口
+        bridge.registerLegacy("global", "closeBrowser") { _, reply ->
+            reply?.invoke(null)
+            closeOnce()
+        }
+        bridge.registerV3("global", "closeBrowser") {
+            closeOnce()
             BiliJsBridgeResult.success()
+        }
+        bridge.registerLegacy("global", "getContainerInfo") { _, reply ->
+            reply?.invoke(legacyContainerInfo())
         }
         bridge.registerV3("global", "getContainerInfo") {
             BiliJsBridgeResult.success(containerInfo())
+        }
+        /*
+         * TODO 补齐大会员 H5 所需 bridge 能力，包括 ability.openScheme、auth.getUserInfo、
+         * auth.getUserVipInfo、auth.login、auth.exchangeTicket 和 pay.openCashier。
+         */
+        bridge.registerLegacy("ability", "currentThemeType") { _, reply ->
+            reply?.invoke(JSONObject().put("type", if (isDarkTheme()) 2 else 1))
         }
         bridge.registerV3("ability", "currentThemeType") {
             BiliJsBridgeResult.success(JSONObject().put("type", if (isDarkTheme()) "2" else "1"))
@@ -95,15 +113,29 @@ class WebViewJsBridgeApi @Inject constructor(
                 ?: return@registerV3 BiliJsBridgeResult.error(104, "missing url")
             requestWithSign(rawUrl, params)
         }
+        bridge.registerLegacy("net", "getCsrf") { _, reply ->
+            reply?.invoke(csrfInfo())
+        }
         bridge.registerV3("net", "getCsrf") {
-            val csrf = authRepository.getSavedCredential()?.cookies
-                ?.firstOrNull { it.name == "bili_jct" }?.value.orEmpty()
-            BiliJsBridgeResult.success(JSONObject().put("csrf", csrf))
+            BiliJsBridgeResult.success(csrfInfo())
         }
         bridge.registerV3("auth", "refreshUserInfo") {
             refreshUserInfo()
         }
     }
+
+    private fun csrfInfo(): JSONObject {
+        val csrf = authRepository.getSavedCredential()?.cookies
+            ?.firstOrNull { it.name == "bili_jct" }?.value.orEmpty()
+        return JSONObject().put("csrf", csrf)
+    }
+
+    // 对齐官方 Legacy GetContainerInfoService (C41716d) 的附加字段
+    private fun legacyContainerInfo(): JSONObject = containerInfo()
+        .put("mobi_app", BiliConstants.MOBI_APP)
+        .put("networkstate", 2)
+        .put("brand", deviceIdentity.brand)
+        .put("containerName", "mainsite web container 1.0")
 
     private fun containerInfo(): JSONObject {
         val deviceName = "${deviceIdentity.manufacturer}${deviceIdentity.model}"

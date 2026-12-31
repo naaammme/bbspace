@@ -111,7 +111,7 @@ fun WebViewScreen(
     val webView = remember { MutableStateFlow<WebView?>(null) }
     val biliJsBridge = remember { AtomicReference<BiliJsBridge?>(null) }
     var forceLandscape by rememberSaveable { mutableStateOf(false) }
-    var immersive by rememberSaveable { mutableStateOf(false) }
+    var immersive by rememberSaveable { mutableStateOf(isToyPage(url) || isNavHideUrl(url)) }
     var toyUnlockEnabled by rememberSaveable(url) { mutableStateOf(isToyPage(url)) }
     var toyUnlockToastShown by rememberSaveable(url) { mutableStateOf(false) }
     val currentToyUnlockEnabled by rememberUpdatedState(toyUnlockEnabled)
@@ -478,6 +478,11 @@ private fun String.withBiliTheme(darkTheme: Boolean): String {
         .apply { if (darkTheme) appendQueryParameter("night", "1") }
         .build()
         .toString()
+}
+
+private fun isNavHideUrl(url: String?): Boolean {
+    val uri = url?.toUri() ?: return false
+    return isBilibiliHost(uri.host.orEmpty()) && uri.getQueryParameter("navhide") == "1"
 }
 
 private fun isToyPage(url: String?): Boolean {

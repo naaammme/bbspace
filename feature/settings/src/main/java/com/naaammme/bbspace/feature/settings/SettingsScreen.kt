@@ -59,7 +59,7 @@ import com.naaammme.bbspace.feature.settings.navigation.OTHER_SETTINGS_ROUTE
 import com.naaammme.bbspace.feature.settings.navigation.PERFORMANCE_ROUTE
 import com.naaammme.bbspace.feature.settings.navigation.PRIVACY_ROUTE
 
-internal const val LOGIN_DEVICES_URL = "https://account.bilibili.com/h5/account-h5/device"
+internal const val LOGIN_DEVICES_URL = "https://account.bilibili.com/h5/account-h5/device?navhide=1"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
