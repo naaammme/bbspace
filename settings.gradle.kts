@@ -58,6 +58,7 @@ include(":core:search")
 include(":core:settings")
 include(":core:space")
 include(":core:video")
+include(":core:webview")
 include(":core:designsystem")
 include(":core:navigation")
 

@@ -1,4 +1,4 @@
-package com.naaammme.bbspace.feature.webview
+package com.naaammme.bbspace.core.webview
 
 import com.naaammme.bbspace.core.auth.AuthRepository
 import com.naaammme.bbspace.core.auth.WebViewCookies
@@ -37,12 +37,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resumeWithException
 
-internal fun isBilibiliHost(host: String): Boolean {
-    val normalized = host.lowercase(Locale.ROOT)
-    return normalized == "bilibili.com" || normalized.endsWith(".bilibili.com") ||
-        normalized == "biligame.com" || normalized.endsWith(".biligame.com")
-}
-
 // TODO 将带签/不带签的通用 HTTP 请求构造、签名与执行下沉到 infra:network-http，这里仅保留 JSBridge 协议参数解析与结果转换
 @Singleton
 class WebViewJsBridgeApi @Inject constructor(
@@ -68,45 +62,45 @@ class WebViewJsBridgeApi @Inject constructor(
         }
         .build()
 
-    internal fun registerHandlers(
+    fun registerHandlers(
         bridge: BiliJsBridge,
         isDarkTheme: () -> Boolean,
         onBack: () -> Unit
     ) {
         var closed = false
-        bridge.register("global", "closeBrowser") {
+        bridge.registerV3("global", "closeBrowser") {
             if (!closed) {
                 closed = true
                 onBack()
             }
             BiliJsBridgeResult.success()
         }
-        bridge.register("global", "getContainerInfo") {
+        bridge.registerV3("global", "getContainerInfo") {
             BiliJsBridgeResult.success(containerInfo())
         }
-        bridge.register("ability", "currentThemeType") {
+        bridge.registerV3("ability", "currentThemeType") {
             BiliJsBridgeResult.success(JSONObject().put("type", if (isDarkTheme()) "2" else "1"))
         }
-        bridge.register("net", "requestWithoutParams") { data ->
+        bridge.registerV3("net", "requestWithoutParams") { data ->
             val params = data as? JSONObject
-                ?: return@register BiliJsBridgeResult.error(104, "invalid params")
+                ?: return@registerV3 BiliJsBridgeResult.error(104, "invalid params")
             val rawUrl = params.optNonBlankString("url")
-                ?: return@register BiliJsBridgeResult.error(104, "missing url")
+                ?: return@registerV3 BiliJsBridgeResult.error(104, "missing url")
             BiliJsBridgeResult.success(requestWithoutParams(rawUrl, params))
         }
-        bridge.register("net", "requestWithSign") { data ->
+        bridge.registerV3("net", "requestWithSign") { data ->
             val params = data as? JSONObject
-                ?: return@register BiliJsBridgeResult.error(104, "invalid params")
+                ?: return@registerV3 BiliJsBridgeResult.error(104, "invalid params")
             val rawUrl = params.optNonBlankString("url")
-                ?: return@register BiliJsBridgeResult.error(104, "missing url")
+                ?: return@registerV3 BiliJsBridgeResult.error(104, "missing url")
             requestWithSign(rawUrl, params)
         }
-        bridge.register("net", "getCsrf") {
+        bridge.registerV3("net", "getCsrf") {
             val csrf = authRepository.getSavedCredential()?.cookies
                 ?.firstOrNull { it.name == "bili_jct" }?.value.orEmpty()
             BiliJsBridgeResult.success(JSONObject().put("csrf", csrf))
         }
-        bridge.register("auth", "refreshUserInfo") {
+        bridge.registerV3("auth", "refreshUserInfo") {
             refreshUserInfo()
         }
     }
@@ -227,7 +221,7 @@ class WebViewJsBridgeApi @Inject constructor(
         signParams.remove("sign")
         signParams.remove("access_key")
 
-        // 仅注入最小公参，不覆盖调用方参数
+        // 对齐官方 C39455f (passport) / C39454e (非 passport) 及 app.bilowCustomParams (C63897c)
         val isPassport = httpUrl.host.equals("passport.bilibili.com", ignoreCase = true)
         val signKey = if (isPassport) BiliSignKey.PASSPORT else BiliSignKey.APP
         if (!isPassport) {

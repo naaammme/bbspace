@@ -1,14 +1,10 @@
 package com.naaammme.bbspace.feature.webview
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.net.Uri
-import android.view.ViewGroup
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.Toast
-import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -64,9 +60,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.naaammme.bbspace.core.auth.WebViewCookies
-import com.naaammme.bbspace.core.common.UserAgentBuilder
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.core.designsystem.theme.LocalBiliDarkTheme
+import com.naaammme.bbspace.core.webview.BiliJsBridge
+import com.naaammme.bbspace.core.webview.WebViewJsBridgeApi
+import com.naaammme.bbspace.core.webview.configureBiliDefaults
+import com.naaammme.bbspace.core.webview.isBilibiliHost
 import com.naaammme.bbspace.core.model.LiveRoute
 import com.naaammme.bbspace.core.model.LiveRouteTool
 import com.naaammme.bbspace.core.model.SpaceRoute
@@ -88,7 +87,6 @@ internal interface WebViewEntryPoint {
     fun jsBridgeApi(): WebViewJsBridgeApi
 }
 
-@SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WebViewScreen(
@@ -355,25 +353,9 @@ fun WebViewScreen(
             AndroidView(
                 factory = { context ->
                     WebView(context).apply {
-                        // Chromium 会把 WRAP_CONTENT 的网页布局高度设为 0
-                        layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-                        with(settings) {
-                            javaScriptEnabled = true
-                            domStorageEnabled = true
-                            allowFileAccess = false
-                            allowContentAccess = false
-                            useWideViewPort = true
-                            loadWithOverviewMode = true
-                            setSupportZoom(true)
-                            builtInZoomControls = true
-                            displayZoomControls = false
-                            textZoom = 100
-                            mediaPlaybackRequiresUserGesture = true
-                            userAgentString = UserAgentBuilder.buildEmbeddedWebUserAgent(userAgentString)
-                        }
-                        removeJavascriptInterface("searchBoxJavaBridge_")
-                        removeJavascriptInterface("accessibility")
-                        removeJavascriptInterface("accessibilityTraversal")
+                        configureBiliDefaults()
+                        settings.textZoom = 100
+                        settings.mediaPlaybackRequiresUserGesture = true
                         BiliJsBridge(this).also { bridge ->
                             entryPoint.jsBridgeApi().registerHandlers(
                                 bridge = bridge,
@@ -383,9 +365,6 @@ fun WebViewScreen(
                             bridge.install()
                             biliJsBridge.getAndSet(bridge)?.destroy()
                         }
-                        val cookieManager = CookieManager.getInstance()
-                        cookieManager.setAcceptCookie(true)
-                        cookieManager.setAcceptThirdPartyCookies(this, true)
                         setDownloadListener { downloadUrl, _, _, _, _ ->
                             runCatching {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, downloadUrl.toUri()))

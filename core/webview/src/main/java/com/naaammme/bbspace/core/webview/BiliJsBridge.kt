@@ -1,8 +1,13 @@
-package com.naaammme.bbspace.feature.webview
+package com.naaammme.bbspace.core.webview
 
+import android.annotation.SuppressLint
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.core.net.toUri
+import com.naaammme.bbspace.core.common.UserAgentBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,15 +19,60 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
-/** Shared Bilibili JSBridge V2/V3 protocol endpoint. Page APIs register by namespace. */
-internal class BiliJsBridge(
-    private val webView: WebView
+fun isBilibiliHost(host: String, allowBiligame: Boolean = true): Boolean {
+    val normalized = host.lowercase(Locale.ROOT)
+    return normalized == "bilibili.com" || normalized.endsWith(".bilibili.com") ||
+        (allowBiligame && (normalized == "biligame.com" || normalized.endsWith(".biligame.com")))
+}
+
+fun isAllowedBilibiliHttpsUrl(url: String?, allowBiligame: Boolean = true): Boolean {
+    if (url.isNullOrBlank()) return false
+    val uri = url.toUri()
+    val authority = uri.authority.orEmpty()
+    val port = uri.port
+    return uri.scheme.equals("https", ignoreCase = true) &&
+        uri.userInfo == null &&
+        '\\' !in authority &&
+        (port == -1 || port == 443) &&
+        isBilibiliHost(uri.host.orEmpty(), allowBiligame)
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+fun WebView.configureBiliDefaults() {
+    // Chromium 会把 WRAP_CONTENT 的网页布局高度设为 0
+    layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+    with(settings) {
+        javaScriptEnabled = true
+        domStorageEnabled = true
+        allowFileAccess = false
+        allowContentAccess = false
+        useWideViewPort = true
+        loadWithOverviewMode = true
+        setSupportZoom(true)
+        builtInZoomControls = true
+        displayZoomControls = false
+        userAgentString = UserAgentBuilder.buildEmbeddedWebUserAgent(userAgentString)
+    }
+    removeJavascriptInterface("searchBoxJavaBridge_")
+    removeJavascriptInterface("accessibility")
+    removeJavascriptInterface("accessibilityTraversal")
+    val cookieManager = CookieManager.getInstance()
+    cookieManager.setAcceptCookie(true)
+    cookieManager.setAcceptThirdPartyCookies(this, true)
+}
+
+/** Shared Bilibili JSBridge endpoint: Legacy (biliInject) and V3 (biliInjectV2) use separate registries. */
+class BiliJsBridge(
+    private val webView: WebView,
+    private val allowBiligame: Boolean = true
 ) {
-    private val methods = ConcurrentHashMap<String, BiliJsBridgeHandler>()
+    private val legacyMethods = ConcurrentHashMap<String, BiliJsBridgeLegacyHandler>()
+    private val v3Methods = ConcurrentHashMap<String, BiliJsBridgeV3Handler>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val pageJob = AtomicReference<Job>(SupervisorJob(scope.coroutineContext[Job]))
     private val generation = AtomicLong()
@@ -40,30 +90,36 @@ internal class BiliJsBridge(
             },
             LEGACY_OBJECT_NAME
         )
-        webView.addJavascriptInterface(
-            object {
-                @Suppress("unused")
-                @JavascriptInterface
-                fun postMessage(message: String?) {
-                    dispatchV3(message)
-                }
-            },
-            V3_OBJECT_NAME
-        )
+        if (v3Methods.isNotEmpty()) {
+            webView.addJavascriptInterface(
+                object {
+                    @Suppress("unused")
+                    @JavascriptInterface
+                    fun postMessage(message: String?) {
+                        dispatchV3(message)
+                    }
+                },
+                V3_OBJECT_NAME
+            )
+        }
     }
 
-    fun register(
-        namespace: String,
-        method: String,
-        handler: BiliJsBridgeHandler
-    ) {
+    fun registerLegacy(namespace: String, method: String, handler: BiliJsBridgeLegacyHandler) {
+        legacyMethods[methodKey(namespace, method)] = handler
+    }
+
+    fun registerV3(namespace: String, method: String, handler: BiliJsBridgeV3Handler) {
+        v3Methods[methodKey(namespace, method)] = handler
+    }
+
+    private fun methodKey(namespace: String, method: String): String {
         require(namespace.isNotBlank() && '.' !in namespace)
         require(method.isNotBlank() && '.' !in method)
-        methods["$namespace.$method"] = handler
+        return "$namespace.$method"
     }
 
     fun onPageStarted(url: String?) {
-        val allowed = isAllowedUrl(url)
+        val allowed = isAllowedBilibiliHttpsUrl(url, allowBiligame)
         if (!allowed) {
             pageAllowed = false
             untrustedActive = true
@@ -75,7 +131,7 @@ internal class BiliJsBridge(
     }
 
     fun onPageCommitVisible(url: String?) {
-        val allowed = isAllowedUrl(url)
+        val allowed = isAllowedBilibiliHttpsUrl(url, allowBiligame)
         untrustedActive = !allowed
         pageAllowed = allowed
     }
@@ -88,23 +144,26 @@ internal class BiliJsBridge(
         scope.cancel()
         webView.removeJavascriptInterface(LEGACY_OBJECT_NAME)
         webView.removeJavascriptInterface(V3_OBJECT_NAME)
-        methods.clear()
+        legacyMethods.clear()
+        v3Methods.clear()
     }
 
     private fun dispatchLegacy(message: String?): String? {
         val requestGeneration = generation.get()
-        if (destroyed || !pageAllowed || message.isNullOrBlank()) return null
-        val request = runCatching { JSONTokener(message).nextValue() as? JSONObject }.getOrNull() ?: return null
+        val request = parseRequest(message) ?: return null
         val method = (request.opt("method") as? String)?.takeIf(String::isNotBlank) ?: return null
         val data = request.optJSONObject("data")
-        val callbackId = data?.opt("callbackId")?.takeUnless { it == JSONObject.NULL }?.toString()?.takeIf(String::isNotBlank)
+        val callbackId = data?.opt("callbackId")
+            ?.takeUnless { it == JSONObject.NULL }
+            ?.toString()
+            ?.takeIf(String::isNotBlank)
 
-        val handler = methods[method]
+        val handler = legacyMethods[method]
         val errorMsg = when (method) {
             "global.getAllSupport" -> {
-                if (callbackId != null) {
-                    val supported = (methods.keys + listOf("global.getAllSupport", "global.import")).distinct().sorted()
-                    callbackLegacy(requestGeneration, callbackId, JSONArray(supported))
+                callbackId?.let {
+                    val supported = (legacyMethods.keys + listOf("global.getAllSupport", "global.import")).distinct().sorted()
+                    callbackLegacy(requestGeneration, it, JSONArray(supported))
                 }
                 return null
             }
@@ -112,7 +171,7 @@ internal class BiliJsBridge(
             "global.import" -> {
                 val namespace = (data?.opt("namespace") as? String)?.takeIf(String::isNotBlank).orEmpty()
                 val exists = namespace == "global" ||
-                    (namespace.isNotEmpty() && methods.keys.any { it.substringBefore('.') == namespace })
+                    (namespace.isNotEmpty() && legacyMethods.keys.any { it.substringBefore('.') == namespace })
                 if (exists) {
                     callbackId?.let { callbackLegacy(requestGeneration, it, "import namespace success") }
                     return null
@@ -129,14 +188,18 @@ internal class BiliJsBridge(
             return error.toString()
         }
 
-        invokeHandler(requestGeneration, handler ?: return null, data, 500) { result ->
-            if (callbackId != null) {
-                val payload = if (result.code == 0) {
-                    result.data
-                } else {
-                    JSONObject().put("error_code", result.code).put("error_msg", result.message)
-                }
-                callbackLegacy(requestGeneration, callbackId, "ok", payload)
+        val reply: ((Any?) -> Unit)? = callbackId?.let { id ->
+            { value -> callbackLegacy(requestGeneration, id, value) }
+        }
+        scope.launch(pageJob.get()) {
+            if (!isCurrentPage(requestGeneration)) return@launch
+            try {
+                handler!!.invoke(data, reply)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val error = JSONObject().put("error_code", 500).put("error_msg", e.message ?: "bridge handler failed")
+                callbackId?.let { callbackLegacy(requestGeneration, it, "ok", error) }
             }
         }
         return null
@@ -144,17 +207,16 @@ internal class BiliJsBridge(
 
     private fun dispatchV3(message: String?) {
         val requestGeneration = generation.get()
-        if (destroyed || !pageAllowed || message.isNullOrBlank()) return
-        val request = runCatching { JSONTokener(message).nextValue() as? JSONObject }.getOrNull() ?: return
+        val request = parseRequest(message) ?: return
         val method = (request.opt("method") as? String)?.takeIf(String::isNotBlank) ?: return
         val callbackId = request.optInt("callbackId", -1)
         if (callbackId < 0) return
         val data = request.opt("data").takeUnless { it == JSONObject.NULL }
 
-        val handler = if (method == "global.getAllSupport") null else methods[method]
+        val handler = if (method == "global.getAllSupport") null else v3Methods[method]
         if (handler == null) {
             val result = if (method == "global.getAllSupport") {
-                val supported = (methods.keys + "global.getAllSupport").distinct().sorted()
+                val supported = (v3Methods.keys + "global.getAllSupport").distinct().sorted()
                 BiliJsBridgeResult.success(JSONObject().put("methods", JSONArray(supported)))
             } else {
                 BiliJsBridgeResult.error(103, "method not found: $method")
@@ -163,18 +225,6 @@ internal class BiliJsBridge(
             return
         }
 
-        invokeHandler(requestGeneration, handler, data, 105) { result ->
-            callbackV3(requestGeneration, callbackId, result)
-        }
-    }
-
-    private fun invokeHandler(
-        requestGeneration: Long,
-        handler: BiliJsBridgeHandler,
-        data: Any?,
-        errorCode: Int,
-        callback: (BiliJsBridgeResult) -> Unit
-    ) {
         scope.launch(pageJob.get()) {
             if (!isCurrentPage(requestGeneration)) return@launch
             val result = try {
@@ -182,20 +232,17 @@ internal class BiliJsBridge(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                BiliJsBridgeResult.error(errorCode, e.message ?: "bridge handler failed")
+                BiliJsBridgeResult.error(105, e.message ?: "bridge handler failed")
             }
             if (destroyed || !pageAllowed || generation.get() != requestGeneration) return@launch
             // 网络响应可能较大，回调 JSON 序列化和脚本转义放到后台。
-            withContext(Dispatchers.Default) { callback(result) }
+            withContext(Dispatchers.Default) { callbackV3(requestGeneration, callbackId, result) }
         }
     }
 
-    private fun callbackV3(requestGeneration: Long, callbackId: Int, result: BiliJsBridgeResult) {
-        val response = JSONObject()
-            .put("code", result.code)
-            .put("message", result.message)
-            .put("data", result.data ?: JSONObject.NULL)
-        evalJs(requestGeneration, V3_OBJECT_NAME, "window.$V3_OBJECT_NAME.biliCallbackReceived('$callbackId', $response);")
+    private fun parseRequest(message: String?): JSONObject? {
+        if (destroyed || !pageAllowed || message.isNullOrBlank()) return null
+        return runCatching { JSONTokener(message).nextValue() as? JSONObject }.getOrNull()
     }
 
     private fun callbackLegacy(requestGeneration: Long, callbackId: String, vararg values: Any?) {
@@ -216,6 +263,14 @@ internal class BiliJsBridge(
         evalJs(requestGeneration, LEGACY_OBJECT_NAME, script)
     }
 
+    private fun callbackV3(requestGeneration: Long, callbackId: Int, result: BiliJsBridgeResult) {
+        val response = JSONObject()
+            .put("code", result.code)
+            .put("message", result.message)
+            .put("data", result.data ?: JSONObject.NULL)
+        evalJs(requestGeneration, V3_OBJECT_NAME, "window.$V3_OBJECT_NAME.biliCallbackReceived('$callbackId', $response);")
+    }
+
     private fun evalJs(requestGeneration: Long, objectName: String, script: String) {
         if (destroyed || !pageAllowed || generation.get() != requestGeneration) return
         val safeScript = script
@@ -228,19 +283,10 @@ internal class BiliJsBridge(
     }
 
     private fun isCurrentPage(requestGeneration: Long): Boolean =
-        !destroyed && pageAllowed && generation.get() == requestGeneration && isAllowedUrl(webView.url)
-
-    private fun isAllowedUrl(url: String?): Boolean {
-        if (url.isNullOrBlank()) return false
-        val uri = url.toUri()
-        val authority = uri.authority.orEmpty()
-        val port = uri.port
-        return uri.scheme.equals("https", ignoreCase = true) &&
-            uri.userInfo == null &&
-            '\\' !in authority &&
-            (port == -1 || port == 443) &&
-            isBilibiliHost(uri.host.orEmpty().lowercase())
-    }
+        !destroyed &&
+            pageAllowed &&
+            generation.get() == requestGeneration &&
+            isAllowedBilibiliHttpsUrl(webView.url, allowBiligame)
 
     companion object {
         private const val LEGACY_OBJECT_NAME = "biliInject"
@@ -248,11 +294,15 @@ internal class BiliJsBridge(
     }
 }
 
-internal fun interface BiliJsBridgeHandler {
+fun interface BiliJsBridgeLegacyHandler {
+    suspend fun invoke(data: JSONObject?, reply: ((Any?) -> Unit)?)
+}
+
+fun interface BiliJsBridgeV3Handler {
     suspend fun invoke(data: Any?): BiliJsBridgeResult
 }
 
-internal data class BiliJsBridgeResult(
+data class BiliJsBridgeResult(
     val code: Int,
     val message: String,
     val data: JSONObject? = null

@@ -31,8 +31,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
-    implementation(project(":infra:crypto"))
-    implementation(project(":infra:network-http"))
+    implementation(project(":core:webview"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
