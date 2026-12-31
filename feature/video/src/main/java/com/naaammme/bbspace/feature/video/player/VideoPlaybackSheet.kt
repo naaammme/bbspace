@@ -64,11 +64,11 @@ import com.naaammme.bbspace.core.model.PlaybackStream
 import com.naaammme.bbspace.core.model.PlayerBufferProfile
 import com.naaammme.bbspace.core.model.QualityOption
 import com.naaammme.bbspace.core.model.ResolvedVideoIds
-import com.naaammme.bbspace.core.model.SleepTimerState
 import com.naaammme.bbspace.core.model.VideoCdnMode
 import com.naaammme.bbspace.core.model.VideoPlaybackState
 import com.naaammme.bbspace.core.settings.PlaybackPrefs
 import com.naaammme.bbspace.core.settings.VideoPlaybackMode
+import com.naaammme.bbspace.core.video.playback.SleepTimerState
 import com.naaammme.bbspace.feature.video.VideoViewModel
 import com.naaammme.bbspace.feature.video.formatDuration
 import java.util.Locale

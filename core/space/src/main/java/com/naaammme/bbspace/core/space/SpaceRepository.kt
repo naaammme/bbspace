@@ -11,7 +11,6 @@ import com.naaammme.bbspace.core.model.SpaceOrderOption
 import com.naaammme.bbspace.core.model.SpaceProfile
 import com.naaammme.bbspace.core.model.SpaceRoute
 import com.naaammme.bbspace.core.model.SpaceVideo
-import com.naaammme.bbspace.core.model.RelationUser
 import com.naaammme.bbspace.core.model.VideoTarget
 import com.naaammme.bbspace.core.model.VideoTargetTool
 import com.naaammme.bbspace.infra.crypto.BiliSessionId

@@ -1,5 +1,7 @@
-package com.naaammme.bbspace.core.model
+package com.naaammme.bbspace.core.navigation
 
+import com.naaammme.bbspace.core.model.VideoTarget
+import com.naaammme.bbspace.core.model.VideoTargetTool
 import java.net.URI
 
 object WebLinkParser {

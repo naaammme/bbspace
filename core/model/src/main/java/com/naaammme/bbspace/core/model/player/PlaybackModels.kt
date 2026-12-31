@@ -236,12 +236,6 @@ data class PlaybackSource(
     val supplementType: String?
 )
 
-@Immutable
-data class PlaybackCdn(
-    val videoUrl: String,
-    val audioUrl: String?
-)
-
 sealed interface PlaybackError {
     data class RequestFailed(val message: String, val cause: Throwable? = null) : PlaybackError
     data class NoPlayableStream(val message: String) : PlaybackError

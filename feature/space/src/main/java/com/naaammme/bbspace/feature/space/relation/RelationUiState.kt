@@ -1,6 +1,6 @@
 package com.naaammme.bbspace.feature.space.relation
 
-import com.naaammme.bbspace.core.model.RelationUser
+import com.naaammme.bbspace.core.space.RelationUser
 
 data class RelationTabState(
     val users: List<RelationUser> = emptyList(),

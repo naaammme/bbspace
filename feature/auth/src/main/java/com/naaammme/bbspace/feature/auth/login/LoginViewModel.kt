@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
-import com.naaammme.bbspace.core.model.LoginState
 import com.naaammme.bbspace.core.auth.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +15,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+sealed class LoginState {
+    data object Idle : LoginState()
+    data object Loading : LoginState()
+    data object QrCodeReady : LoginState()
+    data object Scanned : LoginState()
+    data object Success : LoginState()
+    data class Error(val message: String) : LoginState()
+}
 
 @HiltViewModel
 class LoginViewModel @Inject constructor(
@@ -41,7 +49,7 @@ class LoginViewModel @Inject constructor(
 
             loginRepository.getQrCode(loginSessionId)
                 .onSuccess { qrCodeData ->
-                    _loginState.value = LoginState.QrCodeReady(qrCodeData)
+                    _loginState.value = LoginState.QrCodeReady
                     _qrBitmap.value = null
                     launch(Dispatchers.Default) {
                         _qrBitmap.value = generateQrCode(qrCodeData.url, 800)
@@ -73,7 +81,7 @@ class LoginViewModel @Inject constructor(
                                     loginRepository.guestMode = false
                                     loginRepository.saveCredential(it)
                                     loginRepository.fetchMyInfo(it)
-                                    _loginState.value = LoginState.Success(it)
+                                    _loginState.value = LoginState.Success
                                 }
                                 pollJob?.cancel()
                             }

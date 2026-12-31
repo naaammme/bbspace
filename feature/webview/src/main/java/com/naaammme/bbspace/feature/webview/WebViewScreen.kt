@@ -69,9 +69,9 @@ import com.naaammme.bbspace.core.webview.isBilibiliHost
 import com.naaammme.bbspace.core.model.LiveRoute
 import com.naaammme.bbspace.core.model.LiveRouteTool
 import com.naaammme.bbspace.core.model.SpaceRoute
-import com.naaammme.bbspace.core.model.WebLinkParser
-import com.naaammme.bbspace.core.model.WebLinkTarget
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
+import com.naaammme.bbspace.core.navigation.WebLinkParser
+import com.naaammme.bbspace.core.navigation.WebLinkTarget
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors

@@ -3,10 +3,9 @@ package com.naaammme.bbspace.feature.auth.sms
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.naaammme.bbspace.core.auth.AuthRepository
+import com.naaammme.bbspace.core.auth.CountryCode
 import com.naaammme.bbspace.core.auth.SmsCaptchaException
-import com.naaammme.bbspace.core.model.CountryCode
-import com.naaammme.bbspace.core.model.SmsCodeResult
-import com.naaammme.bbspace.core.model.SmsLoginState
+import com.naaammme.bbspace.core.auth.SmsCodeResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -17,6 +16,16 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+sealed class SmsLoginState {
+    data object Idle : SmsLoginState()
+    data object SendingSms : SmsLoginState()
+    data object SmsSent : SmsLoginState()
+    data class NeedCaptcha(val url: String) : SmsLoginState()
+    data object Logging : SmsLoginState()
+    data object Success : SmsLoginState()
+    data class Error(val msg: String) : SmsLoginState()
+}
 
 @HiltViewModel
 class SmsLoginViewModel @Inject constructor(
@@ -137,7 +146,7 @@ class SmsLoginViewModel @Inject constructor(
                     authRepo.guestMode = false
                     authRepo.saveCredential(credential)
                     authRepo.fetchMyInfo(credential)
-                    _state.value = SmsLoginState.Success(credential)
+                    _state.value = SmsLoginState.Success
                 }
                 .onFailure { e ->
                     _state.value = SmsLoginState.Error(e.message ?: "登录失败")

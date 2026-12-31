@@ -1,4 +1,4 @@
-package com.naaammme.bbspace.core.model
+package com.naaammme.bbspace.core.video.playback
 
 import androidx.compose.runtime.Immutable
 

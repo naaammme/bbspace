@@ -1,14 +1,6 @@
 package com.naaammme.bbspace.core.model
 
 /**
- * 二维码登录数据
- */
-data class QrCodeData(
-    val url: String,          // 二维码 URL
-    val authCode: String      // 授权码
-)
-
-/**
  * 登录凭证
  */
 data class LoginCredential(
@@ -29,15 +21,3 @@ data class Cookie(
     val expires: Long,
     val secure: Boolean
 )
-
-/**
- * 登录状态
- */
-sealed class LoginState {
-    data object Idle : LoginState()
-    data object Loading : LoginState()
-    data class QrCodeReady(val qrCodeData: QrCodeData) : LoginState()
-    data object Scanned : LoginState()
-    data class Success(val credential: LoginCredential) : LoginState()
-    data class Error(val message: String) : LoginState()
-}

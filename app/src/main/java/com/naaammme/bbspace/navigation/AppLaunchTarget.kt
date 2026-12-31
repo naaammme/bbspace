@@ -5,8 +5,8 @@ import androidx.compose.runtime.Immutable
 import com.naaammme.bbspace.core.model.LiveRoute
 import com.naaammme.bbspace.core.model.SpaceRoute
 import com.naaammme.bbspace.core.model.VideoTarget
-import com.naaammme.bbspace.core.model.WebLinkParser
-import com.naaammme.bbspace.core.model.WebLinkTarget
+import com.naaammme.bbspace.core.navigation.WebLinkParser
+import com.naaammme.bbspace.core.navigation.WebLinkTarget
 import com.naaammme.bbspace.feature.download.navigation.DOWNLOAD_ROUTE
 import com.naaammme.bbspace.feature.history.navigation.HISTORY_ROUTE
 import com.naaammme.bbspace.feature.search.navigation.SEARCH_ROUTE

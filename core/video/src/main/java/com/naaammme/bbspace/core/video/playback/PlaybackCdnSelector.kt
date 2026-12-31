@@ -1,4 +1,13 @@
-package com.naaammme.bbspace.core.model
+package com.naaammme.bbspace.core.video.playback
+
+import com.naaammme.bbspace.core.model.PlaybackAudio
+import com.naaammme.bbspace.core.model.PlaybackStream
+import com.naaammme.bbspace.core.model.VideoCdnMode
+
+internal data class PlaybackCdn(
+    val videoUrl: String,
+    val audioUrl: String?
+)
 
 private const val PROXY_TF_HOST = "proxy-tf-all-ws.bilivideo.com"
 private val MCDN_RESOURCE_REGEX = Regex(
@@ -10,13 +19,12 @@ private val REWRITABLE_UPGCXCODE_REGEX = Regex(
     RegexOption.IGNORE_CASE
 )
 
-fun selectPlaybackCdn(
-    stream: PlaybackStream?,
+internal fun selectPlaybackCdn(
+    stream: PlaybackStream.Dash,
     audio: PlaybackAudio?,
     mode: VideoCdnMode
 ): PlaybackCdn? {
-    val dash = stream as? PlaybackStream.Dash ?: return null
-    val videoUrls = mergePlaybackUrls(dash.videoUrl, dash.videoBackupUrls)
+    val videoUrls = mergePlaybackUrls(stream.videoUrl, stream.videoBackupUrls)
     if (videoUrls.isEmpty()) return null
     // TODO: 音视频线路目前各自按 mode 独立选择，后续再评估是否需要统一 host
     return PlaybackCdn(

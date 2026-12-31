@@ -5,10 +5,10 @@ import androidx.navigation.NavHostController
 import com.naaammme.bbspace.core.model.LiveRoute
 import com.naaammme.bbspace.core.model.SpaceRoute
 import com.naaammme.bbspace.core.model.VideoTarget
-import com.naaammme.bbspace.core.model.WebLinkParser
-import com.naaammme.bbspace.core.model.WebLinkTarget
 import com.naaammme.bbspace.core.model.listen.ListenItem
 import com.naaammme.bbspace.core.navigation.ContentNavigator
+import com.naaammme.bbspace.core.navigation.WebLinkParser
+import com.naaammme.bbspace.core.navigation.WebLinkTarget
 import com.naaammme.bbspace.feature.dynamic.navigation.navigateToDynamicDetail
 import com.naaammme.bbspace.feature.listen.navigation.navigateToListenDetail
 import com.naaammme.bbspace.feature.space.navigation.navigateToSpace
