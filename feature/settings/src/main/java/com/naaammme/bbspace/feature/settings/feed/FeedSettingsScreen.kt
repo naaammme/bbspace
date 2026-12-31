@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -37,10 +38,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.naaammme.bbspace.core.designsystem.component.CapsuleColumn
+import com.naaammme.bbspace.core.designsystem.component.LocalCapsuleCardShape
 import com.naaammme.bbspace.core.designsystem.component.SettingActionCard
 import com.naaammme.bbspace.core.designsystem.component.SettingSwitchCard
 import com.naaammme.bbspace.core.designsystem.component.SettingsPageScaffold
 import com.naaammme.bbspace.core.designsystem.component.bindSetting
+import com.naaammme.bbspace.core.designsystem.component.settingCardColors
 import com.naaammme.bbspace.core.feed.HdFeedState
 import com.naaammme.bbspace.core.settings.Setting
 import com.naaammme.bbspace.feature.settings.SettingSwitch
@@ -69,62 +73,58 @@ fun FeedSettingsScreen(
     }
 
     SettingsPageScaffold(title = "推荐设置", onBack = onBack) {
-        item(key = "hd_feed") {
-            SettingSwitchCard(
-                title = "HD 推荐模式",
-                subtitle = when {
-                    hdBound -> "切换 HD 推荐接口，每页返回更多条目"
-                    isLoggedIn -> "需先扫码绑定当前账号 HD 鉴权"
-                    else -> "需先登录并扫码绑定当前账号 HD 鉴权"
-                },
-                checked = hdState == HdFeedState.ENABLED,
-                enabled = hdBound,
-                onCheckedChange = viewModel::setHdFeed
-            )
+        item(key = "hd_group") {
+            CapsuleColumn {
+                SettingSwitchCard(
+                    title = "HD 推荐模式",
+                    subtitle = when {
+                        hdBound -> "切换 HD 推荐接口，每页返回更多条目"
+                        isLoggedIn -> "需先扫码绑定当前账号 HD 鉴权"
+                        else -> "需先登录并扫码绑定当前账号 HD 鉴权"
+                    },
+                    checked = hdState == HdFeedState.ENABLED,
+                    enabled = hdBound,
+                    onCheckedChange = viewModel::setHdFeed
+                )
+                SettingActionCard(
+                    title = "HD 鉴权状态",
+                    subtitle = when {
+                        !isLoggedIn -> "未登录，请先在账号页登录"
+                        hdBound -> "UID: $currentMid · 点击解绑"
+                        else -> "UID: $currentMid · 点击扫码绑定"
+                    },
+                    valueText = when {
+                        !isLoggedIn -> null
+                        hdBound -> "已绑定"
+                        else -> "未绑定"
+                    },
+                    enabled = isLoggedIn,
+                    onClick = viewModel::openBindDialog
+                )
+            }
         }
-        item(key = "hd_bind") {
-            SettingActionCard(
-                title = "HD 鉴权状态",
-                subtitle = when {
-                    !isLoggedIn -> "未登录，请先在账号页登录"
-                    hdBound -> "UID: $currentMid · 点击解绑"
-                    else -> "UID: $currentMid · 点击扫码绑定"
-                },
-                valueText = when {
-                    !isLoggedIn -> null
-                    hdBound -> "已绑定"
-                    else -> "未绑定"
-                },
-                enabled = isLoggedIn,
-                onClick = viewModel::openBindDialog
-            )
-        }
-        item(key = "personalized_rcmd") {
-            SettingSwitch(
-                title = "个性化推荐",
-                subtitle = "基于观看历史推荐内容，关闭后随机推荐",
-                setting = prefs.personalizedRcmd
-            )
-        }
-        item(key = "lessons_mode") {
-            SettingSwitch(
-                title = "课堂推荐模式",
-                subtitle = "只推荐学习相关视频",
-                setting = prefs.lessonsMode
-            )
-        }
-        item(key = "teenagers_mode") {
-            TeenagersModeCard(
-                modeSetting = prefs.teenagersMode,
-                ageSetting = prefs.teenagersAge
-            )
-        }
-        item(key = "interest") {
-            SettingActionCard(
-                title = "内容偏好调节",
-                subtitle = "查看和调整你的内容兴趣标签",
-                onClick = onNavigateToInterest
-            )
+        item(key = "rcmd_group") {
+            CapsuleColumn {
+                SettingSwitch(
+                    title = "个性化推荐",
+                    subtitle = "基于观看历史推荐内容，关闭后随机推荐",
+                    setting = prefs.personalizedRcmd
+                )
+                SettingSwitch(
+                    title = "课堂推荐模式",
+                    subtitle = "只推荐学习相关视频",
+                    setting = prefs.lessonsMode
+                )
+                TeenagersModeCard(
+                    modeSetting = prefs.teenagersMode,
+                    ageSetting = prefs.teenagersAge
+                )
+                SettingActionCard(
+                    title = "内容偏好调节",
+                    subtitle = "查看和调整你的内容兴趣标签",
+                    onClick = onNavigateToInterest
+                )
+            }
         }
     }
 
@@ -230,7 +230,11 @@ private fun TeenagersModeCard(
     var teenagersAgeDraft by remember(teenagersAge) { mutableFloatStateOf(teenagersAge.toFloat()) }
     val teenagersAgeText = teenagersAgeDraft.roundToInt().coerceIn(1, 17).toString()
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = LocalCapsuleCardShape.current ?: CardDefaults.shape,
+        colors = settingCardColors()
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

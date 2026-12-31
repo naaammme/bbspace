@@ -22,6 +22,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardColors
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -42,6 +44,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.abs
@@ -97,15 +101,24 @@ fun SettingSectionHeader(
 }
 
 @Composable
+fun settingCardColors(): CardColors =
+    CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+
+@Composable
 fun SettingSwitchCard(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    colors: CardColors = settingCardColors()
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = LocalCapsuleCardShape.current ?: CardDefaults.shape,
+        colors = colors
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -148,11 +161,16 @@ fun SettingSliderCard(
     enabled: Boolean = true,
     minLabel: String? = null,
     maxLabel: String? = null,
-    midLabel: String? = null
+    midLabel: String? = null,
+    colors: CardColors = settingCardColors()
 ) {
     var sliderValue by remember(value) { mutableFloatStateOf(value.coerceIn(valueRange)) }
 
-    Card(modifier = modifier.fillMaxWidth()) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = LocalCapsuleCardShape.current ?: CardDefaults.shape,
+        colors = colors
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -244,7 +262,8 @@ fun SettingDiscreteSliderCard(
     enabled: Boolean = true,
     minLabel: String? = null,
     midLabel: String? = null,
-    maxLabel: String? = null
+    maxLabel: String? = null,
+    colors: CardColors = settingCardColors()
 ) {
     require(values.size >= 2) { "SettingDiscreteSliderCard requires at least 2 values" }
     val idx = remember(currentValue, values, fallbackValue) {
@@ -273,7 +292,8 @@ fun SettingDiscreteSliderCard(
         enabled = enabled,
         minLabel = minLabel,
         midLabel = midLabel,
-        maxLabel = maxLabel
+        maxLabel = maxLabel,
+        colors = colors
     )
 }
 
@@ -285,9 +305,14 @@ fun <T> SettingChoiceCard(
     label: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    subtitle: String? = null
+    subtitle: String? = null,
+    colors: CardColors = settingCardColors()
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = LocalCapsuleCardShape.current ?: CardDefaults.shape,
+        colors = colors
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -328,9 +353,14 @@ fun <T> SettingListCard(
     label: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    subtitle: String? = null
+    subtitle: String? = null,
+    colors: CardColors = settingCardColors()
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = LocalCapsuleCardShape.current ?: CardDefaults.shape,
+        colors = colors
+    ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             if (!subtitle.isNullOrBlank()) {
@@ -385,7 +415,8 @@ fun <T : Any> SettingDialogCard(
     valueText: (T) -> String = label,
     description: ((T) -> String?)? = null,
     keyOf: (T) -> Any = { it },
-    dismissText: String = "关闭"
+    dismissText: String = "关闭",
+    colors: CardColors = settingCardColors()
 ) {
     var showDialog by rememberSaveable(title) { mutableStateOf(false) }
 
@@ -394,7 +425,8 @@ fun <T : Any> SettingDialogCard(
         subtitle = subtitle,
         valueText = valueText(currentValue),
         onClick = { showDialog = true },
-        modifier = modifier
+        modifier = modifier,
+        colors = colors
     )
 
     if (showDialog) {
@@ -418,19 +450,25 @@ fun SettingActionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     valueText: String? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    shape: Shape = LocalCapsuleCardShape.current ?: CardDefaults.shape,
+    colors: CardColors = settingCardColors(),
+    trailing: (@Composable () -> Unit)? = null
 ) {
     Card(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        colors = colors
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
@@ -442,11 +480,13 @@ fun SettingActionCard(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = subtitleColor
                     )
                 }
             }
-            if (!valueText.isNullOrBlank()) {
+            if (trailing != null) {
+                trailing()
+            } else if (!valueText.isNullOrBlank()) {
                 Text(
                     text = valueText,
                     style = MaterialTheme.typography.bodyMedium,

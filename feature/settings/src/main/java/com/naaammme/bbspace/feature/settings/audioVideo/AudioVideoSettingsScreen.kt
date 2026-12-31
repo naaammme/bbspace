@@ -3,6 +3,7 @@ package com.naaammme.bbspace.feature.settings.audioVideo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.naaammme.bbspace.core.designsystem.component.CapsuleColumn
 import com.naaammme.bbspace.core.designsystem.component.SettingActionCard
 import com.naaammme.bbspace.core.designsystem.component.SettingSectionHeader
 import com.naaammme.bbspace.core.designsystem.component.SettingsPageScaffold
@@ -42,94 +44,88 @@ fun AudioVideoSettingsScreen(
     onBack: () -> Unit,
     prefs: PlaybackPrefs
 ) {
-    val mode by prefs.sponsorBlockMode.flow.collectAsStateWithLifecycle(prefs.sponsorBlockMode.current)
     SettingsPageScaffold(title = "音视频设置", onBack = onBack) {
-        item(key = "header_quality") {
-            SettingSectionHeader("画质")
-        }
-        item(key = "enable_hdr_8k") {
-            SettingSwitch(
-                title = "启用 HDR 和 8K",
-                subtitle = "允许请求 HDR 和 8K 视频流（如果视频支持）",
-                setting = prefs.enableHdrAnd8k
-            )
-        }
-        item(key = "header_local") {
-            SettingSectionHeader("本地选择")
-        }
-        item(key = "default_video_quality") {
-            SettingDialogChoice(
-                title = "默认视频画质",
-                dialogTitle = "选择默认视频画质",
-                setting = prefs.defaultVideoQuality,
-                options = VIDEO_QUALITIES,
-                label = ::videoQualityName
-            )
-        }
-        item(key = "default_audio_quality") {
-            SettingDialogChoice(
-                title = "默认音频质量",
-                dialogTitle = "选择默认音频质量",
-                setting = prefs.defaultAudioQuality,
-                options = AUDIO_QUALITIES,
-                label = ::audioQualityName
-            )
-        }
-        item(key = "header_other") {
-            SettingSectionHeader("其他")
-        }
-        item(key = "sponsor_block") {
-            SettingDialogChoice(
-                title = "空降助手",
-                subtitle = "使用BilibiliSponsorBlock跳过视频内广告",
-                dialogTitle = "跳过视频片段",
-                setting = prefs.sponsorBlockMode,
-                options = SponsorBlockMode.entries,
-                label = {
-                    when (it) {
-                        SponsorBlockMode.Off -> "关闭"
-                        SponsorBlockMode.Manual -> "手动跳过"
-                        SponsorBlockMode.Automatic -> "自动跳过"
-                    }
-                },
-                keyOf = SponsorBlockMode::name
-            )
-        }
-        if (mode != SponsorBlockMode.Off) {
-            item(key = "sponsor_block_categories") {
-                SponsorBlockCategorySetting(prefs.sponsorBlockCategories)
+        item(key = "quality_group") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SettingSectionHeader("画质")
+                CapsuleColumn {
+                    SettingSwitch(
+                        title = "启用 HDR 和 8K",
+                        subtitle = "允许请求 HDR 和 8K 视频流（如果视频支持）",
+                        setting = prefs.enableHdrAnd8k
+                    )
+                }
             }
         }
-        item(key = "preferred_codec") {
-            SettingDialogChoice(
-                title = "优先编码格式",
-                dialogTitle = "选择优先编码格式",
-                setting = prefs.preferredCodec,
-                options = VideoCodec.entries,
-                label = VideoCodec::label,
-                keyOf = VideoCodec::name
-            )
+        item(key = "local_group") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SettingSectionHeader("本地选择")
+                CapsuleColumn {
+                    SettingDialogChoice(
+                        title = "默认视频画质",
+                        dialogTitle = "选择默认视频画质",
+                        setting = prefs.defaultVideoQuality,
+                        options = VIDEO_QUALITIES,
+                        label = ::videoQualityName
+                    )
+                    SettingDialogChoice(
+                        title = "默认音频质量",
+                        dialogTitle = "选择默认音频质量",
+                        setting = prefs.defaultAudioQuality,
+                        options = AUDIO_QUALITIES,
+                        label = ::audioQualityName
+                    )
+                }
+            }
         }
-        item(key = "force_https") {
-            SettingSwitch(
-                title = "使用https播放",
-                subtitle = "强制请求 HTTPS 播放地址",
-                setting = prefs.forceHttps
-            )
-        }
-        item(key = "need_trial") {
-            SettingSwitch(
-                title = "画质试看",
-                subtitle = "允许请求高画质试看流",
-                setting = prefs.needTrial
-            )
-        }
-        item(key = "enable_web_playback") {
-            SettingSwitch(
-                title = "免登录看1080p",
-                subtitle = "打开就算不登录也能看1080p喵",
-                setting = prefs.enableWebPlayback
-            )
+        item(key = "other_group") {
+            val mode by prefs.sponsorBlockMode.flow.collectAsStateWithLifecycle(prefs.sponsorBlockMode.current)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SettingSectionHeader("其他")
+                CapsuleColumn {
+                    SettingDialogChoice(
+                        title = "空降助手",
+                        subtitle = "使用BilibiliSponsorBlock跳过视频内广告",
+                        dialogTitle = "跳过视频片段",
+                        setting = prefs.sponsorBlockMode,
+                        options = SponsorBlockMode.entries,
+                        label = {
+                            when (it) {
+                                SponsorBlockMode.Off -> "关闭"
+                                SponsorBlockMode.Manual -> "手动跳过"
+                                SponsorBlockMode.Automatic -> "自动跳过"
+                            }
+                        },
+                        keyOf = SponsorBlockMode::name
+                    )
+                    if (mode != SponsorBlockMode.Off) {
+                        SponsorBlockCategorySetting(prefs.sponsorBlockCategories)
+                    }
+                    SettingDialogChoice(
+                        title = "优先编码格式",
+                        dialogTitle = "选择优先编码格式",
+                        setting = prefs.preferredCodec,
+                        options = VideoCodec.entries,
+                        label = VideoCodec::label,
+                        keyOf = VideoCodec::name
+                    )
+                    SettingSwitch(
+                        title = "使用https播放",
+                        subtitle = "强制请求 HTTPS 播放地址",
+                        setting = prefs.forceHttps
+                    )
+                    SettingSwitch(
+                        title = "画质试看",
+                        subtitle = "允许请求高画质试看流",
+                        setting = prefs.needTrial
+                    )
+                    SettingSwitch(
+                        title = "免登录看1080p",
+                        subtitle = "打开就算不登录也能看1080p喵",
+                        setting = prefs.enableWebPlayback
+                    )
+                }
+            }
         }
     }
 }

@@ -24,9 +24,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.naaammme.bbspace.core.designsystem.component.CapsuleColumn
 import com.naaammme.bbspace.core.designsystem.component.SettingActionCard
 import com.naaammme.bbspace.core.designsystem.component.SettingSectionHeader
 import com.naaammme.bbspace.core.designsystem.component.SettingsPageScaffold
+import com.naaammme.bbspace.core.designsystem.component.settingCardColors
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.feature.settings.LOGIN_DEVICES_URL
 import com.naaammme.bbspace.feature.settings.SettingSwitch
@@ -48,43 +50,43 @@ fun PrivacySettingsScreen(
         item(key = "login_devices") {
             SettingActionCard(
                 title = "登录设备",
+                shape = MaterialTheme.shapes.large,
                 onClick = { navigator.openWeb(LOGIN_DEVICES_URL) }
             )
         }
 
         // Gaia 风控上报
-        item(key = "header_gaia") {
-            SettingSectionHeader("风控上报")
-        }
-        item(key = "block_gaia") {
-            SettingSwitch(
-                title = "禁止 Gaia 上报",
-                subtitle = "阻止应用列表风控数据上报",
-                setting = viewModel.blockGaia
-            )
+        item(key = "gaia_group") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SettingSectionHeader("风控上报")
+                CapsuleColumn {
+                    SettingSwitch(
+                        title = "禁止 Gaia 上报",
+                        subtitle = "阻止应用列表风控数据上报",
+                        setting = viewModel.blockGaia
+                    )
+                }
+            }
         }
 
         // 设备信息
-        item(key = "header_device") {
-            SettingSectionHeader("设备信息")
-        }
-        item(key = "device_info") {
-            InfoCard(state.deviceInfo.map { (k, v) -> k to v })
+        item(key = "device_group") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SettingSectionHeader("设备信息")
+                InfoCard(state.deviceInfo.map { (k, v) -> k to v })
+            }
         }
 
         // 会话信息
-        item(key = "header_session") {
-            SettingSectionHeader("会话信息")
-        }
-        item(key = "session_info") {
-            InfoCard(state.sessionInfo.map { (k, v) -> k to v })
+        item(key = "session_group") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SettingSectionHeader("会话信息")
+                InfoCard(state.sessionInfo.map { (k, v) -> k to v })
+            }
         }
 
         // Ticket 缓存
-        item(key = "header_ticket") {
-            SettingSectionHeader("Ticket 缓存")
-        }
-        item(key = "ticket_info") {
+        item(key = "ticket_group") {
             val ticketEntries = state.ticketInfo.map { (k, v) ->
                 if (k == "expireAt" && v != "0") {
                     k to formatTimestamp(v.toLongOrNull() ?: 0)
@@ -92,48 +94,55 @@ fun PrivacySettingsScreen(
                     k to v
                 }
             }
-            InfoCard(ticketEntries)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SettingSectionHeader("Ticket 缓存")
+                InfoCard(ticketEntries)
+            }
         }
 
         // 地区码
-        item(key = "header_region") {
-            SettingSectionHeader("地区码")
-        }
-        item(key = "region_info") {
-            InfoCard(listOf("regionCode" to state.regionCode))
+        item(key = "region_group") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SettingSectionHeader("地区码")
+                InfoCard(listOf("regionCode" to state.regionCode))
+            }
         }
 
         // 缓存管理
-        item(key = "header_cache") {
-            SettingSectionHeader("缓存管理")
-        }
-        item(key = "cache_actions") {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+        item(key = "cache_group") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SettingSectionHeader("缓存管理")
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = settingCardColors()
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            viewModel.clearImageCache {
-                                Toast.makeText(context, "已清除图片缓存", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("清除图片缓存")
-                    }
-                    Button(
-                        onClick = {
-                            viewModel.clearAllCache {
-                                Toast.makeText(context, "已清除所有缓存", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("清除所有缓存")
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.clearImageCache {
+                                    Toast.makeText(context, "已清除图片缓存", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("清除图片缓存")
+                        }
+                        Button(
+                            onClick = {
+                                viewModel.clearAllCache {
+                                    Toast.makeText(context, "已清除所有缓存", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("清除所有缓存")
+                        }
                     }
                 }
             }
@@ -146,7 +155,11 @@ fun PrivacySettingsScreen(
 
 @Composable
 private fun InfoCard(entries: List<Pair<String, String>>) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = settingCardColors()
+    ) {
         Column(modifier = Modifier.padding(12.dp)) {
             entries.forEach { (key, value) ->
                 InfoRow(key, value)

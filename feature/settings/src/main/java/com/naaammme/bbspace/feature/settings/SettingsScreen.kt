@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -45,10 +45,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.naaammme.bbspace.core.designsystem.component.CapsuleGroup
+import com.naaammme.bbspace.core.designsystem.component.CapsuleGroupDefaults
 import com.naaammme.bbspace.core.designsystem.component.CapsuleListItem
 import com.naaammme.bbspace.core.designsystem.component.CollapsingTopBarScaffold
 import com.naaammme.bbspace.core.designsystem.component.SearchCapsuleField
 import com.naaammme.bbspace.core.designsystem.component.SettingActionCard
+import com.naaammme.bbspace.core.designsystem.component.settingCardColors
 import com.naaammme.bbspace.core.navigation.LocalContentNavigator
 import com.naaammme.bbspace.feature.settings.navigation.ABOUT_ROUTE
 import com.naaammme.bbspace.feature.settings.navigation.APPEARANCE_ROUTE
@@ -117,11 +119,11 @@ private fun SettingsHomePane(
 ) {
     var query by remember { mutableStateOf("") }
     var showResetDialog by remember { mutableStateOf(false) }
-    val shapes = MaterialTheme.shapes
+    val capsule = CapsuleGroupDefaults.shapes()
     val filtered = remember(query) {
         if (query.isBlank()) emptyList() else SearchEntries.filter { it.matches(query) }
     }
-    val homeItems = remember(onSelectRoute) {
+    val homeItems = remember {
         listOf(
             SettingsHomeItem(Icons.Default.Edit, "外观设置", "主题 颜色 字体", APPEARANCE_ROUTE),
             SettingsHomeItem(
@@ -168,19 +170,22 @@ private fun SettingsHomePane(
             )
         }
     ) { padding ->
+        val sectionExtraGap = 12.dp - CapsuleGroupDefaults.Gap
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(CapsuleGroupDefaults.Gap)
         ) {
             item(key = "search_field") {
                 SearchCapsuleField(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = "搜索设置",
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = sectionExtraGap)
                 )
             }
 
@@ -197,27 +202,42 @@ private fun SettingsHomePane(
                         }
                     }
                 } else {
-                    items(items = filtered, key = { "${it.route}_${it.title}" }) { entry ->
+                    itemsIndexed(
+                        items = filtered,
+                        key = { _, entry -> "${entry.route}_${entry.title}" }
+                    ) { index, entry ->
                         SettingActionCard(
                             title = entry.title,
                             subtitle = entry.subtitle,
+                            shape = capsule.forIndex(index, filtered.size),
                             onClick = { onSelectRoute(entry.route) }
                         )
                     }
                 }
             } else {
                 item(key = "home_group") {
-                    SettingsHomeGroup(
+                    CapsuleGroup(
                         items = homeItems,
-                        selectedRoute = selectedRoute,
-                        onSelectRoute = onSelectRoute
-                    )
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = sectionExtraGap)
+                    ) { item, _, shape ->
+                        SettingCategoryItem(
+                            icon = item.icon,
+                            title = item.title,
+                            subtitle = item.subtitle,
+                            shape = shape,
+                            selected = selectedRoute == item.route,
+                            onClick = { onSelectRoute(item.route) }
+                        )
+                    }
                 }
                 item(key = "reset_card") {
                     Card(
                         onClick = { showResetDialog = true },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = shapes.large
+                        shape = capsule.single,
+                        colors = settingCardColors()
                     ) {
                         Box(
                             modifier = Modifier
@@ -445,27 +465,6 @@ private data class SettingsHomeItem(
     val subtitle: String,
     val route: String,
 )
-
-@Composable
-private fun SettingsHomeGroup(
-    items: List<SettingsHomeItem>,
-    selectedRoute: String?,
-    onSelectRoute: (String) -> Unit,
-) {
-    CapsuleGroup(
-        items = items,
-        modifier = Modifier.fillMaxWidth()
-    ) { item, _, shape ->
-        SettingCategoryItem(
-            icon = item.icon,
-            title = item.title,
-            subtitle = item.subtitle,
-            shape = shape,
-            selected = selectedRoute == item.route,
-            onClick = { onSelectRoute(item.route) }
-        )
-    }
-}
 
 @Composable
 private fun SettingCategoryItem(
