@@ -58,9 +58,7 @@ class PrivacyViewModel @Inject constructor(
 
     fun clearAllCache(onCleared: () -> Unit) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                cacheManager.clearAllCache()
-            }
+            cacheManager.clearAllCache()
             refresh()
             onCleared()
         }

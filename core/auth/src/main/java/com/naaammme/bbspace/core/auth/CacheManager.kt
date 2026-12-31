@@ -1,6 +1,7 @@
 package com.naaammme.bbspace.core.auth
 
 import android.content.Context
+import android.webkit.WebView
 import com.naaammme.bbspace.infra.crypto.RegionCodeCache
 import com.naaammme.bbspace.core.common.log.Logger
 import com.naaammme.bbspace.infra.coldstart.ColdStartClient
@@ -10,6 +11,8 @@ import com.naaammme.bbspace.infra.crypto.GuestIdGenerator
 import com.naaammme.bbspace.infra.crypto.TicketGenerator
 import com.naaammme.bbspace.infra.network.dns.BiliDns
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -80,15 +83,32 @@ class CacheManager @Inject constructor(
         Logger.d(TAG) { "图片缓存已清除" }
     }
 
-    fun clearAllCache() {
-        clearTicketCache()
-        clearRegionCache()
-        clearDnsCache()
-        clearColdStartCache()
-        clearImageCache()
-        context.cacheDir.listFiles()?.forEach { child ->
-            if (child.name != "image_cache") {
-                child.deleteRecursively()
+    suspend fun clearWebViewCache() {
+        withContext(Dispatchers.Main.immediate) {
+            try {
+                WebView(context).apply {
+                    clearCache(true)
+                    destroy()
+                }
+                Logger.d(TAG) { "WebView 缓存已清除" }
+            } catch (e: Exception) {
+                Logger.w(TAG) { "WebView 缓存清除失败: ${e.message}" }
+            }
+        }
+    }
+
+    suspend fun clearAllCache() {
+        clearWebViewCache()
+        withContext(Dispatchers.IO) {
+            clearTicketCache()
+            clearRegionCache()
+            clearDnsCache()
+            clearColdStartCache()
+            clearImageCache()
+            context.cacheDir.listFiles()?.forEach { child ->
+                if (child.name != "image_cache" && child.name != "WebView") {
+                    child.deleteRecursively()
+                }
             }
         }
         Logger.d(TAG) { "所有缓存已清除" }
