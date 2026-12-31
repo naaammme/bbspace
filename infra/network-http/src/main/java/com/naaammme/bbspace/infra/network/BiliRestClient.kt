@@ -4,6 +4,8 @@ import com.naaammme.bbspace.infra.crypto.AppSigner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -42,6 +44,33 @@ class BiliRestClient @Inject constructor(
                     .url("$url?$signedQuery")
                     .post(requestBody)
                     .withHeaders()
+                    .build()
+            )
+        )
+    }
+
+    /** 仅对 URL 查询参数签名，文件内容以 multipart 表单上传。 */
+    suspend fun postSignedMultipart(
+        url: String,
+        query: Map<String, String>,
+        partName: String,
+        filename: String,
+        bytes: ByteArray,
+        contentType: String = "application/octet-stream",
+        signKey: BiliSignKey = BiliSignKey.APP
+    ): JSONObject {
+        val signedQuery = AppSigner.sign(query, signKey.appKey, signKey.appSec)
+        val requestBody = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart(partName, filename, bytes.toRequestBody(contentType.toMediaType()))
+            .build()
+        return requireSuccess(
+            executeJson(
+                Request.Builder()
+                    .url("$url?$signedQuery")
+                    .post(requestBody)
+                    .withHeaders()
+                    .removeHeader("content-type")
                     .build()
             )
         )

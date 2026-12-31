@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,7 +45,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaammme.bbspace.core.designsystem.component.AvatarImage
 import com.naaammme.bbspace.core.designsystem.component.CollapsingTopBarScaffold
 import com.naaammme.bbspace.core.model.LoginCredential
-import com.naaammme.bbspace.core.model.User
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,30 +77,41 @@ fun AccountScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             accounts.forEach { account ->
-                    AccountCard(
-                        account = account,
-                        isCurrent = account.mid == currentMid,
-                        userInfo = userInfoMap[account.mid],
-                        onSwitch = { viewModel.switchAccount(account.mid); onSwitched() },
-                        onRemove = { pendingRemoveAccount = account },
-                        onLogout = { pendingRemoveAccount = account }
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                GuestCard(
-                    isCurrent = currentMid == 0L,
-                    onSwitch = { viewModel.switchToGuest(); onSwitched() }
+                val userInfo = userInfoMap[account.mid]
+                val isCurrent = account.mid == currentMid
+                AccountCard(
+                    title = userInfo?.name ?: "UID: ${account.mid}",
+                    avatarUrl = userInfo?.avatar?.takeIf(String::isNotBlank),
+                    isCurrent = isCurrent,
+                    subtitle = if (userInfo != null) {
+                        "Lv${userInfo.level}  硬币 ${userInfo.coins.toInt()}"
+                    } else {
+                        "UID: ${account.mid}"
+                    },
+                    extraText = userInfo?.sign?.takeIf(String::isNotEmpty),
+                    onSwitch = { viewModel.switchAccount(account.mid); onSwitched() },
+                    onEditProfile = if (isCurrent) viewModel::openProfileEdit else null,
+                    onDelete = { pendingRemoveAccount = account },
+                    deleteDescription = if (isCurrent) "退出登录" else "移除"
                 )
+            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            AccountCard(
+                title = "游客",
+                avatarUrl = null,
+                isCurrent = currentMid == 0L,
+                onSwitch = { viewModel.switchToGuest(); onSwitched() }
+            )
 
             Button(
                 onClick = onAddAccount,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
@@ -110,29 +120,25 @@ fun AccountScreen(
         }
     }
 
+    ProfileEditSheet(
+        profileEdit = viewModel.profileEdit,
+        onDismiss = viewModel::dismissProfileEdit,
+        onConsumeMessage = viewModel::consumeProfileMessage,
+        onLoadNickFree = viewModel::loadNickFree,
+        onSubmit = viewModel::submitProfileEdit
+    )
+
     pendingRemoveAccount?.let { account ->
         val isCurrent = account.mid == currentMid
         AlertDialog(
             onDismissRequest = { pendingRemoveAccount = null },
             title = { Text(if (isCurrent) "退出当前账号" else "删除账号") },
-            text = {
-                Text(
-                    if (isCurrent) {
-                        "确认退出并删除当前账号吗？"
-                    } else {
-                        "确认删除这个账号吗？"
-                    }
-                )
-            },
+            text = { Text(if (isCurrent) "确认退出并删除当前账号吗？" else "确认删除这个账号吗？") },
             confirmButton = {
                 TextButton(
                     onClick = {
                         pendingRemoveAccount = null
-                        if (isCurrent) {
-                            viewModel.logout(account)
-                        } else {
-                            viewModel.removeAccount(account.mid)
-                        }
+                        if (isCurrent) viewModel.logout(account) else viewModel.removeAccount(account.mid)
                     }
                 ) {
                     Text("确认")
@@ -148,98 +154,16 @@ fun AccountScreen(
 }
 
 @Composable
-private fun GuestCard(
-    isCurrent: Boolean,
-    onSwitch: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = if (isCurrent) {
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-        } else {
-            CardDefaults.cardColors()
-        }
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AvatarImage(
-                url = null,
-                contentDescription = "游客",
-                modifier = Modifier.size(56.dp),
-                fallbackContent = {
-                    Icon(
-                        Icons.Default.Person,
-                        contentDescription = null,
-                        modifier = Modifier.size(32.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "游客",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium
-                )
-                if (isCurrent) {
-                    Icon(
-                        Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            if (!isCurrent) {
-                OutlinedButton(
-                    onClick = onSwitch,
-                    modifier = Modifier.padding(end = 4.dp)
-                ) {
-                    Text("切换", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-    }
-}
-
-//@Composable
-//private fun EmptyState() {
-//    Box(
-//        modifier = Modifier
-//            .fillMaxWidth()
-//            .padding(vertical = 48.dp),
-//        contentAlignment = Alignment.Center
-//    ) {
-//        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-//            Icon(
-//                Icons.Default.Person,
-//                contentDescription = null,
-//                modifier = Modifier.size(64.dp),
-//                tint = MaterialTheme.colorScheme.onSurfaceVariant
-//            )
-//          Spacer(modifier = Modifier.height(12.dp))
-//            Text(
-//                text = "暂无账号",
-//                style = MaterialTheme.typography.bodyLarge,
-//                color = MaterialTheme.colorScheme.onSurfaceVariant
-//            )
-//      }
-//    }
-//}
-
-@Composable
 private fun AccountCard(
-    account: LoginCredential,
+    title: String,
+    avatarUrl: String?,
     isCurrent: Boolean,
-    userInfo: User?,
     onSwitch: () -> Unit,
-    onRemove: () -> Unit,
-    onLogout: () -> Unit
+    subtitle: String? = null,
+    extraText: String? = null,
+    onEditProfile: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+    deleteDescription: String = ""
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -253,12 +177,12 @@ private fun AccountCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 头像
             AvatarImage(
-                url = userInfo?.avatar?.takeIf(String::isNotBlank),
-                contentDescription = userInfo?.name ?: "UID: ${account.mid}",
+                url = avatarUrl,
+                contentDescription = title,
                 modifier = Modifier.size(56.dp),
                 fallbackContent = {
                     Icon(
@@ -269,8 +193,6 @@ private fun AccountCard(
                     )
                 }
             )
-
-            Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(
@@ -278,11 +200,12 @@ private fun AccountCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = userInfo?.name ?: "UID: ${account.mid}",
+                        text = title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (isCurrent) {
                         Icon(
@@ -293,32 +216,35 @@ private fun AccountCard(
                         )
                     }
                 }
-                if (userInfo != null) {
+                subtitle?.let {
                     Text(
-                        text = "Lv${userInfo.level}  硬币 ${userInfo.coins.toInt()}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (userInfo.sign.isNotEmpty()) {
-                        Text(
-                            text = userInfo.sign,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                } else {
-                    Text(
-                        text = "UID: ${account.mid}",
+                        text = it,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                extraText?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
-            // 操作按钮
-            if (!isCurrent) {
+            if (isCurrent) {
+                onEditProfile?.let {
+                    IconButton(onClick = it) {
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = "编辑资料",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
                 OutlinedButton(
                     onClick = onSwitch,
                     modifier = Modifier.padding(end = 4.dp)
@@ -327,12 +253,14 @@ private fun AccountCard(
                 }
             }
 
-            IconButton(onClick = if (isCurrent) onLogout else onRemove) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = if (isCurrent) "退出登录" else "移除",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            onDelete?.let {
+                IconButton(onClick = it) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = deleteDescription,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
